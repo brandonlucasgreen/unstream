@@ -2,7 +2,8 @@
 // file itself, before Buffer finds out on publish day.
 
 import { describe, it, expect } from 'vitest';
-import { fitsInstagram, imageSize, mediaBucketFromEnv, sniffImage } from '../autopost-media';
+import sharp from 'sharp';
+import { fitsInstagram, imageSize, isWebp, jpegIfWebp, mediaBucketFromEnv, sniffImage } from '../autopost-media';
 
 /** A PNG with just enough header: signature, then an IHDR with width and height. */
 function png(width: number, height: number): Uint8Array {
@@ -37,6 +38,41 @@ describe('reading an image', () => {
 
   it('gives up on a header it can’t read', () => {
     expect(imageSize(new Uint8Array([0xff, 0xd8, 0xff]))).toBeNull();
+  });
+});
+
+describe('WebP covers', () => {
+  /** A real WebP, half transparent, as Mirlo serves some covers. */
+  async function webp(width: number, height: number): Promise<Uint8Array> {
+    const bytes = await sharp({ create: { width, height, channels: 4, background: { r: 200, g: 40, b: 40, alpha: 0.5 } } }).webp().toBuffer();
+    return new Uint8Array(bytes);
+  }
+
+  it('knows a WebP by its header', async () => {
+    expect(isWebp(await webp(8, 8))).toBe(true);
+    expect(isWebp(jpeg(8, 8))).toBe(false);
+    expect(isWebp(png(8, 8))).toBe(false);
+    expect(isWebp(new TextEncoder().encode('RIFF'))).toBe(false);
+  });
+
+  it('converts a WebP to a JPEG of the same size', async () => {
+    const converted = await jpegIfWebp(await webp(600, 600));
+    expect(sniffImage(converted)).toBe('image/jpeg');
+    expect(imageSize(converted)).toEqual({ width: 600, height: 600 });
+  });
+
+  it('lays transparency on white rather than black', async () => {
+    const converted = await jpegIfWebp(await webp(16, 16));
+    const { data } = await sharp(converted).raw().toBuffer({ resolveWithObject: true });
+    // Half-transparent red on white comes out light, around (228, 148, 148); on black it would be dark.
+    expect(data[1]).toBeGreaterThan(100);
+  });
+
+  it('leaves a JPEG or PNG exactly as it came', async () => {
+    const j = jpeg(1200, 700);
+    const p = png(1080, 1350);
+    expect(await jpegIfWebp(j)).toBe(j);
+    expect(await jpegIfWebp(p)).toBe(p);
   });
 });
 
