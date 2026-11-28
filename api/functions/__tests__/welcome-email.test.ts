@@ -13,7 +13,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const mocks = vi.hoisted(() => ({
-  listUsers: vi.fn(),
+  rpc: vi.fn(),
   emailLogRead: vi.fn(),
   emailLogFrom: vi.fn(),
   sendNotificationOnce: vi.fn(),
@@ -24,7 +24,7 @@ const mocks = vi.hoisted(() => ({
 // email_log is read as from('email_log').select().eq().in(); the chain resolves to emailLogRead().
 vi.mock('../db', () => ({
   getClient: () => ({
-    auth: { admin: { listUsers: mocks.listUsers } },
+    rpc: mocks.rpc,
     from: (table: string) => {
       mocks.emailLogFrom(table);
       return { select: () => ({ eq: () => ({ in: mocks.emailLogRead }) }) };
@@ -101,10 +101,7 @@ describe('isDueForWelcome', () => {
 
 describe('welcome-email handler', () => {
   it('mails only the accounts in the window, once each, from support@', async () => {
-    mocks.listUsers.mockResolvedValue({
-      data: { users: [user('fresh', minutesAgo(5)), user('due', minutesAgo(20)), user('unconfirmed', 4, false), user('old', 48)] },
-      error: null,
-    });
+    mocks.rpc.mockResolvedValue({ data: [user('fresh', minutesAgo(5)), user('due', minutesAgo(20)), user('unconfirmed', 4, false), user('old', 48)], error: null });
 
     const res = await post();
 
@@ -121,7 +118,7 @@ describe('welcome-email handler', () => {
   });
 
   it('skips accounts email_log already holds a welcome for, without trying the insert', async () => {
-    mocks.listUsers.mockResolvedValue({ data: { users: [user('welcomed', 2), user('due', 2)] }, error: null });
+    mocks.rpc.mockResolvedValue({ data: [user('welcomed', 2), user('due', 2)], error: null });
     mocks.emailLogRead.mockResolvedValue({ data: [{ reference_id: 'welcomed' }], error: null });
 
     const res = await post();
@@ -133,7 +130,7 @@ describe('welcome-email handler', () => {
   });
 
   it('does not read email_log when nobody is in the window', async () => {
-    mocks.listUsers.mockResolvedValue({ data: { users: [user('fresh', minutesAgo(5)), user('old', 48)] }, error: null });
+    mocks.rpc.mockResolvedValue({ data: [user('fresh', minutesAgo(5)), user('old', 48)], error: null });
 
     const res = await post();
 
@@ -142,7 +139,7 @@ describe('welcome-email handler', () => {
   });
 
   it('sends nothing and fails loudly when email_log cannot be read', async () => {
-    mocks.listUsers.mockResolvedValue({ data: { users: [user('due', 2)] }, error: null });
+    mocks.rpc.mockResolvedValue({ data: [user('due', 2)], error: null });
     mocks.emailLogRead.mockResolvedValue({ data: null, error: { message: 'boom' } });
 
     const res = await post();
@@ -153,27 +150,24 @@ describe('welcome-email handler', () => {
   });
 
   it('keeps no addresses in its response, which lands in the function log', async () => {
-    mocks.listUsers.mockResolvedValue({ data: { users: [user('due', 4)] }, error: null });
+    mocks.rpc.mockResolvedValue({ data: [user('due', 4)], error: null });
 
     const res = await post();
 
     expect(res.body).not.toContain('@');
   });
 
-  it('reads every page of users', async () => {
-    const fullPage = Array.from({ length: 1000 }, (_, i) => user(`old${i}`, 48));
-    mocks.listUsers
-      .mockResolvedValueOnce({ data: { users: fullPage }, error: null })
-      .mockResolvedValueOnce({ data: { users: [user('due', 4)] }, error: null });
+  it('asks the database for the last day of sign-ups only, not every account', async () => {
+    mocks.rpc.mockResolvedValue({ data: [user('due', 4)], error: null });
 
-    const res = await post();
+    await post();
 
-    expect(mocks.listUsers).toHaveBeenCalledTimes(2);
-    expect(JSON.parse(res.body)).toMatchObject({ accounts: 1001, due: 1 });
+    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+    expect(mocks.rpc).toHaveBeenCalledWith('welcome_email_candidates', { since: hoursAgo(24) });
   });
 
   it('fails loudly when the user list fails, and sends nothing', async () => {
-    mocks.listUsers.mockResolvedValue({ data: { users: [] }, error: { message: 'boom' } });
+    mocks.rpc.mockResolvedValue({ data: null, error: { message: 'boom' } });
 
     const res = await post();
 

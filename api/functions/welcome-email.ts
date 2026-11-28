@@ -20,6 +20,13 @@
 // An unconfirmed address is skipped: it may be a typo, and mailing it would land in a stranger's
 // inbox.
 //
+// Where the accounts come from: the welcome_email_candidates() RPC, which reads auth.users for the
+// last WELCOME_WINDOW_HOURS only. It used to page the whole account list through the Auth admin API
+// (listUsers) every run, 288 times a day, which reads every account to find the few new ones and
+// spends Auth's small connection pool on it. The RPC goes through PostgREST instead, and its
+// result stays a day's sign-ups however many accounts exist. isDueForWelcome still makes the call
+// on each row, so the 15-minute delay and the confirmed-address rule live here, not in SQL.
+//
 // At most once per account. Each run reads email_log first and only tries the accounts it
 // doesn't list; sendNotificationOnce's unique key ('welcome', the user id) stays the guarantee.
 // The read is there because an account sits in the window for a day, about 280 runs: leaning on
@@ -29,7 +36,7 @@
 // An answer to something the person just did (signing up), like the claim emails, so no opt-out
 // footer: there is nothing further to unsubscribe from.
 
-import type { SupabaseClient, User } from '@supabase/supabase-js';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { getClient } from './db';
 import { withSentry, Sentry } from '../lib/sentry';
 import { sendNotificationOnce } from './notifications';
@@ -41,16 +48,22 @@ export const WELCOME_WINDOW_HOURS = 24;
 const WELCOME_FROM = 'Brandon from Unstream <support@unstream.stream>';
 const WELCOME_REPLY_TO = 'support@unstream.stream';
 
-/** listUsers' largest page. At ~200 accounts one page is everything; the loop is for later. */
-const USERS_PER_PAGE = 1000;
-/** A ceiling on pages read per run (10,000 accounts), so a pagination bug can't loop forever. */
-const MAX_PAGES = 10;
-
 const MINUTE_MS = 60 * 1000;
 const HOUR_MS = 60 * MINUTE_MS;
 
+/** One row of welcome_email_candidates(): an account created in the last WELCOME_WINDOW_HOURS. */
+type WelcomeCandidate = {
+  id: string;
+  email: string | null;
+  created_at: string;
+  email_confirmed_at: string | null;
+};
+
 /** True when this account should get the welcome email on a run at `now`. */
-export function isDueForWelcome(user: Pick<User, 'created_at' | 'email' | 'email_confirmed_at'>, now: Date): boolean {
+export function isDueForWelcome(
+  user: { created_at: string; email?: string | null; email_confirmed_at?: string | null },
+  now: Date,
+): boolean {
   if (!user.email || !user.email_confirmed_at) return false;
   const ageMs = now.getTime() - new Date(user.created_at).getTime();
   return ageMs >= WELCOME_DELAY_MINUTES * MINUTE_MS && ageMs < WELCOME_WINDOW_HOURS * HOUR_MS;
@@ -77,17 +90,12 @@ export const WELCOME_HTML =
   "<p>And if something's broken or missing, or you have an idea to make Unstream better, reply with that too.</p>" +
   '<p>Thanks so much!<br>Brandon / Unstream</p>';
 
-async function listAllUsers(client: SupabaseClient): Promise<User[] | { error: string }> {
-  const users: User[] = [];
-  for (let page = 1; page <= MAX_PAGES; page++) {
-    const { data, error } = await client.auth.admin.listUsers({ page, perPage: USERS_PER_PAGE });
-    if (error) return { error: error.message };
-    users.push(...data.users);
-    if (data.users.length < USERS_PER_PAGE) return users;
-  }
-  // Ran out of pages before running out of users: say so rather than quietly missing people.
-  Sentry.captureMessage(`[welcome-email] stopped after ${MAX_PAGES} pages of users; raise MAX_PAGES`, 'warning');
-  return users;
+/** Accounts created since WELCOME_WINDOW_HOURS before `now`, oldest first. */
+async function recentUsers(client: SupabaseClient, now: Date): Promise<WelcomeCandidate[] | { error: string }> {
+  const since = new Date(now.getTime() - WELCOME_WINDOW_HOURS * HOUR_MS).toISOString();
+  const { data, error } = await client.rpc('welcome_email_candidates', { since });
+  if (error) return { error: error.message };
+  return (data ?? []) as WelcomeCandidate[];
 }
 
 /** The ids among `userIds` that email_log already holds a welcome for (sent, sending or failed). */
@@ -106,13 +114,13 @@ async function handleRequest(): Promise<EndpointResult> {
   const client = getClient();
   if (!client) return { status: 500, body: { error: 'Database not configured' } };
 
-  const listed = await listAllUsers(client);
+  const now = new Date();
+  const listed = await recentUsers(client, now);
   if ('error' in listed) {
     Sentry.captureException(new Error(`welcome-email user list failed: ${listed.error}`));
     return { status: 502, body: { error: 'User list failed' } };
   }
 
-  const now = new Date();
   const inWindow = listed.filter(user => isDueForWelcome(user, now));
 
   const welcomed = await alreadyWelcomed(client, inWindow.map(user => user.id));
@@ -138,7 +146,8 @@ async function handleRequest(): Promise<EndpointResult> {
     });
   }
 
-  // Counts only: no addresses or ids in the response, which lands in the function log.
+  // Counts only: no addresses or ids in the response, which lands in the function log. `accounts`
+  // is now the accounts created in the last day, not every account.
   return { status: 200, body: { ok: true, accounts: listed.length, due: due.length } };
 }
 
