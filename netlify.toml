@@ -56,6 +56,14 @@
   framework = "#custom"
   autoLaunch = false
 
+# sharp converts WebP covers to JPEG for release autoposts (api/functions/autopost-media.ts,
+# `jpegIfWebp`). It loads a native binary for the platform it was installed on, which the bundler
+# can't inline, so it ships whole as a node module. Set for every function because several share
+# autopost-media.ts; a function's own block below replaces this list for that function only, and
+# none of those import it.
+[functions]
+  external_node_modules = ["sharp"]
+
 # The Instagram card endpoint, kept only for posts already in Buffer (see the top of
 # api/functions/social-card.ts for when it goes). Its renderer reads two kinds of file at runtime,
 # which the bundler can't see through an import: its fonts, now beside the renderer in scripts/,

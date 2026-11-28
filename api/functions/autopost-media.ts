@@ -67,11 +67,33 @@ export function fitsInstagram(image: { width: number; height: number }): boolean
   return ratio >= 0.8 && ratio <= 1.91;
 }
 
-/** JPEG or PNG by their first bytes; anything else (Mirlo's WebP) is refused. */
+/** JPEG or PNG by their first bytes; anything else is refused (a copied WebP cover is converted first). */
 export function sniffImage(bytes: Uint8Array): 'image/jpeg' | 'image/png' | null {
   if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'image/jpeg';
   if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return 'image/png';
   return null;
+}
+
+/** WebP by its header: "RIFF", four bytes of length, then "WEBP". */
+export function isWebp(bytes: Uint8Array): boolean {
+  return bytes.length >= 12
+    && bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46
+    && bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50;
+}
+
+/**
+ * A WebP cover as a JPEG; anything else comes back untouched. Mirlo serves some covers only as
+ * WebP (its `mirlo-images/` paths, which `cardImageUrl` doesn't rewrite), and Instagram through
+ * Buffer takes JPEG or PNG. Transparency is laid on white, since JPEG has none.
+ *
+ * sharp is imported here, not at the top, so the functions that share this file without ever
+ * meeting a WebP don't load its native binary.
+ */
+export async function jpegIfWebp(bytes: Uint8Array): Promise<Uint8Array> {
+  if (!isWebp(bytes)) return bytes;
+  const { default: sharp } = await import('sharp');
+  const jpeg = await sharp(bytes).flatten({ background: '#ffffff' }).jpeg({ quality: 90, mozjpeg: true }).toBuffer();
+  return new Uint8Array(jpeg.buffer, jpeg.byteOffset, jpeg.byteLength);
 }
 
 /** Width and height from the file's own header, or null when it can't be read. */
@@ -101,8 +123,10 @@ export function imageSize(bytes: Uint8Array): { width: number; height: number } 
  * Copy an image (a release cover or the artist's photo, from a database row) into R2 and return
  * its public URL and size.
  *
+ * A WebP is converted to JPEG first; JPEG and PNG are stored as they came.
+ *
  * Throws, saying why, when it can't: a host off the allowlist, a 404, something that isn't a
- * JPEG or PNG, or an upload that doesn't come back from the public address the way Buffer will
+ * JPEG, PNG or WebP, or an upload that doesn't come back from the public address the way Buffer will
  * fetch it. The caller then posts without the image, or skips Instagram.
  */
 export async function storeImageFromUrl(bucket: MediaBucket, sourceUrl: string): Promise<StoredImage> {
@@ -120,7 +144,7 @@ export async function storeImageFromUrl(bucket: MediaBucket, sourceUrl: string):
   const bytes = new Uint8Array(await res.arrayBuffer());
   if (bytes.length > MAX_IMAGE_BYTES) throw new Error(`image too large: ${url}`);
   try {
-    const stored = await storeImageBytes(bucket, bytes, 'autopost');
+    const stored = await storeImageBytes(bucket, await jpegIfWebp(bytes), 'autopost');
     return { url: stored.url, width: stored.width, height: stored.height };
   } catch (error) {
     // With the source, so Sentry says which cover or photo it was.
