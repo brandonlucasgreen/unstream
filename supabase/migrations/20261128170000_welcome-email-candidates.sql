@@ -29,7 +29,7 @@ AS $$
   ORDER BY u.created_at;
 $$;
 
-REVOKE ALL ON FUNCTION public.welcome_email_candidates(timestamptz) FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.welcome_email_candidates(timestamptz) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.welcome_email_candidates(timestamptz) TO service_role;
 
 COMMENT ON FUNCTION public.welcome_email_candidates(timestamptz) IS
