@@ -621,7 +621,7 @@ SMTP); move when it's generally available.
   | `semantic-revert-check.yml` | Its PR comments use the GitHub API; port to Forgejo's |
   | `mac-build.yml` | Host mode on the Mac Studio |
   | `schedule-social-posts.yml` | Commits back; needs a Codeberg push token |
-  | `weekly-analytics-recap.yml` | Paused; port or delete |
+  | `analytics-recap.yml` | Daily; port or delete |
 
 - **Lost GitHub integrations:** GitGuardian → `gitleaks` in CI; the automated PR review bot →
   port it or drop it.

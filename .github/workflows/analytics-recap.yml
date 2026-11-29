@@ -1,0 +1,99 @@
+name: Analytics recap
+
+# The artist analytics recap: every four weeks, to each verified artist profile with something
+# nonzero to report. api/functions/analytics-recap.ts decides who is due; read its header first.
+#
+# Profiles are in four buckets and one bucket is due each week, so this runs every day and sends
+# whatever of this week's bucket is still unsent, up to `max_emails`. Most days there is nothing
+# left and a run sends nothing. Before the first cycle (Monday 2027-01-04) every run sends nothing,
+# so merging this, and the schedule firing in December, is safe.
+#
+# Why a cap: Resend's free plan allows 100 emails a day, and the saved-artist release alerts share
+# that allowance. A bucket was about 40 profiles in November 2026; at 60 a day, one bigger than
+# that finishes the next day, still inside its week. Raise the cap only on a paid Resend plan.
+#
+# It was a weekly send to every artist at once until it was paused in August 2026 (#442): the whole
+# roster in one minute used up the day's allowance and starved the release alerts, and most weeks
+# most artists had nothing worth reading. The four-week, staggered, nonzero-only shape is the fix.
+#
+# A GitHub Actions cron rather than a scheduled Netlify function: a few hours' lateness doesn't
+# matter here, and the batched loop below needs more than one request. Calls
+# unstream.netlify.app, not unstream.stream, for the reason in recatalog-sweep.yml: Bot Fight Mode
+# on the unstream.stream zone challenges a runner's curl.
+#
+# By hand, a run defaults to a dry run: it reports how many recaps are due and sends nothing.
+# Safe to run any number of times: the function never sends a profile two recaps in one cycle.
+
+on:
+  schedule:
+    - cron: '0 15 * * *' # Every day, 15:00 UTC (10am ET, 7am PT).
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'dry-run counts what is due and sends nothing; send sends'
+        type: choice
+        options:
+          - dry-run
+          - send
+        default: dry-run
+      max_emails:
+        description: 'Most emails this run sends (Resend free plan: 100 a day, shared with release alerts)'
+        type: number
+        default: 60
+
+jobs:
+  recap:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send what is due
+        env:
+          INTERNAL_FUNCTION_SECRET: ${{ secrets.INTERNAL_FUNCTION_SECRET }}
+          # A scheduled run has no inputs: it sends, capped at 60.
+          MODE: ${{ inputs.mode || 'send' }}
+          MAX_EMAILS: ${{ inputs.max_emails || 60 }}
+        run: |
+          if [ -z "$INTERNAL_FUNCTION_SECRET" ]; then
+            echo "::error::INTERNAL_FUNCTION_SECRET secret is not set"
+            exit 1
+          fi
+
+          url=https://unstream.netlify.app/.netlify/functions/analytics-recap
+
+          # Any non-200 fails the run on purpose: a recap job that reports success while refusing
+          # to do anything (database unreadable, auth misconfigured) is the silent failure worth
+          # catching, rather than hearing about it from an artist asking where their email went.
+          call() {
+            response=$(curl -sS -X POST -w '\n%{http_code}' \
+              -H "Authorization: Bearer $INTERNAL_FUNCTION_SECRET" "$1")
+            status=$(echo "$response" | tail -n1)
+            body=$(echo "$response" | sed '$d')
+            if [ "$status" != "200" ]; then
+              echo "::error::HTTP $status: $body"
+              exit 1
+            fi
+          }
+
+          if [ "$MODE" != "send" ]; then
+            call "$url?mode=dry-run"
+            echo "Dry run, nothing sent: $body"
+            exit 0
+          fi
+
+          sent=0
+          while [ "$sent" -lt "$MAX_EMAILS" ]; do
+            left=$((MAX_EMAILS - sent))
+            batch=$(( left < 5 ? left : 5 ))
+            call "$url?mode=send&batch=$batch"
+            echo "$body"
+            # Before the first cycle the answer has no `attempted`; treat it as nothing sent.
+            attempted=$(echo "$body" | jq -r '.attempted // 0')
+            sent=$((sent + attempted))
+            if [ "$attempted" -eq 0 ]; then
+              break
+            fi
+            sleep 1
+          done
+
+          # Counts only. A failed send shows in email_log, not here.
+          call "$url?mode=dry-run"
+          echo "Attempted $sent this run. Now: $body"
