@@ -1,7 +1,7 @@
 name: Bandcamp Friday artist email (one-off)
 
 # Sends the one-off Bandcamp Friday email (December 4, 2026) to artists with a verified claim who
-# have the analytics recap on. See api/functions/bandcamp-friday-artist-email.ts for who gets it
+# have "New Unstream features and tips" on. See api/functions/bandcamp-friday-artist-email.ts for who gets it
 # and why. Delete this workflow and that function once the send is done.
 #
 # Runs by hand only: there is no schedule, and merging or deploying sends nothing. Each run

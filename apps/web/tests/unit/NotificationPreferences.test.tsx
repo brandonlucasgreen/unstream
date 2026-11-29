@@ -35,7 +35,7 @@ describe('NotificationPreferences', () => {
   it('renders the saved-artist toggles reflecting the fetched state', async () => {
     mockFetch.mockResolvedValueOnce({
       ok: true,
-      json: async () => ({ newRelease: true, newPlatformLink: false, weeklyAnalyticsRecap: true }),
+      json: async () => ({ newRelease: true, newPlatformLink: false, weeklyAnalyticsRecap: true, featuresAndTips: true }),
     });
 
     render(<NotificationPreferences />);
@@ -52,7 +52,7 @@ describe('NotificationPreferences', () => {
   it('offers a fan no switch for the analytics recap, which only artists get', async () => {
     mockFetch.mockResolvedValueOnce({
       ok: true,
-      json: async () => ({ newRelease: true, newPlatformLink: true, weeklyAnalyticsRecap: true }),
+      json: async () => ({ newRelease: true, newPlatformLink: true, weeklyAnalyticsRecap: true, featuresAndTips: true }),
     });
 
     render(<NotificationPreferences />);
@@ -91,14 +91,36 @@ describe('NotificationPreferences', () => {
     );
   });
 
-  it('toggles a preference off and reflects the server response', async () => {
+  it('offers a switch for New Unstream features and tips and sends it when turned off', async () => {
     mockFetch.mockResolvedValueOnce({
       ok: true,
-      json: async () => ({ newRelease: true, newPlatformLink: true, weeklyAnalyticsRecap: true }),
+      json: async () => ({ newRelease: true, newPlatformLink: true, weeklyAnalyticsRecap: true, featuresAndTips: true }),
     });
     mockFetch.mockResolvedValueOnce({
       ok: true,
-      json: async () => ({ newRelease: false, newPlatformLink: true, weeklyAnalyticsRecap: true }),
+      json: async () => ({ newRelease: true, newPlatformLink: true, weeklyAnalyticsRecap: true, featuresAndTips: false }),
+    });
+
+    render(<NotificationPreferences />);
+
+    const toggle = await screen.findByRole('switch', { name: 'New Unstream features and tips' });
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(toggle);
+
+    await waitFor(() => {
+      expect(screen.getByRole('switch', { name: 'New Unstream features and tips' }).getAttribute('aria-checked')).toBe('false');
+    });
+    expect(JSON.parse(mockFetch.mock.calls[1][1].body)).toEqual({ featuresAndTips: false });
+  });
+
+  it('toggles a preference off and reflects the server response', async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ newRelease: true, newPlatformLink: true, weeklyAnalyticsRecap: true, featuresAndTips: true }),
+    });
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ newRelease: false, newPlatformLink: true, weeklyAnalyticsRecap: true, featuresAndTips: true }),
     });
 
     render(<NotificationPreferences />);
@@ -125,7 +147,7 @@ describe('NotificationPreferences', () => {
   it('shows an error and leaves the toggle unchanged when the update fails', async () => {
     mockFetch.mockResolvedValueOnce({
       ok: true,
-      json: async () => ({ newRelease: true, newPlatformLink: true, weeklyAnalyticsRecap: true }),
+      json: async () => ({ newRelease: true, newPlatformLink: true, weeklyAnalyticsRecap: true, featuresAndTips: true }),
     });
     mockFetch.mockResolvedValueOnce({
       ok: false,

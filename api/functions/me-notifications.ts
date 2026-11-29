@@ -1,6 +1,8 @@
 // API endpoint: /api/me/notification-preferences
-// GET  — returns the current user's toggles for saved-artist and analytics-recap emails.
-// POST — updates one or more toggles. Body: { newRelease?, newPlatformLink?, weeklyAnalyticsRecap? }
+// GET  — returns the current user's toggles for saved-artist, analytics-recap and
+//        features-and-tips emails.
+// POST — updates one or more toggles.
+//        Body: { newRelease?, newPlatformLink?, weeklyAnalyticsRecap?, featuresAndTips? }
 //
 // A user who has never touched these has no row in notification_preferences at all — GET
 // reports that as all-true (the default) without creating one, and POST upserts a row only
@@ -15,12 +17,14 @@ const DEFAULT_PREFERENCES = {
   newRelease: true,
   newPlatformLink: true,
   weeklyAnalyticsRecap: true,
+  featuresAndTips: true,
 };
 
 interface PreferencesRow {
   new_release: boolean;
   new_platform_link: boolean;
   weekly_analytics_recap: boolean;
+  features_and_tips: boolean;
 }
 
 function toResponseShape(row: PreferencesRow | null) {
@@ -29,6 +33,7 @@ function toResponseShape(row: PreferencesRow | null) {
     newRelease: row.new_release,
     newPlatformLink: row.new_platform_link,
     weeklyAnalyticsRecap: row.weekly_analytics_recap,
+    featuresAndTips: row.features_and_tips,
   };
 }
 
@@ -41,7 +46,7 @@ async function handleRequest({ method, user, body }: SignedInRequest): Promise<E
   if (method === 'GET') {
     const { data: row, error } = await client
       .from('notification_preferences')
-      .select('new_release, new_platform_link, weekly_analytics_recap')
+      .select('new_release, new_platform_link, weekly_analytics_recap, features_and_tips')
       .eq('user_id', user.userId)
       .maybeSingle();
 
@@ -73,6 +78,12 @@ async function handleRequest({ method, user, body }: SignedInRequest): Promise<E
     }
     patch.weekly_analytics_recap = body.weeklyAnalyticsRecap;
   }
+  if ('featuresAndTips' in body) {
+    if (typeof body.featuresAndTips !== 'boolean') {
+      return { status: 400, body: { error: 'featuresAndTips must be a boolean' } };
+    }
+    patch.features_and_tips = body.featuresAndTips;
+  }
 
   if (Object.keys(patch).length === 0) {
     return { status: 400, body: { error: 'No recognized preference fields in body' } };
@@ -83,7 +94,7 @@ async function handleRequest({ method, user, body }: SignedInRequest): Promise<E
   const { data: row, error } = await client
     .from('notification_preferences')
     .upsert({ user_id: user.userId, ...patch }, { onConflict: 'user_id' })
-    .select('new_release, new_platform_link, weekly_analytics_recap')
+    .select('new_release, new_platform_link, weekly_analytics_recap, features_and_tips')
     .single();
 
   if (error) {

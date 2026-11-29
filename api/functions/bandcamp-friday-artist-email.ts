@@ -10,7 +10,8 @@
 // schedule) and defaults to a dry run too. Merging or deploying sends nothing.
 //
 // Who gets it: every account that owns at least one artist profile with a *verified* claim
-// (artist_profiles.verified_at is set) and hasn't turned off the weekly analytics recap; no row
+// (artist_profiles.verified_at is set) and hasn't turned off "New Unstream features and tips"
+// (notification_preferences.features_and_tips, the topic this email belongs to); no row
 // in notification_preferences counts as on, as everywhere else (filterByPreference). A profile row
 // without verified_at is a claim someone started and never finished, whose page isn't public, so
 // it is never mailed or listed. One email per account, listing each of its verified pages.
@@ -93,7 +94,7 @@ export function renderEmail(pages: ArtistPage[]): { subject: string; text: strin
     'post one line this week on your socials or newsletter, and include a link to your Unstream page, ' +
     'your listeners get a one-click route from streaming to buying or supporting, on Bandcamp or otherwise.';
   const close = 'Cheers, and happy music making!';
-  const why = "You're getting this because your analytics recap is on.";
+  const why = "You're getting this because New Unstream features and tips is on.";
 
   const text =
     `Hi,\n\n${intro}\n\n${ask}\n\n${pageLinesText}\n\n${close}\n\nBrandon\n\n` +
@@ -185,7 +186,7 @@ async function handleRequest({ query }: { query: Record<string, string | undefin
   }
 
   const owners = groupByOwner((profiles ?? []) as ProfileRow[]);
-  const enabled = new Set(await filterByPreference(client, owners.map(o => o.userId), 'weekly_analytics_recap'));
+  const enabled = new Set(await filterByPreference(client, owners.map(o => o.userId), 'features_and_tips'));
   const audience = owners.filter(o => enabled.has(o.userId));
 
   const logged = await alreadyLogged(client);

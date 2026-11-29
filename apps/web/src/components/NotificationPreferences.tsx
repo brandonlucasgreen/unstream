@@ -9,6 +9,7 @@ interface Preferences {
   newRelease: boolean;
   newPlatformLink: boolean;
   weeklyAnalyticsRecap: boolean;
+  featuresAndTips: boolean;
 }
 
 const TOGGLES: { key: keyof Preferences; label: string; description: string }[] = [
@@ -21,6 +22,11 @@ const TOGGLES: { key: keyof Preferences; label: string; description: string }[] 
     key: 'newPlatformLink',
     label: 'New places to support',
     description: 'When an artist you saved adds a link to a new platform.',
+  },
+  {
+    key: 'featuresAndTips',
+    label: 'New Unstream features and tips',
+    description: 'Occasional emails about what’s new in Unstream and how to get more out of it.',
   },
 ];
 
