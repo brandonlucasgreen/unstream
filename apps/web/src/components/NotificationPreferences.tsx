@@ -12,9 +12,11 @@ interface Preferences {
 }
 
 /**
- * Every notification_preferences column has a switch here. The weekly analytics recap is listed
- * though its sender is paused (.github/workflows/weekly-analytics-recap.yml has no schedule):
- * Brandon asked for it on 2026-11-29, so artists can see and set it before it runs again.
+ * The weekly analytics recap is deliberately absent: it is paused at the sender
+ * (.github/workflows/weekly-analytics-recap.yml has no schedule), and a switch for an email
+ * nobody receives is a promise the product doesn't keep. The preference itself is untouched —
+ * still stored, still returned by the API, still honored — so restoring this entry alongside
+ * the schedule brings back whatever each artist had already chosen.
  */
 const TOGGLES: { key: keyof Preferences; label: string; description: string }[] = [
   {
@@ -26,11 +28,6 @@ const TOGGLES: { key: keyof Preferences; label: string; description: string }[] 
     key: 'newPlatformLink',
     label: 'New places to support',
     description: 'When an artist you saved adds a link to a new platform.',
-  },
-  {
-    key: 'weeklyAnalyticsRecap',
-    label: 'Weekly analytics recap',
-    description: 'A weekly summary of how your artist page is doing, if you have claimed one.',
   },
   {
     key: 'featuresAndTips',

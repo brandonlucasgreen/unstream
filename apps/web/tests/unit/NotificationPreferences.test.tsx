@@ -44,10 +44,10 @@ describe('NotificationPreferences', () => {
     expect(screen.getByRole('switch', { name: 'New places to support' }).getAttribute('aria-checked')).toBe('false');
   });
 
-  it('lists a switch for every topic, the weekly recap and features-and-tips included', async () => {
+  it('offers no switch for the paused weekly recap, even though the preference still exists', async () => {
     mockFetch.mockResolvedValueOnce({
       ok: true,
-      json: async () => ({ newRelease: true, newPlatformLink: true, weeklyAnalyticsRecap: false, featuresAndTips: true }),
+      json: async () => ({ newRelease: true, newPlatformLink: true, weeklyAnalyticsRecap: true, featuresAndTips: true }),
     });
 
     render(<NotificationPreferences />);
@@ -55,11 +55,10 @@ describe('NotificationPreferences', () => {
     await waitFor(() => {
       expect(screen.getByText('New releases')).not.toBeNull();
     });
-    expect(screen.getByRole('switch', { name: 'Weekly analytics recap' }).getAttribute('aria-checked')).toBe('false');
-    expect(screen.getByRole('switch', { name: 'New Unstream features and tips' }).getAttribute('aria-checked')).toBe('true');
+    expect(screen.queryByText('Weekly analytics recap')).toBeNull();
   });
 
-  it('sends featuresAndTips when its switch is turned off', async () => {
+  it('offers a switch for New Unstream features and tips and sends it when turned off', async () => {
     mockFetch.mockResolvedValueOnce({
       ok: true,
       json: async () => ({ newRelease: true, newPlatformLink: true, weeklyAnalyticsRecap: true, featuresAndTips: true }),
@@ -71,10 +70,9 @@ describe('NotificationPreferences', () => {
 
     render(<NotificationPreferences />);
 
-    await waitFor(() => {
-      expect(screen.getByRole('switch', { name: 'New Unstream features and tips' })).not.toBeNull();
-    });
-    fireEvent.click(screen.getByRole('switch', { name: 'New Unstream features and tips' }));
+    const toggle = await screen.findByRole('switch', { name: 'New Unstream features and tips' });
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(toggle);
 
     await waitFor(() => {
       expect(screen.getByRole('switch', { name: 'New Unstream features and tips' }).getAttribute('aria-checked')).toBe('false');
