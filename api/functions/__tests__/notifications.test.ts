@@ -13,7 +13,7 @@ vi.mock('../../lib/sentry', () => ({
   Sentry: { captureException: mocks.captureException, captureMessage: mocks.captureMessage },
 }));
 
-import { sendNotificationOnce, notifySavedArtistsOfNewRelease, notifySavedArtistsOfNewLinks, filterByPreference, sendTipsApprovedEmail } from '../notifications';
+import { sendNotificationOnce, notifySavedArtistsOfNewRelease, notifySavedArtistsOfNewLinks, filterByPreference, sendTipsApprovedEmail, claimApprovedEmail } from '../notifications';
 
 /**
  * A minimal stand-in for the two chains sendNotificationOnce actually uses:
@@ -598,5 +598,35 @@ describe('sendTipsApprovedEmail', () => {
 
     const throwing = clientWithUser(() => Promise.reject(new Error('auth down')));
     await expect(sendTipsApprovedEmail({ client: throwing as never, ...params })).resolves.toBeUndefined();
+  });
+});
+
+describe('claimApprovedEmail', () => {
+  it('links to the page with ?claimed, which opens the "put it in your bio" card', () => {
+    const email = claimApprovedEmail('Kid Lightbulbs', 'kid-lightbulbs', 'verified');
+    expect(email.subject).toBe('Your claim of Kid Lightbulbs on Unstream is verified');
+    expect(email.html).toContain('href="https://unstream.stream/a/kid-lightbulbs?claimed"');
+    expect(email.text).toContain('https://unstream.stream/a/kid-lightbulbs?claimed');
+    // The plain page address is there too, for an artist who only wants to copy it.
+    expect(email.text).toContain('Your page is live at https://unstream.stream/a/kid-lightbulbs.');
+    expect(email.text).toMatch(/put your page in your bio/i);
+  });
+
+  it('says "approved" for a reviewed claim', () => {
+    const email = claimApprovedEmail('Kid Lightbulbs', 'kid-lightbulbs', 'reviewed and approved');
+    expect(email.subject).toBe('Your claim of Kid Lightbulbs on Unstream is approved');
+    expect(email.text).toMatch(/^Your claim of Kid Lightbulbs on Unstream has been reviewed and approved\./);
+  });
+
+  it('escapes the artist name in the HTML', () => {
+    const email = claimApprovedEmail('<b>Evil</b> & Co', 'evil-co', 'verified');
+    expect(email.html).toContain('&lt;b&gt;Evil&lt;/b&gt; &amp; Co');
+    expect(email.html).not.toContain('<b>Evil</b>');
+  });
+
+  it('leaves out the page and the bio ask when there is no slug', () => {
+    const email = claimApprovedEmail('Kid Lightbulbs', null, 'reviewed and approved');
+    expect(email.html).not.toContain('unstream.stream/a/');
+    expect(email.text).not.toMatch(/bio \(/);
   });
 });

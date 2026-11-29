@@ -217,6 +217,50 @@ export function subscriptionFooter(reason: string): { html: string; text: string
   };
 }
 
+/**
+ * The claim-approved email, for both ways a claim gets there: verified at once by the website
+ * link-back ('verified'), or approved by hand after review ('reviewed and approved'). Besides
+ * saying the page is live, it asks the artist to put the page in their bio and links to the page
+ * with `?claimed`, which opens the "put it in your bio" card (link, QR code, Promote). That card is
+ * the claim flow's last step too, but a reviewed claim never reaches that step, so the email is
+ * its only way there. With no slug there is no page to send them to, and the email says less.
+ */
+export function claimApprovedEmail(
+  artistName: string,
+  slug: string | null | undefined,
+  outcome: 'verified' | 'reviewed and approved',
+): { subject: string; html: string; text: string } {
+  const subject = outcome === 'verified'
+    ? `Your claim of ${artistName} on Unstream is verified`
+    : `Your claim of ${artistName} on Unstream is approved`;
+  const edit = 'You can edit your bio, photo, and links any time from your dashboard.';
+
+  if (!slug) {
+    return {
+      subject,
+      html: `<p>Your claim of <strong>${escapeHtml(artistName)}</strong> on Unstream has been ${outcome}.</p><p>${edit}</p>`,
+      text: `Your claim of ${artistName} on Unstream has been ${outcome}.\n\n${edit}`,
+    };
+  }
+
+  const pageUrl = `https://unstream.stream/a/${slug}`;
+  const welcomeUrl = `${pageUrl}?claimed`;
+  const bio =
+    'Next, put your page in your bio (Instagram, Linktree, your Bandcamp profile, your email signature), ' +
+    'so your listeners can find every place to buy from and support you.';
+  return {
+    subject,
+    html:
+      `<p>Your claim of <strong>${escapeHtml(artistName)}</strong> on Unstream has been ${outcome}. ` +
+      `Your page is live at <a href="${escapeHtml(pageUrl)}">${escapeHtml(pageUrl.replace('https://', ''))}</a>.</p>` +
+      `<p>${bio} <a href="${escapeHtml(welcomeUrl)}">Get your link and a QR code for the merch table</a>.</p>` +
+      `<p>${edit}</p>`,
+    text:
+      `Your claim of ${artistName} on Unstream has been ${outcome}. Your page is live at ${pageUrl}.\n\n` +
+      `${bio} Get your link and a QR code for the merch table: ${welcomeUrl}\n\n${edit}`,
+  };
+}
+
 export type NotificationPreferenceColumn =
   | 'new_release'
   | 'new_platform_link'

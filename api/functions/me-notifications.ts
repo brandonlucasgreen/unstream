@@ -7,7 +7,7 @@
 // A user who has never touched these has no row in notification_preferences at all — GET
 // reports that as all-true (the default) without creating one, and POST upserts a row only
 // once they actually change something. Every sender (notifications.ts,
-// weekly-analytics-recap.ts) treats a missing row the same way.
+// analytics-recap.ts) treats a missing row the same way.
 
 import { withSentry } from '../lib/sentry';
 import { getClient } from './db';
