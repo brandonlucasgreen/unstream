@@ -18,22 +18,26 @@ import {
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const header = read('../../src/components/Header.tsx');
 const footer = read('../../src/components/Footer.tsx');
-const strings = JSON.parse(read('../../../../api/shared/locales/en/common.json'));
+// The slice of Header.tsx between two markers, so a pattern only sees that group's links.
+const between = (source: string, start: string, end: string) =>
+  source.slice(source.indexOf(start), source.indexOf(end, source.indexOf(start)));
+const LINK = /\{ to: '([^']+)', label: '([^']+)'(, button: true)? \}/g;
 
 describe('site header', () => {
   it("has Header.tsx's signed-out nav, in order", () => {
-    // Top-level entries only: nested keys like nav.account.myArtists don't match.
-    const entries = [...header.matchAll(/\{ to: '([^']+)', label: t\('nav\.(\w+)'\)(, button: true)? \}/g)]
-      .map(m => ({ href: m[1], label: strings.nav[m[2]] }));
+    // The signed-out list only: the groups above it carry links of the same shape.
+    const entries = [...between(header, 'const navItems', '];').matchAll(LINK)]
+      .map(m => ({ href: m[1], label: m[2] }));
     expect(entries).toEqual([...HEADER_NAV_LINKS, HEADER_LOGIN_LINK]);
   });
 
   it("has Header.tsx's Account group, minus the admin-only Curator Posts", () => {
-    const entries = [...header.matchAll(/\{ to: '([^']+)', label: t\('nav\.account\.(\w+)'\) \}/g)]
-      .map(m => ({ href: m[1], label: strings.nav.account[m[2]] }))
+    const group = between(header, 'const accountGroup', '};');
+    const entries = [...group.matchAll(LINK)]
+      .map(m => ({ href: m[1], label: m[2] }))
       .filter(l => l.href !== '/curator/new');
     expect(entries).toEqual(HEADER_ACCOUNT_LINKS);
-    expect(strings.nav.account.label).toBe(HEADER_ACCOUNT_LABEL);
+    expect(group).toContain(`label: '${HEADER_ACCOUNT_LABEL}'`);
   });
 
   it('links every account item in both the dropdown and the menu', () => {
@@ -59,14 +63,14 @@ describe('site header', () => {
 
 describe('site footer', () => {
   it("has Footer.tsx's links, in order", () => {
-    const links = [...footer.matchAll(/<Link to="([^"]+)"[^>]*>\{t\('footer\.(\w+)'\)\}<\/Link>/g)]
-      .map(m => ({ href: m[1], label: strings.footer[m[2]] }));
+    const links = [...footer.matchAll(/<Link to="([^"]+)"[^>]*>([^<]+)<\/Link>/g)]
+      .map(m => ({ href: m[1], label: m[2] }));
     expect(links).toEqual(FOOTER_LINKS);
   });
 
   it("has Footer.tsx's credit line", () => {
     expect(footer).toContain(`href="${FOOTER_MADE_WITH_LOVE.href}"`);
-    expect(strings.footer.madeWithLove).toBe(FOOTER_MADE_WITH_LOVE.label);
+    expect(footer).toContain(`>${FOOTER_MADE_WITH_LOVE.label}</a>`);
   });
 
   it('renders every link', () => {

@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { useTranslation } from 'react-i18next';
 import * as Sentry from '@sentry/react';
 import { Header } from '../components/Header';
 import { Footer } from '../components/Footer';
@@ -38,7 +37,6 @@ function pendingPageData(slug: string): TipPageData {
 // comes back here.
 
 export function TipPage() {
-  const { t } = useTranslation();
   const { slug } = useParams<{ slug: string }>();
   const [searchParams] = useSearchParams();
   const [data, setData] = useState<TipPageData | null>(null);
@@ -55,10 +53,10 @@ export function TipPage() {
         if (cancelled) return;
         const notFound = err instanceof TipsApiError && err.status === 404;
         if (!notFound) Sentry.captureException(err, { extra: { context: 'TipPage.load', slug } });
-        setLoadError(notFound ? t('artist:tipPage.loadNotFound') : t('artist:tipPage.loadFailed'));
+        setLoadError(notFound ? "We couldn't find that artist." : "Couldn't load this page. Try again in a moment.");
       });
     return () => { cancelled = true; };
-  }, [slug, t]);
+  }, [slug]);
 
   useEffect(() => {
     if (data?.artist.name) document.title = `Tip ${data.artist.name} | Unstream`;
@@ -80,15 +78,15 @@ export function TipPage() {
                 )}
                 <h1 className="text-2xl font-bold">Tip {(data ?? pendingData)?.artist.name}</h1>
                 <p className="text-sm text-text-muted">
-                  {t('artist:tipPage.straightTo', { name: (data ?? pendingData)?.artist.name })}
+                  Support for their music, paid straight to {(data ?? pendingData)?.artist.name}'s own Stripe account.
                 </p>
               </div>
 
               {data && !data.takingTips ? (
                 <div className="p-4 rounded-xl border border-border space-y-3">
-                  <p className="text-sm">{t('artist:tipPage.notTaking', { name: data.artist.name })}</p>
+                  <p className="text-sm">{data.artist.name} isn't taking tips on Unstream yet.</p>
                   <Link to={`/a/${data.artist.slug}`} className="text-sm text-link hover:underline">
-                    {t('artist:tipPage.seeWhereElse')}
+                    See where else to support them →
                   </Link>
                 </div>
               ) : (

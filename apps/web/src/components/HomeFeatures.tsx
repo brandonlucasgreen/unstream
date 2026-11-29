@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react';
-import { useTranslation } from 'react-i18next';
 import { ScreenshotCarousel } from './ScreenshotCarousel';
 
 type Accent = 'primary' | 'secondary' | 'tertiary';
@@ -40,27 +39,56 @@ const ICONS: Record<string, ReactNode> = {
 };
 
 // Ordered so no two neighbouring tiles share a colour in the two-column grid.
-const FEATURES: { key: string; accent: Accent }[] = [
-  { key: 'tip', accent: 'primary' },
-  { key: 'detection', accent: 'secondary' },
-  { key: 'save', accent: 'tertiary' },
-  { key: 'release', accent: 'primary' },
-  { key: 'scrobble', accent: 'secondary' },
-  { key: 'anonymous', accent: 'tertiary' },
+const FEATURES: { key: string; accent: Accent; title: string; body: string }[] = [
+  {
+    key: 'tip',
+    accent: 'primary',
+    title: 'Leave a tip in seconds',
+    body: 'Artists can accept tips on Unstream directly. Money lands in their own Stripe account with a small (0-5%) platform fee you can optionally cover.',
+  },
+  {
+    key: 'detection',
+    accent: 'secondary',
+    title: 'Automatic detection',
+    body: 'The macOS menu bar app detects what’s playing in Spotify, Apple Music, or any media player on your Mac — no copy-paste needed.',
+  },
+  {
+    key: 'save',
+    accent: 'tertiary',
+    title: 'Save artists',
+    body: 'Build a list of artists you want to support. The app remembers them so you always know where to buy their music.',
+  },
+  {
+    key: 'release',
+    accent: 'primary',
+    title: 'Release alerts',
+    body: 'Get notified when artists you follow release new music. Never miss a drop from the artists you care about.',
+  },
+  {
+    key: 'scrobble',
+    accent: 'secondary',
+    title: 'Scrobbling',
+    body: 'The macOS menu bar app scrobbles what you’re playing in Spotify, Apple Music or any media player on your Mac to ListenBrainz.',
+  },
+  {
+    key: 'anonymous',
+    accent: 'tertiary',
+    title: 'Fully anonymous',
+    body: 'No account required. No personal data collected. Only anonymized searches and clicks — nothing else.',
+  },
 ];
 
 export function HomeFeatures() {
-  const { t } = useTranslation();
 
   return (
     <div className="bg-surface-secondary rounded-2xl border border-border overflow-hidden">
       <div className="p-6 md:p-8">
         <h2 className="font-display text-3xl md:text-4xl font-extrabold text-text-primary mb-6 text-center md:text-left heading-accent">
-          {t('artist:features.heading')}
+          Keep track of artists you want to support
         </h2>
         <div className="flex flex-col md:flex-row items-start gap-8">
           <div className="flex-1 grid md:grid-cols-2 gap-3">
-            {FEATURES.map(({ key, accent }) => (
+            {FEATURES.map(({ key, accent, title, body }) => (
               <div key={key} className={`rounded-xl p-4 ${ACCENT_CLASSES[accent].tile}`}>
                 <div
                   className={`w-9 h-9 mb-3 rounded-lg grid place-items-center text-accent-foreground ${ACCENT_CLASSES[accent].chip}`}
@@ -70,8 +98,8 @@ export function HomeFeatures() {
                     {ICONS[key]}
                   </svg>
                 </div>
-                <h3 className="font-semibold text-text-primary mb-1">{t(`artist:features.${key}Title`)}</h3>
-                <p className="text-text-secondary text-sm">{t(`artist:features.${key}Body`)}</p>
+                <h3 className="font-semibold text-text-primary mb-1">{title}</h3>
+                <p className="text-text-secondary text-sm">{body}</p>
               </div>
             ))}
           </div>
@@ -85,9 +113,9 @@ export function HomeFeatures() {
           Same colours as the primary feature tiles above (Release alerts et al),
           so it holds up in both themes. */}
       <p className="bg-fill-primary/10 text-text-secondary text-center px-6 py-4">
-        {t('artist:features.freeBody')}{' '}
+        Unstream is free because the point is getting money to artists, not charging you. If you find it useful, consider{' '}
         <a href="/support" className="text-link underline decoration-2 underline-offset-4 hover:no-underline">
-          {t('artist:features.freeSupportLink')}
+          supporting its development
         </a> 🤘
       </p>
     </div>

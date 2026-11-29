@@ -37,8 +37,7 @@
     "package:extension": "bash scripts/package-extension.sh",
     "migrate:link": "supabase link --project-ref bwogclqzpsbvqbyhhqbz",
     "migrate:dry-run": "supabase db push --dry-run --linked",
-    "migrate:list": "supabase migration list --linked",
-    "audit:strings": "tsx scripts/audit-ui-strings.ts"
+    "migrate:list": "supabase migration list --linked"
   },
   "dependencies": {
     "@dnd-kit/core": "6.3.1",
@@ -78,12 +77,9 @@
     "eslint-plugin-react-refresh": "^0.4.24",
     "fast-xml-parser": "^5.11.2",
     "globals": "^16.5.0",
-    "i18next": "^26.4.2",
     "jsdom": "^29.1.1",
     "marked": "^18.0.0",
-    "react-i18next": "^17.0.16",
     "tailwindcss": "^4.1.18",
-    "ts-morph": "^28.0.0",
     "tsx": "^4.21.0",
     "typescript": "~5.9.3",
     "typescript-eslint": "^8.46.4",

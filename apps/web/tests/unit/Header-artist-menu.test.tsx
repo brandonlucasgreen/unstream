@@ -13,7 +13,6 @@ const state = vi.hoisted(() => ({ nav: null as ArtistNav | null }));
 vi.mock('src/contexts/AuthContext', () => ({
   useAuth: () => ({ session: { access_token: 't' }, user: { id: 'u1', email: 'artist@example.com' }, isAdmin: false, signOut: vi.fn() }),
 }));
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('src/components/HeaderSearch', () => ({ HeaderSearch: () => null }));
 vi.mock('src/components/NavDropdown', () => ({ NavDropdown: () => null }));
 vi.mock('src/services/artistNav', async importOriginal => ({
@@ -45,13 +44,13 @@ describe('Header artist menu', () => {
     await waitFor(() => expect(groups()).toContain('Kid Lightbulbs'));
     expect(links()).toEqual(expect.arrayContaining(['/analytics/kid-lightbulbs', '/tips/kid-lightbulbs', '/promote/kid-lightbulbs']));
     // Before the account menu, after nothing else for a non-admin.
-    expect(groups()).toEqual(['Kid Lightbulbs', 'nav.account.label']);
+    expect(groups()).toEqual(['Kid Lightbulbs', 'Account']);
   });
 
   it('has no artist menu for a fan', async () => {
     state.nav = { artists: [], tips: false, promote: false };
     render(<MemoryRouter><Header /></MemoryRouter>);
-    await waitFor(() => expect(groups()).toEqual(['nav.account.label']));
+    await waitFor(() => expect(groups()).toEqual(['Account']));
     expect(links().some(to => to?.startsWith('/analytics/'))).toBe(false);
   });
 });
