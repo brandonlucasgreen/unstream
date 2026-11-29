@@ -1,0 +1,84 @@
+name: Bandcamp Friday artist email (one-off)
+
+# Sends the one-off Bandcamp Friday email (December 4, 2026) to artists with a verified claim who
+# have the analytics recap on. See api/functions/bandcamp-friday-artist-email.ts for who gets it
+# and why. Delete this workflow and that function once the send is done.
+#
+# Runs by hand only: there is no schedule, and merging or deploying sends nothing. Each run
+# defaults to a dry run, which reports how many people would get it and sends nothing. Pick
+# "send" to send.
+#
+# The free Resend plan allows 100 emails a day, shared with the saved-artist release alerts, so a
+# send run stops at `max_emails` (90 by default). With about 150 recipients, run it once on one
+# day and once the next; the second run picks up where the first stopped, because the function
+# never mails anyone email_log already lists. Safe to run again at any time for the same reason.
+#
+# Calls unstream.netlify.app, not unstream.stream, for the reason in recatalog-sweep.yml: Bot
+# Fight Mode on the unstream.stream zone challenges a runner's curl.
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'dry-run counts recipients and sends nothing; send sends'
+        type: choice
+        options:
+          - dry-run
+          - send
+        default: dry-run
+      max_emails:
+        description: 'Most emails this run sends (Resend free plan: 100 a day, shared with release alerts)'
+        type: number
+        default: 90
+
+jobs:
+  email:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Dry run or send
+        env:
+          INTERNAL_FUNCTION_SECRET: ${{ secrets.INTERNAL_FUNCTION_SECRET }}
+          MODE: ${{ inputs.mode }}
+          MAX_EMAILS: ${{ inputs.max_emails }}
+        run: |
+          if [ -z "$INTERNAL_FUNCTION_SECRET" ]; then
+            echo "::error::INTERNAL_FUNCTION_SECRET secret is not set"
+            exit 1
+          fi
+
+          url=https://unstream.netlify.app/.netlify/functions/bandcamp-friday-artist-email
+
+          call() {
+            response=$(curl -sS -X POST -w '\n%{http_code}' \
+              -H "Authorization: Bearer $INTERNAL_FUNCTION_SECRET" "$1")
+            status=$(echo "$response" | tail -n1)
+            body=$(echo "$response" | sed '$d')
+            if [ "$status" != "200" ]; then
+              echo "::error::HTTP $status: $body"
+              exit 1
+            fi
+          }
+
+          if [ "$MODE" != "send" ]; then
+            call "$url?mode=dry-run"
+            echo "Dry run, nothing sent: $body"
+            exit 0
+          fi
+
+          sent=0
+          while [ "$sent" -lt "$MAX_EMAILS" ]; do
+            left=$((MAX_EMAILS - sent))
+            batch=$(( left < 5 ? left : 5 ))
+            call "$url?mode=send&batch=$batch"
+            echo "$body"
+            attempted=$(echo "$body" | jq -r '.attempted')
+            sent=$((sent + attempted))
+            if [ "$attempted" -eq 0 ]; then
+              break
+            fi
+            sleep 1
+          done
+
+          # Counts only. A failed send shows under alreadyLogged.failed on the next run's summary.
+          call "$url?mode=dry-run"
+          echo "Attempted $sent this run. Now: $body"
