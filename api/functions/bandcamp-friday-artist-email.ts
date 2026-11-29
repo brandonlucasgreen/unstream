@@ -2,6 +2,8 @@
 // Brandon's growth plan, "Unstream growth plan, winter 2026". Delete this file and its workflow
 // once the send is done; email_log keeps the record of who got it.
 //
+// mode=test sends one copy to ADMIN_EMAIL only, without touching email_log (see sendTest).
+//
 // Nothing sends unless someone asks for it. The function is only reachable with
 // INTERNAL_FUNCTION_SECRET, it does a dry run unless the request says `mode=send`, and the only
 // caller is .github/workflows/bandcamp-friday-artist-email.yml, which runs by hand only (no
@@ -25,6 +27,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getClient } from './db';
 import { sendNotificationOnce, filterByPreference, SUBSCRIPTION_EMAIL_HEADERS } from './notifications';
+import { sendTransactionalEmail } from '../lib/resend';
 import { escapeHtml } from '../shared/html';
 import { Sentry, withSentry } from '../lib/sentry';
 import { endpoint, type EndpointResult } from './http/endpoint';
@@ -46,6 +49,12 @@ const REPLY_TO = 'support@unstream.stream';
 const SETTINGS_URL = 'https://unstream.stream/settings#notifications';
 
 export const SUBJECT = 'One line for your listeners before Bandcamp Friday';
+
+/** Test sends carry this before the subject; the body is the real one, word for word. */
+export const TEST_SUBJECT_PREFIX = '[Test] ';
+
+/** Shown in a test when the admin account has no verified page of its own. */
+export const SAMPLE_PAGE: ArtistPage = { name: 'Kid Lightbulbs', slug: 'kid-lightbulbs' };
 
 export interface ArtistPage {
   name: string;
@@ -153,6 +162,8 @@ async function handleRequest({ query }: { query: Record<string, string | undefin
   const client = getClient();
   if (!client) return { status: 500, body: { error: 'Database not configured' } };
 
+  if (query.mode === 'test') return sendTest(client);
+
   const send = query.mode === 'send';
   const batch = Math.min(Math.max(Number(query.batch) || DEFAULT_BATCH, 1), MAX_BATCH);
 
@@ -235,6 +246,45 @@ async function handleRequest({ query }: { query: Record<string, string | undefin
   return {
     status: 200,
     body: { ...summary, attempted, noAddress, remainingAfter: remaining.length - attempted },
+  };
+}
+
+/**
+ * mode=test: one email, with the real copy, to ADMIN_EMAIL and nobody else. It lists the admin
+ * account's own verified pages (matched on the profile's email), or SAMPLE_PAGE when it has none.
+ * Nothing goes in email_log, so the real run still includes the admin, and the Friday deadline
+ * doesn't apply: a test after it harms no one.
+ */
+async function sendTest(client: SupabaseClient): Promise<EndpointResult> {
+  const admin = process.env.ADMIN_EMAIL?.trim();
+  if (!admin) return { status: 500, body: { error: 'ADMIN_EMAIL is not set' } };
+
+  const { data: profiles, error } = await client
+    .from('artist_profiles')
+    .select('user_id, email, artists(name, slug)')
+    .not('verified_at', 'is', null);
+  if (error) return { status: 503, body: { error: 'Profile read failed' } };
+
+  const own = groupByOwner(
+    ((profiles ?? []) as ProfileRow[]).filter(row => row.email?.trim().toLowerCase() === admin.toLowerCase()),
+  );
+  const pages = own.length > 0 ? own.flatMap(o => o.pages) : [SAMPLE_PAGE];
+  const email = renderEmail(pages);
+
+  const result = await sendTransactionalEmail({
+    to: admin,
+    subject: TEST_SUBJECT_PREFIX + email.subject,
+    text: email.text,
+    html: email.html,
+    headers: SUBSCRIPTION_EMAIL_HEADERS,
+    from: FROM,
+    replyTo: REPLY_TO,
+  });
+
+  // No address in the response: it lands in the workflow log.
+  return {
+    status: result.ok ? 200 : 502,
+    body: { mode: 'test', sent: result.ok, pages: pages.length, usedSamplePage: own.length === 0, error: result.error ?? null },
   };
 }
 

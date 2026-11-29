@@ -6,7 +6,7 @@ name: Bandcamp Friday artist email (one-off)
 #
 # Runs by hand only: there is no schedule, and merging or deploying sends nothing. Each run
 # defaults to a dry run, which reports how many people would get it and sends nothing. Pick
-# "send" to send.
+# "send" to send, or "test" to send one copy to ADMIN_EMAIL only, which leaves the real run as is.
 #
 # The free Resend plan allows 100 emails a day, shared with the saved-artist release alerts, so a
 # send run stops at `max_emails` (90 by default). With about 150 recipients, run it once on one
@@ -20,10 +20,11 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'dry-run counts recipients and sends nothing; send sends'
+        description: 'dry-run counts recipients and sends nothing; test sends one copy to ADMIN_EMAIL only; send sends'
         type: choice
         options:
           - dry-run
+          - test
           - send
         default: dry-run
       max_emails:
@@ -58,6 +59,12 @@ jobs:
               exit 1
             fi
           }
+
+          if [ "$MODE" = "test" ]; then
+            call "$url?mode=test"
+            echo "Test sent to ADMIN_EMAIL only: $body"
+            exit 0
+          fi
 
           if [ "$MODE" != "send" ]; then
             call "$url?mode=dry-run"
