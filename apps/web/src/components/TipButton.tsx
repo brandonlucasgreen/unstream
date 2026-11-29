@@ -1,7 +1,10 @@
-import { useState, type MouseEvent, type ReactNode } from 'react';
+import { lazy, Suspense, useState, type MouseEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { TipSheet } from './TipSheet';
 import { prefetchTipPage } from '../services/tips';
+
+// Loaded on the first press: the sheet carries the tip form, and the form the whole FAQ (its link
+// anchor is read from it), none of which a fan who never tips needs in the entry chunk.
+const TipSheet = lazy(() => import('./TipSheet').then((module) => ({ default: module.TipSheet })));
 
 // The Tip button (docs/specs/artist-patronage-spec.md §3.1), shown only for an artist taking tips.
 // It opens the tip window over the current page. It's still a real link to /tip/{slug}, so opening it
@@ -29,14 +32,23 @@ export function TipLink({ slug, artistName, goalId, className, children }: {
   // The sheet waits on a ~0.5s function call before the form shows. Starting that call while the
   // fan is still aiming at the button (or tabbing to it) hides the wait; the sheet joins the
   // in-flight request. No hover on touch screens — there it just loads as before.
-  const warm = () => prefetchTipPage(slug);
+  const warm = () => {
+    prefetchTipPage(slug);
+    // The chunk too, so the press doesn't wait on it. A failure here is retried by the lazy import
+    // on the press, which reports it; nothing to do about it twice.
+    import('./TipSheet').catch(() => {});
+  };
 
   return (
     <>
       <Link to={href} onClick={onClick} onMouseEnter={warm} onFocus={warm} className={className}>
         {children}
       </Link>
-      {open && <TipSheet slug={slug} artistName={artistName} goalId={goalId} onClose={() => setOpen(false)} />}
+      {open && (
+        <Suspense fallback={null}>
+          <TipSheet slug={slug} artistName={artistName} goalId={goalId} onClose={() => setOpen(false)} />
+        </Suspense>
+      )}
     </>
   );
 }

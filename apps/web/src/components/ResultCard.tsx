@@ -1,14 +1,12 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import type { PlatformLink, SearchResult } from '../types';
 import { analytics } from '../services/analytics';
 import { ResultCardHeader } from './ResultCardHeader';
 import { ResultCardRelease } from './ResultCardRelease';
 import { ResultCardPlatforms } from './ResultCardPlatforms';
-import { LoginInterstitial } from './LoginInterstitial';
 import { ResultCardSocial } from './ResultCardSocial';
 import { ResultCardActions } from './ResultCardActions';
 import { ResultCardBio } from './ResultCardBio';
-import { AdminRemoveLinkDialog } from './AdminRemoveLinkDialog';
 import { TipButton } from './TipButton';
 
 import {
@@ -18,6 +16,15 @@ import {
   getDisplayPlatforms,
 } from './ResultCardUtils';
 import { useAuth } from '../contexts/AuthContext';
+
+// Both open only on a press (save while signed out; an admin removing a link), so they stay out of
+// the entry chunk that search results ship in.
+const LoginInterstitial = lazy(() =>
+  import('./LoginInterstitial').then((module) => ({ default: module.LoginInterstitial })),
+);
+const AdminRemoveLinkDialog = lazy(() =>
+  import('./AdminRemoveLinkDialog').then((module) => ({ default: module.AdminRemoveLinkDialog })),
+);
 
 interface ResultCardProps {
   result: SearchResult;
@@ -228,21 +235,25 @@ export function ResultCard({ result, isAdmin, isSelected, onToggleSelect, onLink
         </div>
 
       {linkToRemove && (
-        <AdminRemoveLinkDialog
-          artistName={result.name}
-          platform={linkToRemove}
-          onClose={() => setLinkToRemove(null)}
-          onRemoved={(url) => onLinkRemoved?.(result.id, url)}
-        />
+        <Suspense fallback={null}>
+          <AdminRemoveLinkDialog
+            artistName={result.name}
+            platform={linkToRemove}
+            onClose={() => setLinkToRemove(null)}
+            onRemoved={(url) => onLinkRemoved?.(result.id, url)}
+          />
+        </Suspense>
       )}
 
       {showLoginInterstitial && (
-        <LoginInterstitial
-          artistId={saveKey}
-          artistName={result.name}
-          artistImageUrl={result.imageUrl}
-          onClose={() => setShowLoginInterstitial(false)}
-        />
+        <Suspense fallback={null}>
+          <LoginInterstitial
+            artistId={saveKey}
+            artistName={result.name}
+            artistImageUrl={result.imageUrl}
+            onClose={() => setShowLoginInterstitial(false)}
+          />
+        </Suspense>
       )}
     </div>
   );

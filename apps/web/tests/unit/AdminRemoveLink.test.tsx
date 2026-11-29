@@ -70,7 +70,7 @@ describe('ResultCard admin link removal', () => {
     render(<ResultCard result={RESULT} isAdmin onLinkRemoved={onLinkRemoved} />);
 
     fireEvent.click(screen.getByLabelText('Remove the Bandcamp link'));
-    fireEvent.click(screen.getByRole('button', { name: 'Remove link' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove link' }));
 
     await waitFor(() => expect(mockFetch).toHaveBeenCalled());
 
@@ -89,7 +89,7 @@ describe('ResultCard admin link removal', () => {
     render(<ResultCard result={RESULT} isAdmin onLinkRemoved={vi.fn()} />);
 
     fireEvent.click(screen.getByLabelText('Remove the Bandcamp link'));
-    fireEvent.click(screen.getByRole('radio', { name: /Every artist/ }));
+    fireEvent.click(await screen.findByRole('radio', { name: /Every artist/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Remove link' }));
 
     await waitFor(() => expect(mockFetch).toHaveBeenCalled());
@@ -102,7 +102,7 @@ describe('ResultCard admin link removal', () => {
     render(<ResultCard result={RESULT} isAdmin onLinkRemoved={onLinkRemoved} />);
 
     fireEvent.click(screen.getByLabelText('Remove the Bandcamp link'));
-    fireEvent.click(screen.getByRole('button', { name: 'Remove link' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove link' }));
 
     await waitFor(() => expect(screen.getByText('Database not configured')).toBeTruthy());
     expect(onLinkRemoved).not.toHaveBeenCalled();
@@ -115,7 +115,7 @@ describe('ResultCard admin link removal', () => {
     render(<ResultCard result={RESULT} isAdmin onLinkRemoved={onLinkRemoved} />);
 
     fireEvent.click(screen.getByLabelText('Remove the Bandcamp link'));
-    fireEvent.click(screen.getByRole('button', { name: 'Remove link' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove link' }));
 
     expect(await screen.findByText('Unauthorized')).toBeTruthy();
     expect(mockFetch).not.toHaveBeenCalled();

@@ -141,7 +141,7 @@ describe('the key a signed-out save resumes under', () => {
     show(makeResult());
     fireEvent.click(screen.getByRole('button', { name: /save/i }));
 
-    fireEvent.change(screen.getByPlaceholderText('your@email.com'), { target: { value: 'fan@example.com' } });
+    fireEvent.change(await screen.findByPlaceholderText('your@email.com'), { target: { value: 'fan@example.com' } });
     fireEvent.click(screen.getByRole('button', { name: /send login link/i }));
 
     await waitFor(() => expect(writePendingSave).toHaveBeenCalled());
