@@ -265,7 +265,8 @@ describe('ArtistPage', () => {
 
   it('passes justClaimed=true when ?claimed param is present', async () => {
     mockUseParams.mockReturnValue({ slug: 'kid-lightbulbs' });
-    mockUseSearchParams.mockReturnValue([new URLSearchParams('claimed=1')]);
+    const setSearchParams = vi.fn();
+    mockUseSearchParams.mockReturnValue([new URLSearchParams('claimed=1&utm_source=email'), setSearchParams]);
     vi.spyOn(global, 'fetch').mockResolvedValue(
       new Response(JSON.stringify(claimedPayload), { status: 200, headers: { 'Content-Type': 'application/json' } })
     );
@@ -274,6 +275,11 @@ describe('ArtistPage', () => {
       const el = screen.getByTestId('rich-artist-profile');
       expect(el.textContent).toContain('just claimed');
     });
+    // ?claimed leaves the address bar (replacing the entry, so Back doesn't bring it back), and
+    // any other parameter stays, so an address copied from there is the clean page link.
+    expect(setSearchParams).toHaveBeenCalledWith(expect.any(Function), { replace: true });
+    const update = setSearchParams.mock.calls[0][0] as (p: URLSearchParams) => URLSearchParams;
+    expect(update(new URLSearchParams('claimed=1&utm_source=email')).toString()).toBe('utm_source=email');
   });
 
   it('updates document title from payload', async () => {

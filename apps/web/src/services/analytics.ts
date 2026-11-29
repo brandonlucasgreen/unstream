@@ -147,4 +147,10 @@ export const analytics = {
     trackArtistEvent(slug, `click:${platform.toLowerCase()}`);
     trackAppEvent('platform_click', { platform: platform.toLowerCase() });
   },
+
+  // The "Free page for independent musicians. Get yours." line at the foot of a claimed artist
+  // page (GoatCounter only): how many visitors it sends to /for-artists.
+  trackClaimedPageFooterClick: () => {
+    trackEvent('/claimed-page-footer');
+  },
 };

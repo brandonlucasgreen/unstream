@@ -17,8 +17,18 @@ import { DEFAULT_PAGE_TITLE } from '../data/seo';
 
 export function ArtistPage() {
   const { slug } = useParams<{ slug: string }>();
-  const [searchParams] = useSearchParams();
-  const justClaimed = searchParams.get('claimed') !== null;
+  const [searchParams, setSearchParams] = useSearchParams();
+  // `?claimed` arrives from the claim-approved emails and opens the "put it in your bio" card.
+  // Read once, then dropped from the address bar, so an artist who copies the page's address from
+  // there pastes the clean link into their bio rather than one that shows every fan the card.
+  const [justClaimed] = useState(() => searchParams.has('claimed'));
+  useEffect(() => {
+    if (!searchParams.has('claimed')) return;
+    setSearchParams(params => {
+      params.delete('claimed');
+      return params;
+    }, { replace: true });
+  }, [searchParams, setSearchParams]);
 
   const [payload, setPayload] = useState<ArtistPagePayload | null>(null);
   const [notFound, setNotFound] = useState(false);
