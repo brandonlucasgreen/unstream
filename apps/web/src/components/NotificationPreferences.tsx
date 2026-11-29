@@ -3,6 +3,7 @@ import * as Sentry from '@sentry/react';
 import { useAuth } from '../contexts/AuthContext';
 import { RATE_LIMIT_MESSAGE, isRateLimited } from '../utils/rateLimit';
 import { apiRequest } from '../services/api';
+import { getArtistNav } from '../services/artistNav';
 
 interface Preferences {
   newRelease: boolean;
@@ -10,13 +11,6 @@ interface Preferences {
   weeklyAnalyticsRecap: boolean;
 }
 
-/**
- * The weekly analytics recap is deliberately absent: it is paused at the sender
- * (.github/workflows/weekly-analytics-recap.yml has no schedule), and a switch for an email
- * nobody receives is a promise the product doesn't keep. The preference itself is untouched —
- * still stored, still returned by the API, still honored — so restoring this entry alongside
- * the schedule brings back whatever each artist had already chosen.
- */
 const TOGGLES: { key: keyof Preferences; label: string; description: string }[] = [
   {
     key: 'newRelease',
@@ -30,9 +24,22 @@ const TOGGLES: { key: keyof Preferences; label: string; description: string }[] 
   },
 ];
 
+/**
+ * The analytics recap (api/functions/analytics-recap.ts) goes only to verified artists, so its
+ * switch shows only to an account the artist menu lists artists for: a fan would be offered a
+ * switch for an email they can never get. The preference is still named weeklyAnalyticsRecap
+ * from when it was weekly; renaming it would mean a migration for a word.
+ */
+const RECAP_TOGGLE: { key: keyof Preferences; label: string; description: string } = {
+  key: 'weeklyAnalyticsRecap',
+  label: 'Analytics recap',
+  description: "Every four weeks, how your artist page did: views, link clicks and searches. Skipped when there's nothing to report.",
+};
+
 export function NotificationPreferences() {
-  const { session } = useAuth();
+  const { session, user } = useAuth();
   const [preferences, setPreferences] = useState<Preferences | null>(null);
+  const [isArtist, setIsArtist] = useState(false);
   const [loading, setLoading] = useState(true);
   const [togglingKey, setTogglingKey] = useState<keyof Preferences | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -59,6 +66,20 @@ export function NotificationPreferences() {
   useEffect(() => {
     fetchPreferences();
   }, [fetchPreferences]);
+
+  // The artist menu's answer, asked once per session and shared with the header.
+  const userId = user?.id;
+  const accessToken = session?.access_token;
+  useEffect(() => {
+    if (!userId || !accessToken) return;
+    let cancelled = false;
+    getArtistNav(userId, accessToken).then(nav => {
+      if (!cancelled) setIsArtist((nav?.artists.length ?? 0) > 0);
+    });
+    return () => { cancelled = true; };
+  }, [userId, accessToken]);
+
+  const toggles = isArtist ? [...TOGGLES, RECAP_TOGGLE] : TOGGLES;
 
   const handleToggle = async (key: keyof Preferences) => {
     if (!session || !preferences) return;
@@ -91,7 +112,7 @@ export function NotificationPreferences() {
   return (
     <div className="space-y-3">
       {error && <p className="text-sm text-error">{error}</p>}
-      {TOGGLES.map(({ key, label, description }) => {
+      {toggles.map(({ key, label, description }) => {
         const enabled = preferences[key];
         const busy = togglingKey === key;
         return (

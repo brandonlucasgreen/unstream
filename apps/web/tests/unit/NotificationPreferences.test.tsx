@@ -7,6 +7,9 @@ vi.mock('../../src/contexts/AuthContext', () => ({
   useAuth: () => mockUseAuth(),
 }));
 
+const getArtistNav = vi.fn();
+vi.mock('../../src/services/artistNav', () => ({ getArtistNav: (...args: unknown[]) => getArtistNav(...args) }));
+
 const captureException = vi.fn();
 vi.mock('@sentry/react', () => ({ captureException: (...args: unknown[]) => captureException(...args) }));
 
@@ -18,7 +21,9 @@ import { RATE_LIMIT_MESSAGE } from '../../src/utils/rateLimit';
 
 describe('NotificationPreferences', () => {
   beforeEach(() => {
-    mockUseAuth.mockReturnValue({ session: { access_token: 'test-token' } });
+    mockUseAuth.mockReturnValue({ session: { access_token: 'test-token' }, user: { id: 'user-1' } });
+    getArtistNav.mockReset();
+    getArtistNav.mockResolvedValue({ artists: [], tips: false, promote: false });
     mockFetch.mockReset();
     captureException.mockReset();
   });
@@ -44,7 +49,7 @@ describe('NotificationPreferences', () => {
     expect(screen.getByRole('switch', { name: 'New places to support' }).getAttribute('aria-checked')).toBe('false');
   });
 
-  it('offers no switch for the paused weekly recap, even though the preference still exists', async () => {
+  it('offers a fan no switch for the analytics recap, which only artists get', async () => {
     mockFetch.mockResolvedValueOnce({
       ok: true,
       json: async () => ({ newRelease: true, newPlatformLink: true, weeklyAnalyticsRecap: true }),
@@ -55,7 +60,35 @@ describe('NotificationPreferences', () => {
     await waitFor(() => {
       expect(screen.getByText('New releases')).not.toBeNull();
     });
-    expect(screen.queryByText('Weekly analytics recap')).toBeNull();
+    await waitFor(() => expect(getArtistNav).toHaveBeenCalledWith('user-1', 'test-token'));
+    expect(screen.queryByRole('switch', { name: 'Analytics recap' })).toBeNull();
+  });
+
+  it('offers a verified artist the analytics recap switch, reflecting the stored preference', async () => {
+    getArtistNav.mockResolvedValue({ artists: [{ name: 'Kid Lightbulbs', slug: 'kid-lightbulbs' }], tips: false, promote: false });
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ newRelease: true, newPlatformLink: true, weeklyAnalyticsRecap: false }),
+    });
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ newRelease: true, newPlatformLink: true, weeklyAnalyticsRecap: true }),
+    });
+
+    render(<NotificationPreferences />);
+
+    const recap = await screen.findByRole('switch', { name: 'Analytics recap' });
+    expect(recap.getAttribute('aria-checked')).toBe('false');
+
+    fireEvent.click(recap);
+
+    await waitFor(() => {
+      expect(screen.getByRole('switch', { name: 'Analytics recap' }).getAttribute('aria-checked')).toBe('true');
+    });
+    expect(mockFetch).toHaveBeenLastCalledWith(
+      '/api/me/notification-preferences',
+      expect.objectContaining({ method: 'POST', body: JSON.stringify({ weeklyAnalyticsRecap: true }) }),
+    );
   });
 
   it('toggles a preference off and reflects the server response', async () => {
