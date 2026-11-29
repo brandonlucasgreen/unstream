@@ -92,7 +92,7 @@ export function ShareYourPageCard({ slug, artistName }: ShareYourPageCardProps) 
   return (
     <section
       aria-labelledby="share-your-page-heading"
-      className="text-left p-5 rounded-xl bg-bg-secondary border border-border space-y-4"
+      className="text-left p-4 sm:p-5 rounded-xl bg-bg-secondary border border-border space-y-4"
     >
       <div>
         <h2 id="share-your-page-heading" className="text-lg font-bold text-text-primary">
@@ -123,25 +123,28 @@ export function ShareYourPageCard({ slug, artistName }: ShareYourPageCardProps) 
         </div>
       </div>
 
-      <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-start pt-1">
+      {/* Stretched, not centred, on a phone: a centred column sizes its children to their content,
+          and the merch line and buttons then ran past the card on narrow screens. */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start pt-1">
         {/* White tile in either theme: a scanner needs dark modules on light. */}
         <img
           src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`}
           alt={`QR code for ${artistPageDisplayUrl(slug)}`}
           width={128}
           height={128}
-          className="w-32 h-32 rounded-lg border border-border bg-white shrink-0"
+          className="w-32 h-32 rounded-lg border border-border bg-white shrink-0 self-center sm:self-auto"
         />
-        <div className="text-sm text-text-muted space-y-2 text-center sm:text-left">
+        <div className="min-w-0 text-sm text-text-muted space-y-3 text-center sm:text-left">
           <p>
             <span className="font-medium text-text-primary">For the merch table.</span> Print this on a
             sign or sticker so people at a show can find where to buy from you.
           </p>
-          <div className="flex gap-2 justify-center sm:justify-start">
-            <button type="button" onClick={downloadPng} className={buttonClass}>
+          {/* Side by side when they fit; one per line, full width, when they don't. */}
+          <div className="flex flex-wrap gap-2 justify-center sm:justify-start">
+            <button type="button" onClick={downloadPng} className={`${buttonClass} flex-1 sm:flex-none`}>
               Download PNG
             </button>
-            <button type="button" onClick={downloadSvg} className={buttonClass}>
+            <button type="button" onClick={downloadSvg} className={`${buttonClass} flex-1 sm:flex-none`}>
               Download SVG
             </button>
           </div>
