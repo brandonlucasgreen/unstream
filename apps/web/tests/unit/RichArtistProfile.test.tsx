@@ -77,7 +77,7 @@ describe('RichArtistProfile', () => {
   });
 
   it('renders the artist name and image', () => {
-    render(<RichArtistProfile payload={basePayload} slug="kid-lightbulbs" />);
+    render(<MemoryRouter><RichArtistProfile payload={basePayload} slug="kid-lightbulbs" /></MemoryRouter>);
     expect(screen.getByRole('heading', { level: 1, name: 'Kid Lightbulbs' })).toBeTruthy();
     const img = screen.getByRole('img', { name: 'Kid Lightbulbs' });
     expect(img).toBeTruthy();
@@ -85,46 +85,46 @@ describe('RichArtistProfile', () => {
   });
 
   it('renders the verified badge when matchConfidence is claimed', () => {
-    render(<RichArtistProfile payload={basePayload} slug="kid-lightbulbs" />);
+    render(<MemoryRouter><RichArtistProfile payload={basePayload} slug="kid-lightbulbs" /></MemoryRouter>);
     expect(screen.getByText('Verified')).toBeTruthy();
   });
 
   it('does not render the verified badge when matchConfidence is not claimed', () => {
     const payload = { ...basePayload, artist: { ...basePayload.artist, matchConfidence: 'unverified' as const } };
-    render(<RichArtistProfile payload={payload} slug="kid-lightbulbs" />);
+    render(<MemoryRouter><RichArtistProfile payload={payload} slug="kid-lightbulbs" /></MemoryRouter>);
     expect(screen.queryByText('Verified')).toBeNull();
   });
 
   it('renders the location as "City, Country" when both are present', () => {
-    render(<RichArtistProfile payload={basePayload} slug="kid-lightbulbs" />);
+    render(<MemoryRouter><RichArtistProfile payload={basePayload} slug="kid-lightbulbs" /></MemoryRouter>);
     expect(screen.getByText('Northampton, United States')).toBeTruthy();
   });
 
   it('renders the location as city only when country is null', () => {
     const payload = { ...basePayload, artist: { ...basePayload.artist, country: null, countryCode: null } };
-    render(<RichArtistProfile payload={payload} slug="kid-lightbulbs" />);
+    render(<MemoryRouter><RichArtistProfile payload={payload} slug="kid-lightbulbs" /></MemoryRouter>);
     expect(screen.getByText('Northampton')).toBeTruthy();
   });
 
   it('renders the location as country only when city is null', () => {
     const payload = { ...basePayload, artist: { ...basePayload.artist, city: null } };
-    render(<RichArtistProfile payload={payload} slug="kid-lightbulbs" />);
+    render(<MemoryRouter><RichArtistProfile payload={payload} slug="kid-lightbulbs" /></MemoryRouter>);
     expect(screen.getByText('United States')).toBeTruthy();
   });
 
   it('renders the bio when profile.bio is set', () => {
-    render(<RichArtistProfile payload={basePayload} slug="kid-lightbulbs" />);
+    render(<MemoryRouter><RichArtistProfile payload={basePayload} slug="kid-lightbulbs" /></MemoryRouter>);
     expect(screen.getByText('An indie band from Massachusetts.')).toBeTruthy();
   });
 
   it('skips the bio when profile.bio is null', () => {
     const payload = { ...basePayload, profile: { ...basePayload.profile!, bio: null } };
-    render(<RichArtistProfile payload={payload} slug="kid-lightbulbs" />);
+    render(<MemoryRouter><RichArtistProfile payload={payload} slug="kid-lightbulbs" /></MemoryRouter>);
     expect(screen.queryByText('An indie band from Massachusetts.')).toBeNull();
   });
 
   it('renders the featured embed via dangerouslySetInnerHTML', () => {
-    render(<RichArtistProfile payload={basePayload} slug="kid-lightbulbs" />);
+    render(<MemoryRouter><RichArtistProfile payload={basePayload} slug="kid-lightbulbs" /></MemoryRouter>);
     expect(screen.getByText('Featured Release')).toBeTruthy();
     const iframe = document.querySelector('iframe[src="https://bandcamp.com/embed"]');
     expect(iframe).toBeTruthy();
@@ -132,12 +132,12 @@ describe('RichArtistProfile', () => {
 
   it('skips the featured embed when null', () => {
     const payload = { ...basePayload, profile: { ...basePayload.profile!, featuredEmbed: null } };
-    render(<RichArtistProfile payload={payload} slug="kid-lightbulbs" />);
+    render(<MemoryRouter><RichArtistProfile payload={payload} slug="kid-lightbulbs" /></MemoryRouter>);
     expect(screen.queryByText('Featured Release')).toBeNull();
   });
 
   it('renders each main link as a platform pill with target and rel', () => {
-    render(<RichArtistProfile payload={basePayload} slug="kid-lightbulbs" />);
+    render(<MemoryRouter><RichArtistProfile payload={basePayload} slug="kid-lightbulbs" /></MemoryRouter>);
     const bandcampLink = document.querySelector('a.source-badge[href="https://kidlightbulbs.bandcamp.com"]');
     expect(bandcampLink).toBeTruthy();
     expect(bandcampLink!.getAttribute('target')).toBe('_blank');
@@ -154,7 +154,7 @@ describe('RichArtistProfile', () => {
     vi.useFakeTimers();
     vi.setSystemTime(ORDINARY_FRIDAY);
 
-    render(<RichArtistProfile payload={basePayload} slug="kid-lightbulbs" />);
+    render(<MemoryRouter><RichArtistProfile payload={basePayload} slug="kid-lightbulbs" /></MemoryRouter>);
     expect(screen.getByText('80-85%')).toBeTruthy();
     expect(screen.getByText('86-90%')).toBeTruthy();
   });
@@ -164,7 +164,7 @@ describe('RichArtistProfile', () => {
     vi.useFakeTimers();
     vi.setSystemTime(BANDCAMP_FRIDAY);
 
-    render(<RichArtistProfile payload={basePayload} slug="kid-lightbulbs" />);
+    render(<MemoryRouter><RichArtistProfile payload={basePayload} slug="kid-lightbulbs" /></MemoryRouter>);
     expect(screen.getByText('~97%')).toBeTruthy();
     expect(screen.queryByText('80-85%')).toBeNull();
     // Only Bandcamp waives its share — every other platform keeps its usual payout.
@@ -176,7 +176,7 @@ describe('RichArtistProfile', () => {
       ...basePayload,
       links: [{ platform: 'other_1', url: 'https://example.com', displayName: null, payoutPercent: null, bandcampFriday: false }],
     };
-    render(<RichArtistProfile payload={payload} slug="kid-lightbulbs" />);
+    render(<MemoryRouter><RichArtistProfile payload={payload} slug="kid-lightbulbs" /></MemoryRouter>);
     const link = document.querySelector('a.source-badge[href="https://example.com"]');
     expect(link).toBeTruthy();
     expect(link!.textContent).toContain('Link');
@@ -189,12 +189,12 @@ describe('RichArtistProfile', () => {
         l.platform === 'bandcamp' ? { ...l, bandcampFriday: true, payoutPercent: '~97%' } : l
       ),
     };
-    render(<RichArtistProfile payload={payload} slug="kid-lightbulbs" />);
+    render(<MemoryRouter><RichArtistProfile payload={payload} slug="kid-lightbulbs" /></MemoryRouter>);
     expect(screen.getByText('Bandcamp Friday!')).toBeTruthy();
   });
 
   it('renders no dividers when linkDividers is absent', () => {
-    render(<RichArtistProfile payload={basePayload} slug="kid-lightbulbs" />);
+    render(<MemoryRouter><RichArtistProfile payload={basePayload} slug="kid-lightbulbs" /></MemoryRouter>);
     expect(document.querySelectorAll('hr').length).toBe(0);
   });
 
@@ -209,7 +209,7 @@ describe('RichArtistProfile', () => {
       ],
       linkDividers: [1],
     };
-    render(<RichArtistProfile payload={legacyPayload} slug="kid-lightbulbs" />);
+    render(<MemoryRouter><RichArtistProfile payload={legacyPayload} slug="kid-lightbulbs" /></MemoryRouter>);
     const divider = document.querySelector('hr');
     expect(divider).toBeTruthy();
     // The divider starts a new row of pills; the link it points at leads that row.
@@ -228,31 +228,31 @@ describe('RichArtistProfile', () => {
       ],
       linkDividers: [1],
     };
-    render(<RichArtistProfile payload={legacyPayload} slug="kid-lightbulbs" />);
+    render(<MemoryRouter><RichArtistProfile payload={legacyPayload} slug="kid-lightbulbs" /></MemoryRouter>);
     expect(screen.getByText('Patronage')).toBeTruthy();
     expect(screen.getByText('Marketplaces')).toBeTruthy();
     expect(document.querySelectorAll('hr').length).toBe(0);
   });
 
   it('does not render a divider before the first link', () => {
-    render(<RichArtistProfile payload={{ ...basePayload, linkDividers: [0] }} slug="kid-lightbulbs" />);
+    render(<MemoryRouter><RichArtistProfile payload={{ ...basePayload, linkDividers: [0] }} slug="kid-lightbulbs" /></MemoryRouter>);
     expect(document.querySelectorAll('hr').length).toBe(0);
   });
 
   it('renders the social links section only when socialLinks.length > 0', () => {
-    render(<RichArtistProfile payload={basePayload} slug="kid-lightbulbs" />);
+    render(<MemoryRouter><RichArtistProfile payload={basePayload} slug="kid-lightbulbs" /></MemoryRouter>);
     expect(screen.getByText('Follow')).toBeTruthy();
     expect(screen.getByText('Instagram')).toBeTruthy();
   });
 
   it('hides the social links section when empty', () => {
     const payload = { ...basePayload, socialLinks: [] };
-    render(<RichArtistProfile payload={payload} slug="kid-lightbulbs" />);
+    render(<MemoryRouter><RichArtistProfile payload={payload} slug="kid-lightbulbs" /></MemoryRouter>);
     expect(screen.queryByText('Follow')).toBeNull();
   });
 
   it('renders the embed widget with the artist name in the code snippet', async () => {
-    render(<RichArtistProfile payload={basePayload} slug="kid-lightbulbs" />);
+    render(<MemoryRouter><RichArtistProfile payload={basePayload} slug="kid-lightbulbs" /></MemoryRouter>);
     await openEmbed();
     const codeBlock = document.querySelector('pre');
     expect(codeBlock).toBeTruthy();
@@ -262,7 +262,7 @@ describe('RichArtistProfile', () => {
   });
 
   it('updates the embed code when the theme, link style or platforms change', async () => {
-    render(<RichArtistProfile payload={basePayload} slug="kid-lightbulbs" />);
+    render(<MemoryRouter><RichArtistProfile payload={basePayload} slug="kid-lightbulbs" /></MemoryRouter>);
     await openEmbed();
     const codeBlock = document.querySelector('pre');
 
@@ -279,7 +279,7 @@ describe('RichArtistProfile', () => {
   });
 
   it('previews with the real widget, drawn from the same settings as the snippet', async () => {
-    render(<RichArtistProfile payload={basePayload} slug="kid-lightbulbs" />);
+    render(<MemoryRouter><RichArtistProfile payload={basePayload} slug="kid-lightbulbs" /></MemoryRouter>);
     await openEmbed();
     fireEvent.click(screen.getAllByRole('button', { name: 'Light' })[0]);
 
@@ -295,7 +295,7 @@ describe('RichArtistProfile', () => {
 
   it('escapes the artist name in the snippet', async () => {
     const payload = { ...basePayload, artist: { ...basePayload.artist, name: 'The "Quoted" Band' } };
-    render(<RichArtistProfile payload={payload} slug="the-quoted-band" />);
+    render(<MemoryRouter><RichArtistProfile payload={payload} slug="the-quoted-band" /></MemoryRouter>);
     await openEmbed();
     expect(document.querySelector('pre')!.textContent).toContain('data-artist="The &quot;Quoted&quot; Band"');
   });
@@ -304,7 +304,7 @@ describe('RichArtistProfile', () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.assign(navigator, { clipboard: { writeText } });
 
-    render(<RichArtistProfile payload={basePayload} slug="kid-lightbulbs" />);
+    render(<MemoryRouter><RichArtistProfile payload={basePayload} slug="kid-lightbulbs" /></MemoryRouter>);
     await openEmbed();
 
     const copyBtn = screen.getByText('Copy');
@@ -317,12 +317,12 @@ describe('RichArtistProfile', () => {
   });
 
   it('renders the post-claim banner when justClaimed is true', () => {
-    render(<RichArtistProfile payload={basePayload} slug="kid-lightbulbs" justClaimed />);
+    render(<MemoryRouter><RichArtistProfile payload={basePayload} slug="kid-lightbulbs" justClaimed /></MemoryRouter>);
     expect(screen.getByText(/You're verified! Welcome to Unstream\./)).toBeTruthy();
   });
 
   it('does not render the post-claim banner when justClaimed is false or absent', () => {
-    render(<RichArtistProfile payload={basePayload} slug="kid-lightbulbs" />);
+    render(<MemoryRouter><RichArtistProfile payload={basePayload} slug="kid-lightbulbs" /></MemoryRouter>);
     expect(screen.queryByText(/You're verified!/)).toBeNull();
   });
 
@@ -338,45 +338,45 @@ describe('RichArtistProfile', () => {
   });
 
   it('dismisses the post-claim banner when the ✕ button is clicked', () => {
-    render(<RichArtistProfile payload={basePayload} slug="kid-lightbulbs" justClaimed />);
+    render(<MemoryRouter><RichArtistProfile payload={basePayload} slug="kid-lightbulbs" justClaimed /></MemoryRouter>);
     expect(screen.getByText(/You're verified!/)).toBeTruthy();
     fireEvent.click(screen.getByLabelText('Dismiss'));
     expect(screen.queryByText(/You're verified!/)).toBeNull();
   });
 
   it('renders the save button when onSave is provided', () => {
-    render(<RichArtistProfile payload={basePayload} slug="kid-lightbulbs" onSave={vi.fn()} />);
+    render(<MemoryRouter><RichArtistProfile payload={basePayload} slug="kid-lightbulbs" onSave={vi.fn()} /></MemoryRouter>);
     expect(screen.getByText('Save')).toBeTruthy();
   });
 
   it('renders Saved state when isSaved is true', () => {
-    render(<RichArtistProfile payload={basePayload} slug="kid-lightbulbs" onSave={vi.fn()} onUnsave={vi.fn()} isSaved />);
+    render(<MemoryRouter><RichArtistProfile payload={basePayload} slug="kid-lightbulbs" onSave={vi.fn()} onUnsave={vi.fn()} isSaved /></MemoryRouter>);
     expect(screen.getByText('Saved')).toBeTruthy();
   });
 
   it('calls onSave when save button is clicked', () => {
     const onSave = vi.fn();
-    render(<RichArtistProfile payload={basePayload} slug="kid-lightbulbs" onSave={onSave} />);
+    render(<MemoryRouter><RichArtistProfile payload={basePayload} slug="kid-lightbulbs" onSave={onSave} /></MemoryRouter>);
     fireEvent.click(screen.getByText('Save'));
     expect(onSave).toHaveBeenCalled();
   });
 
   it('calls onUnsave when saved button is clicked', () => {
     const onUnsave = vi.fn();
-    render(<RichArtistProfile payload={basePayload} slug="kid-lightbulbs" onSave={vi.fn()} onUnsave={onUnsave} isSaved />);
+    render(<MemoryRouter><RichArtistProfile payload={basePayload} slug="kid-lightbulbs" onSave={vi.fn()} onUnsave={onUnsave} isSaved /></MemoryRouter>);
     fireEvent.click(screen.getByText('Saved'));
     expect(onUnsave).toHaveBeenCalled();
   });
 
   it('disables save button when disabledSave is true', () => {
-    render(<RichArtistProfile payload={basePayload} slug="kid-lightbulbs" onSave={vi.fn()} disabledSave />);
+    render(<MemoryRouter><RichArtistProfile payload={basePayload} slug="kid-lightbulbs" onSave={vi.fn()} disabledSave /></MemoryRouter>);
     const btn = screen.getByText('Save').closest('button');
     expect(btn?.disabled).toBe(true);
   });
 
   describe('tips', () => {
     it('shows no Tip section for an artist not taking tips', () => {
-      render(<RichArtistProfile payload={{ ...basePayload, tips: { enabled: false, goals: [] } }} slug="kid-lightbulbs" />);
+      render(<MemoryRouter><RichArtistProfile payload={{ ...basePayload, tips: { enabled: false, goals: [] } }} slug="kid-lightbulbs" /></MemoryRouter>);
       expect(screen.queryByText('Tip directly')).toBeNull();
     });
 
@@ -472,7 +472,7 @@ describe('RichArtistProfile', () => {
         links: [{ platform: 'patreon', url: 'https://patreon.com/kidlightbulbs', displayName: 'Patreon', payoutPercent: '86-90%', bandcampFriday: false }],
         tips: { enabled: false, goals: [] },
       };
-      render(<RichArtistProfile payload={payload} slug="kid-lightbulbs" />);
+      render(<MemoryRouter><RichArtistProfile payload={payload} slug="kid-lightbulbs" /></MemoryRouter>);
       expect(screen.queryByText('Marketplaces')).toBeNull();
       expect(screen.getByText('Patronage')).toBeTruthy();
     });
@@ -507,10 +507,21 @@ describe('RichArtistProfile', () => {
           },
         ],
       };
-      render(<RichArtistProfile payload={payload as unknown as ArtistPagePayload} slug="kid-lightbulbs" />);
+      render(<MemoryRouter><RichArtistProfile payload={payload as unknown as ArtistPagePayload} slug="kid-lightbulbs" /></MemoryRouter>);
       expect(screen.getByText('Official')).toBeTruthy();
       expect(screen.getByText('Marketplaces')).toBeTruthy();
       expect(document.querySelector('a.source-badge[href="https://kid.example.faircamp.site"]')).toBeTruthy();
     });
+  });
+});
+
+describe('RichArtistProfile footer for visiting musicians', () => {
+  afterEach(() => cleanup());
+
+  it('tells visitors the page is free for independent musicians and links to /for-artists', () => {
+    render(<MemoryRouter><RichArtistProfile payload={basePayload} slug="kid-lightbulbs" /></MemoryRouter>);
+    expect(screen.getByText(/Free page for independent musicians\./)).toBeTruthy();
+    const link = screen.getByRole('link', { name: 'Get yours' });
+    expect(link.getAttribute('href')).toBe('/for-artists');
   });
 });

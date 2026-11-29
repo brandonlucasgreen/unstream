@@ -1,4 +1,5 @@
 import { useState, useCallback, lazy, Suspense } from 'react';
+import { Link } from 'react-router-dom';
 import type { ArtistPagePayload } from '../types/artist-page';
 import { analytics } from '../services/analytics';
 import { resolveSectionOrder, type PageSectionKey } from '../../../../api/shared/page-sections';
@@ -294,6 +295,20 @@ export function RichArtistProfile({ payload, slug, justClaimed, onSave, onUnsave
           artistSlug={slug}
         />
       </div>
+
+      {/* For the visiting musician: a claimed page is the best advert Unstream has, so say what it
+          is and where to get one, quietly, the way Bandcamp and Linktree pages do. Claimed pages
+          only: an unclaimed one already asks "Are you X?" (growth plan, winter 2026, step 5). */}
+      <p className="pt-6 border-t border-border text-center text-sm text-text-muted">
+        Free page for independent musicians.{' '}
+        <Link
+          to="/for-artists"
+          onClick={() => analytics.trackClaimedPageFooterClick()}
+          className="text-link hover:underline"
+        >
+          Get yours
+        </Link>
+      </p>
     </div>
   );
 }
