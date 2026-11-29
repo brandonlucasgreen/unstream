@@ -333,7 +333,7 @@ describe('RichArtistProfile', () => {
   });
 
   it('does not show the "put it in your bio" card to an ordinary visit', () => {
-    render(<RichArtistProfile payload={basePayload} slug="kid-lightbulbs" />);
+    render(<MemoryRouter><RichArtistProfile payload={basePayload} slug="kid-lightbulbs" /></MemoryRouter>);
     expect(screen.queryByText('Put it in your bio')).toBeNull();
   });
 

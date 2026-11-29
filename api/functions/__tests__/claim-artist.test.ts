@@ -69,7 +69,9 @@ vi.mock('../ratelimit', () => ({
   checkRateLimit: () => Promise.resolve({ limited: false }),
   getClientIp: () => '127.0.0.1',
 }));
-vi.mock('../notifications', () => ({
+// The senders are stubbed; claimApprovedEmail stays real, so the approval email is the one sent.
+vi.mock('../notifications', async importOriginal => ({
+  ...(await importOriginal<typeof import('../notifications')>()),
   sendNotificationOnce: mocks.sendNotificationOnce,
   notifySavedArtistsOfNewLinks: mocks.notifySavedArtistsOfNewLinks,
 }));
@@ -134,6 +136,11 @@ describe('claim-artist verify', () => {
     expect(mocks.tables.artist_profiles[0].verified_at).toBeTruthy();
     expect(mocks.tables.verification_requests).toHaveLength(0);
     expect(mocks.sendAdminPush).not.toHaveBeenCalled();
+    // The approval email sends the artist to the "put it in your bio" card.
+    const approval = mocks.sendNotificationOnce.mock.calls
+      .map(([params]) => params as { notificationType: string; text: string })
+      .find(params => params.notificationType === 'claim_approved_auto');
+    expect(approval?.text).toContain(`https://unstream.stream/a/${ARTIST.slug}?claimed`);
   });
 
   it('queues a site we hold nothing for, leaving the profile and links untouched', async () => {

@@ -87,7 +87,7 @@ export function ShareYourPageCard({ slug, artistName }: ShareYourPageCardProps) 
   };
 
   const buttonClass =
-    'inline-flex items-center justify-center px-4 py-2 rounded-lg text-sm font-medium border border-border bg-bg-primary text-text-primary hover:bg-bg-hover transition-colors';
+    'inline-flex items-center justify-center whitespace-nowrap px-3 sm:px-4 py-2 rounded-lg text-sm font-medium border border-border bg-bg-primary text-text-primary hover:bg-bg-hover transition-colors';
 
   return (
     <section
@@ -107,7 +107,7 @@ export function ShareYourPageCard({ slug, artistName }: ShareYourPageCardProps) 
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <a
           href={url}
-          className="min-w-0 flex-1 px-3 py-2 rounded-lg bg-bg-primary border border-border font-mono text-sm text-link break-all hover:underline"
+          className="min-w-0 flex-1 px-3 py-2 rounded-lg bg-bg-primary border border-border font-mono text-xs sm:text-sm text-link [overflow-wrap:anywhere] hover:underline"
         >
           {artistPageDisplayUrl(slug)}
         </a>
