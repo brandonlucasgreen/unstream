@@ -6,7 +6,7 @@ import { GoalProgress } from './GoalProgress';
 import { useResetOnPageShow } from '../hooks/useResetOnPageShow';
 import { formatUsd, ONE_OFF_PRESETS_CENTS, tipBreakdown } from '../../../../api/shared/tips';
 import type { TipPageData } from '../services/tips';
-import { TIP_FAQ_ANCHOR } from '../data/faq';
+import { TIP_FAQ_ANCHOR } from '../data/tipFaqAnchor';
 
 // The tip itself (docs/specs/artist-patronage-spec.md §3.1, §5): an amount, an optional goal and the
 // cover-the-fees checkbox, with the breakdown shown before paying. Shared by the /tip/{slug} page and

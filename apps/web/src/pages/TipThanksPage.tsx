@@ -5,7 +5,7 @@ import { Header } from '../components/Header';
 import { Footer } from '../components/Footer';
 import { useAuth } from '../contexts/AuthContext';
 import { claimTip, TipsApiError } from '../services/tips';
-import { TIP_FAQ_ANCHOR } from '../data/faq';
+import { TIP_FAQ_ANCHOR } from '../data/tipFaqAnchor';
 
 // Where Stripe Checkout returns after a tip. The payment itself is recorded by the Connect webhook,
 // not by this page.
