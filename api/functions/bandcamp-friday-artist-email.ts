@@ -83,7 +83,7 @@ export function renderEmail(pages: ArtistPage[]): { subject: string; text: strin
     'Unstream exists to help listeners put more money into the hands of more artists like you. If you ' +
     'post one line this week on your socials or newsletter, and include a link to your Unstream page, ' +
     'your listeners get a one-click route from streaming to buying or supporting, on Bandcamp or otherwise.';
-  const close = "No pressure if it isn't your thing. I'm doing the same for my own music.";
+  const close = 'Cheers, and happy music making!';
   const why = "You're getting this because your analytics recap is on.";
 
   const text =
