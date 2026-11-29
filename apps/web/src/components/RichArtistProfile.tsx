@@ -7,6 +7,7 @@ import { SECTION_HEADINGS, resolveLinkGroups } from './ArtistLinkSectionsUtils';
 import { TipButton, TipLink } from './TipButton';
 import { GoalProgress } from './GoalProgress';
 import { ReleasesSection } from './ReleasesSection';
+import { ShareYourPageCard } from './ShareYourPageCard';
 import { getLocationText } from '../utils/artistLocation';
 
 interface RichArtistProfileProps {
@@ -68,20 +69,23 @@ export function RichArtistProfile({ payload, slug, justClaimed, onSave, onUnsave
 
   return (
     <div>
-      {/* Post-claim banner */}
+      {/* Post-claim welcome: the verified banner, then "put it in your bio" (link, QR, Promote). */}
       {justClaimed && !bannerDismissed && (
-        <div className="mb-6 p-4 rounded-xl bg-green-500/10 border border-green-500/20 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <span className="text-success">🎉</span>
-            <span className="text-sm font-medium text-text-primary">You're verified! Welcome to Unstream.</span>
+        <div className="mt-6 space-y-4">
+          <div className="p-4 rounded-xl bg-green-500/10 border border-green-500/20 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <span className="text-success">🎉</span>
+              <span className="text-sm font-medium text-text-primary">You're verified! Welcome to Unstream.</span>
+            </div>
+            <button
+              onClick={() => setBannerDismissed(true)}
+              className="text-text-muted hover:text-text-primary transition-colors text-lg leading-none"
+              aria-label="Dismiss"
+            >
+              ✕
+            </button>
           </div>
-          <button
-            onClick={() => setBannerDismissed(true)}
-            className="text-text-muted hover:text-text-primary transition-colors text-lg leading-none"
-            aria-label="Dismiss"
-          >
-            ✕
-          </button>
+          <ShareYourPageCard slug={slug} artistName={artist.name} />
         </div>
       )}
 

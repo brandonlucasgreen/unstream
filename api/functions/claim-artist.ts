@@ -7,8 +7,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { Sentry, withSentry } from '../lib/sentry';
 import { getClient } from './db';
 import { endpoint, type EndpointResult, type SignedInRequest } from './http/endpoint';
-import { sendNotificationOnce, notifySavedArtistsOfNewLinks } from './notifications';
-import { escapeHtml } from '../shared/html';
+import { sendNotificationOnce, notifySavedArtistsOfNewLinks, claimApprovedEmail } from './notifications';
 import { safeFetch } from './safe-fetch';
 import { websiteMatchesKnownLink } from './claim-verification';
 import { sendAdminPush } from './admin-push';
@@ -707,9 +706,7 @@ async function handleRequest(request: SignedInRequest): Promise<EndpointResult> 
         notificationType: 'claim_approved_auto',
         referenceId: artist.id,
         recipientEmail: notifyEmail,
-        subject: `Your claim of ${artist.name} on Unstream is verified`,
-        html: `<p>Your claim of <strong>${escapeHtml(artist.name)}</strong> on Unstream has been verified — your profile is now live at <a href="https://unstream.stream/a/${escapeHtml(slug)}">unstream.stream/a/${escapeHtml(slug)}</a>.</p><p>You can edit your bio, photo, and links any time from your dashboard.</p>`,
-        text: `Your claim of ${artist.name} on Unstream has been verified — your profile is now live at https://unstream.stream/a/${slug}.\n\nYou can edit your bio, photo, and links any time from your dashboard.`,
+        ...claimApprovedEmail(artist.name, slug, 'verified'),
       });
     }
 

@@ -2,6 +2,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+// The post-claim card asks who is signed in (for its Promote link); nobody is, here.
+vi.mock('src/contexts/AuthContext', () => ({ useAuth: () => ({ user: null, session: null }) }));
+
 import { RichArtistProfile } from 'src/components/RichArtistProfile';
 import { isBandcampFriday } from 'src/utils/bandcamp-friday';
 import type { ArtistPagePayload } from 'src/types/artist-page';
@@ -321,6 +324,17 @@ describe('RichArtistProfile', () => {
   it('does not render the post-claim banner when justClaimed is false or absent', () => {
     render(<RichArtistProfile payload={basePayload} slug="kid-lightbulbs" />);
     expect(screen.queryByText(/You're verified!/)).toBeNull();
+  });
+
+  it('shows the "put it in your bio" card with the page address when justClaimed is true', () => {
+    render(<MemoryRouter><RichArtistProfile payload={basePayload} slug="kid-lightbulbs" justClaimed /></MemoryRouter>);
+    expect(screen.getByRole('heading', { name: 'Put it in your bio' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'unstream.stream/a/kid-lightbulbs' })).toBeTruthy();
+  });
+
+  it('does not show the "put it in your bio" card to an ordinary visit', () => {
+    render(<RichArtistProfile payload={basePayload} slug="kid-lightbulbs" />);
+    expect(screen.queryByText('Put it in your bio')).toBeNull();
   });
 
   it('dismisses the post-claim banner when the ✕ button is clicked', () => {

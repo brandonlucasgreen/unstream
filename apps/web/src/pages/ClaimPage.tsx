@@ -370,7 +370,7 @@ export function ClaimPage() {
       <Header />
 
       <main className="flex-1 flex items-center justify-center p-6">
-        <div className={`w-full ${step === 'review' ? 'max-w-lg' : 'max-w-md'} space-y-6`}>
+        <div className={`w-full ${step === 'review' || step === 'done' ? 'max-w-lg' : 'max-w-md'} space-y-6`}>
           <div className="text-center space-y-2">
             <h1 className="text-2xl font-bold">Claim {displayName}</h1>
             <p className="text-text-muted text-sm">
@@ -461,7 +461,7 @@ export function ClaimPage() {
           )}
 
           {step === 'done' && (
-            <ClaimDoneStep slug={slug} discoveredLinks={discoveredLinks} alreadyVerified={alreadyVerified} />
+            <ClaimDoneStep slug={slug} artistName={displayName} discoveredLinks={discoveredLinks} alreadyVerified={alreadyVerified} />
           )}
         </div>
       </main>

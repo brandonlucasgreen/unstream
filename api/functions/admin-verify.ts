@@ -4,7 +4,7 @@
 import { getClient } from './db';
 import { endpoint, type EndpointResult, type SignedInRequest } from './http/endpoint';
 import { Sentry, withSentry } from '../lib/sentry';
-import { sendNotificationOnce } from './notifications';
+import { sendNotificationOnce, claimApprovedEmail } from './notifications';
 import { escapeHtml } from '../shared/html';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -274,15 +274,13 @@ async function handleRequest({ method, user: admin, body: parsedBody }: SignedIn
       },
     });
 
-    const profileUrl = artistInfo?.slug ? `https://unstream.stream/a/${artistInfo.slug}` : 'https://unstream.stream';
+    const approvedEmail = claimApprovedEmail(artistName, artistInfo?.slug, 'reviewed and approved');
     void sendNotificationOnce({
       client,
       notificationType: 'claim_approved_manual',
       referenceId: requestId,
       recipientEmail: request.email,
-      subject: `Your claim of ${artistName} on Unstream is approved`,
-      html: `<p>Your claim of <strong>${escapeHtml(artistName)}</strong> on Unstream has been reviewed and approved — your profile is now live at <a href="${profileUrl}">${profileUrl}</a>.</p><p>You can edit your bio, photo, and links any time from your dashboard.</p>`,
-      text: `Your claim of ${artistName} on Unstream has been reviewed and approved — your profile is now live at ${profileUrl}.\n\nYou can edit your bio, photo, and links any time from your dashboard.`,
+      ...approvedEmail,
     });
   } else {
     // Reject: just update the request status
