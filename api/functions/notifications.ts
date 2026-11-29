@@ -217,7 +217,11 @@ export function subscriptionFooter(reason: string): { html: string; text: string
   };
 }
 
-export type NotificationPreferenceColumn = 'new_release' | 'new_platform_link' | 'weekly_analytics_recap';
+export type NotificationPreferenceColumn =
+  | 'new_release'
+  | 'new_platform_link'
+  | 'weekly_analytics_recap'
+  | 'features_and_tips';
 
 /**
  * Drops user ids who have explicitly turned this notification off. A user with no row in

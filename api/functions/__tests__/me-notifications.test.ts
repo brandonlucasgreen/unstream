@@ -29,7 +29,7 @@ vi.mock('../ratelimit', () => ({
 
 import { handler } from '../me-notifications';
 
-const DEFAULTS = { newRelease: true, newPlatformLink: true, weeklyAnalyticsRecap: true };
+const DEFAULTS = { newRelease: true, newPlatformLink: true, weeklyAnalyticsRecap: true, featuresAndTips: true };
 
 describe('me-notifications handler', () => {
   const validEvent = {
@@ -86,7 +86,7 @@ describe('me-notifications handler', () => {
       select: vi.fn(() => ({
         eq: vi.fn(() => ({
           maybeSingle: vi.fn(() => Promise.resolve({
-            data: { new_release: false, new_platform_link: true, weekly_analytics_recap: false },
+            data: { new_release: false, new_platform_link: true, weekly_analytics_recap: false, features_and_tips: false },
             error: null,
           })),
         })),
@@ -99,6 +99,7 @@ describe('me-notifications handler', () => {
       newRelease: false,
       newPlatformLink: true,
       weeklyAnalyticsRecap: false,
+      featuresAndTips: false,
     });
   });
 
@@ -119,7 +120,7 @@ describe('me-notifications handler', () => {
     const upsertFn = vi.fn(() => ({
       select: vi.fn(() => ({
         single: vi.fn(() => Promise.resolve({
-          data: { new_release: false, new_platform_link: true, weekly_analytics_recap: true },
+          data: { new_release: false, new_platform_link: true, weekly_analytics_recap: true, features_and_tips: true },
           error: null,
         })),
       })),
@@ -133,7 +134,7 @@ describe('me-notifications handler', () => {
     });
 
     expect(res!.statusCode).toBe(200);
-    expect(JSON.parse(res!.body)).toEqual({ newRelease: false, newPlatformLink: true, weeklyAnalyticsRecap: true });
+    expect(JSON.parse(res!.body)).toEqual({ newRelease: false, newPlatformLink: true, weeklyAnalyticsRecap: true, featuresAndTips: true });
     expect(upsertFn).toHaveBeenCalledWith(
       { user_id: 'user-1', new_release: false },
       { onConflict: 'user_id' },
@@ -144,7 +145,7 @@ describe('me-notifications handler', () => {
     const upsertFn = vi.fn(() => ({
       select: vi.fn(() => ({
         single: vi.fn(() => Promise.resolve({
-          data: { new_release: false, new_platform_link: false, weekly_analytics_recap: true },
+          data: { new_release: false, new_platform_link: false, weekly_analytics_recap: true, features_and_tips: true },
           error: null,
         })),
       })),
@@ -161,6 +162,28 @@ describe('me-notifications handler', () => {
       { user_id: 'user-1', new_release: false, new_platform_link: false },
       { onConflict: 'user_id' },
     );
+  });
+
+  it('POST turns off New Unstream features and tips on its own', async () => {
+    const upsertFn = vi.fn(() => ({
+      select: vi.fn(() => ({
+        single: vi.fn(() => Promise.resolve({
+          data: { new_release: true, new_platform_link: true, weekly_analytics_recap: true, features_and_tips: false },
+          error: null,
+        })),
+      })),
+    }));
+    mocks.mockFrom.mockReturnValue({ upsert: upsertFn });
+
+    const res = await handler({ ...validEvent, httpMethod: 'POST', body: JSON.stringify({ featuresAndTips: false }) });
+
+    expect(JSON.parse(res!.body)).toEqual({ ...DEFAULTS, featuresAndTips: false });
+    expect(upsertFn).toHaveBeenCalledWith({ user_id: 'user-1', features_and_tips: false }, { onConflict: 'user_id' });
+  });
+
+  it('POST rejects a non-boolean featuresAndTips', async () => {
+    const res = await handler({ ...validEvent, httpMethod: 'POST', body: JSON.stringify({ featuresAndTips: 'no' }) });
+    expect(res!.statusCode).toBe(400);
   });
 
   it('POST rejects a non-boolean field', async () => {

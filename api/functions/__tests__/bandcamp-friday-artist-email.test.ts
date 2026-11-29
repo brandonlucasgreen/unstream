@@ -6,7 +6,7 @@
 //  2. Only verified claims count. An unfinished claim's page isn't public, so it is never mailed
 //     or listed.
 //  3. One email per account, listing each of its verified pages, and never a second one.
-//  4. The opt-out is the analytics recap's, with the List-Unsubscribe header.
+//  4. The opt-out is New Unstream features and tips, with the List-Unsubscribe header.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -154,7 +154,7 @@ describe('who gets it', () => {
     expect(notCalls).toEqual([['verified_at', 'is', null]]);
   });
 
-  it('leaves out accounts that turned the analytics recap off', async () => {
+  it('leaves out accounts that turned New Unstream features and tips off', async () => {
     const { client } = makeClient({ profiles: [profile('u1', 'Alpha', 'alpha'), profile('u2', 'Beta', 'beta')] });
     mocks.getClient.mockReturnValue(client);
     mocks.filterByPreference.mockResolvedValue(['u2']);
@@ -163,7 +163,7 @@ describe('who gets it', () => {
     expect(body(r)).toMatchObject({ optedOut: 1, audience: 1, attempted: 1 });
     expect(mocks.sendNotificationOnce).toHaveBeenCalledTimes(1);
     expect(mocks.sendNotificationOnce.mock.calls[0][0].referenceId).toBe('u2');
-    expect(mocks.filterByPreference.mock.calls[0][2]).toBe('weekly_analytics_recap');
+    expect(mocks.filterByPreference.mock.calls[0][2]).toBe('features_and_tips');
   });
 
   it('sends one email per account, listing each of its pages', async () => {
@@ -215,7 +215,7 @@ describe('who gets it', () => {
 });
 
 describe('the email', () => {
-  it('is keyed per account, sent from support@ with the recap opt-out header', async () => {
+  it('is keyed per account, sent from support@ with the opt-out header', async () => {
     const { client } = makeClient({ profiles: [profile('u1', 'Alpha', 'alpha')] });
     mocks.getClient.mockReturnValue(client);
 
@@ -242,7 +242,7 @@ describe('the email', () => {
         'Your page: https://unstream.stream/a/alpha\n\n' +
         'Cheers, and happy music making!\n\n' +
         'Brandon\n\n' +
-        "—\nYou're getting this because your analytics recap is on. Change that in your notification settings: https://unstream.stream/settings#notifications",
+        "—\nYou're getting this because New Unstream features and tips is on. Change that in your notification settings: https://unstream.stream/settings#notifications",
     );
   });
 
