@@ -78,7 +78,7 @@ export function renderEmail(pages: ArtistPage[]): { subject: string; text: strin
 
   const intro =
     'Bandcamp Friday is this Friday, December 4, the last one of the year. Bandcamp waives its share ' +
-    "that day, so it's the best day to turn a listener into a buyer.";
+    "that day, so it's a great day to turn a listener into a buyer.";
   const ask =
     'Unstream exists to help listeners put more money into the hands of more artists like you. If you ' +
     'post one line this week on your socials or newsletter, and include a link to your Unstream page, ' +
