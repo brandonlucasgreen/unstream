@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => ({
   filterByPreference: vi.fn(),
   captureMessage: vi.fn(),
   captureException: vi.fn(),
+  sendTransactionalEmail: vi.fn(),
 }));
 
 vi.mock('../db', () => ({ getClient: mocks.getClient }));
@@ -32,12 +33,13 @@ vi.mock('../notifications', async importOriginal => {
     filterByPreference: mocks.filterByPreference,
   };
 });
+vi.mock('../../lib/resend', () => ({ sendTransactionalEmail: mocks.sendTransactionalEmail }));
 vi.mock('../../lib/sentry', () => ({
   withSentry: (handler: unknown) => handler,
   Sentry: { captureMessage: mocks.captureMessage, captureException: mocks.captureException },
 }));
 
-const { handler, renderEmail, groupByOwner, NOTIFICATION_TYPE, SUBJECT } = await import('../bandcamp-friday-artist-email');
+const { handler, renderEmail, groupByOwner, NOTIFICATION_TYPE, SUBJECT, TEST_SUBJECT_PREFIX } = await import('../bandcamp-friday-artist-email');
 const { SUBSCRIPTION_EMAIL_HEADERS } = await import('../notifications');
 
 const BEFORE_FRIDAY = new Date('2026-11-30T15:00:00Z');
@@ -99,6 +101,7 @@ beforeEach(() => {
   process.env.INTERNAL_FUNCTION_SECRET = SECRET;
   mocks.filterByPreference.mockImplementation((_client, userIds) => Promise.resolve(userIds));
   mocks.sendNotificationOnce.mockResolvedValue(undefined);
+  mocks.sendTransactionalEmail.mockResolvedValue({ ok: true, messageId: 'm1' });
 });
 
 afterEach(() => {
@@ -254,5 +257,55 @@ describe('the email', () => {
 
   it('drops a profile whose artist row has no slug', () => {
     expect(groupByOwner([{ user_id: 'u1', email: 'a@example.com', artists: null }])).toEqual([]);
+  });
+});
+
+describe('a test send', () => {
+  const ADMIN = 'admin@example.com';
+
+  it('sends one copy to ADMIN_EMAIL with its own pages, and logs nothing', async () => {
+    process.env.ADMIN_EMAIL = ADMIN;
+    const { client } = makeClient({
+      profiles: [profile('u1', 'Alpha', 'alpha'), profile('admin', 'Mine', 'mine', 'Admin@Example.com')],
+    });
+    mocks.getClient.mockReturnValue(client);
+
+    const r = await post({ mode: 'test' });
+    expect(r.statusCode).toBe(200);
+    expect(body(r)).toMatchObject({ mode: 'test', sent: true, pages: 1, usedSamplePage: false });
+    expect(mocks.sendTransactionalEmail).toHaveBeenCalledTimes(1);
+    const sent = mocks.sendTransactionalEmail.mock.calls[0][0];
+    expect(sent.to).toBe(ADMIN);
+    expect(sent.subject).toBe(TEST_SUBJECT_PREFIX + SUBJECT);
+    expect(sent.text).toBe(renderEmail([{ name: 'Mine', slug: 'mine' }]).text);
+    expect(mocks.sendNotificationOnce).not.toHaveBeenCalled();
+    expect(client.from).not.toHaveBeenCalledWith('email_log');
+  });
+
+  it('uses the sample page when the admin account has no verified page', async () => {
+    process.env.ADMIN_EMAIL = ADMIN;
+    const { client } = makeClient({ profiles: [profile('u1', 'Alpha', 'alpha')] });
+    mocks.getClient.mockReturnValue(client);
+
+    const r = await post({ mode: 'test' });
+    expect(body(r)).toMatchObject({ usedSamplePage: true });
+    expect(mocks.sendTransactionalEmail.mock.calls[0][0].to).toBe(ADMIN);
+    expect(mocks.sendTransactionalEmail.mock.calls[0][0].text).toContain('https://unstream.stream/a/kid-lightbulbs');
+  });
+
+  it('sends nothing when ADMIN_EMAIL is not set', async () => {
+    delete process.env.ADMIN_EMAIL;
+    const { client } = makeClient({ profiles: [profile('u1', 'Alpha', 'alpha')] });
+    mocks.getClient.mockReturnValue(client);
+
+    expect((await post({ mode: 'test' })).statusCode).toBe(500);
+    expect(mocks.sendTransactionalEmail).not.toHaveBeenCalled();
+  });
+
+  it('is offered by the workflow, which still defaults to a dry run', () => {
+    const workflow = readFileSync(join(__dirname, '../../../.github/workflows/bandcamp-friday-artist-email.yml'), 'utf8');
+    expect(workflow).toMatch(/- test/);
+    expect(workflow).toMatch(/mode=test/);
+    expect(workflow).toMatch(/default: dry-run/);
   });
 });
