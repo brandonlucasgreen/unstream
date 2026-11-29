@@ -235,7 +235,7 @@ describe('the email', () => {
     expect(text).toBe(
       'Hi,\n\n' +
         "Bandcamp Friday is this Friday, December 4, the last one of the year. Bandcamp waives its share that day, so it's the best day to turn a listener into a buyer.\n\n" +
-        "Most of your listeners find you on Spotify or Apple Music, and most of them aren't going to quit. If you post one line this week, something like \"if you found me on Spotify, here's where I keep the most when you buy,\" with a link to your Unstream page, they get a one-click route from streaming to buying.\n\n" +
+        'Unstream exists to help listeners put more money into the hands of more artists like you. If you post one line this week on your socials or newsletter, and include a link to your Unstream page, your listeners get a one-click route from streaming to buying or supporting, on Bandcamp or otherwise.\n\n' +
         'Your page: https://unstream.stream/a/alpha\n\n' +
         "No pressure if it isn't your thing. I'm doing the same for my own music.\n\n" +
         'Brandon\n\n' +
