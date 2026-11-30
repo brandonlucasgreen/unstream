@@ -52,4 +52,20 @@ describe('isBandcampFriday', () => {
       expect(isBandcampFriday(date)).toBe(true);
     }
   });
+
+  it('checks all 2027 Bandcamp Friday dates', () => {
+    const dates = [
+      '2027-03-05', '2027-05-07', '2027-08-06',
+      '2027-09-03', '2027-10-01', '2027-11-05', '2027-12-03',
+    ];
+
+    for (const dateStr of dates) {
+      const date = new Date(`${dateStr}T12:00:00-08:00`);
+      expect(isBandcampFriday(date)).toBe(true);
+    }
+  });
+
+  it('returns false for the Saturday after the first 2027 Bandcamp Friday', () => {
+    expect(isBandcampFriday(new Date('2027-03-06T12:00:00-08:00'))).toBe(false);
+  });
 });
