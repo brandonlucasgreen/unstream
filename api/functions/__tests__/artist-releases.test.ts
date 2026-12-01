@@ -183,7 +183,30 @@ describe('POST — update', () => {
       title: 'New Title',
       releaseDate: undefined,
       artworkUrl: undefined,
+      note: undefined,
+      artworkCredit: undefined,
     });
+  });
+
+  it('saves the note and the artwork credit, tidied to one line', async () => {
+    await post({ action: 'update', slug: SLUG, releaseId: RELEASE_A, note: ' Recorded\nin a barn ', artworkCredit: 'Cover art by\nJane Doe' });
+    expect(mocks.updateArtistReleaseFields).toHaveBeenCalledWith('artist-1', RELEASE_A, expect.objectContaining({
+      note: 'Recorded in a barn',
+      artworkCredit: 'Cover art by Jane Doe',
+    }));
+  });
+
+  it('keeps an emptied credit as "no credit", and null as "use Bandcamp’s"', async () => {
+    await post({ action: 'update', slug: SLUG, releaseId: RELEASE_A, artworkCredit: '' });
+    expect(mocks.updateArtistReleaseFields).toHaveBeenLastCalledWith('artist-1', RELEASE_A, expect.objectContaining({ artworkCredit: '' }));
+    await post({ action: 'update', slug: SLUG, releaseId: RELEASE_A, artworkCredit: null });
+    expect(mocks.updateArtistReleaseFields).toHaveBeenLastCalledWith('artist-1', RELEASE_A, expect.objectContaining({ artworkCredit: null }));
+  });
+
+  it('refuses a credit or note too long for its column', async () => {
+    expect((await post({ action: 'update', slug: SLUG, releaseId: RELEASE_A, artworkCredit: 'x'.repeat(121) })).statusCode).toBe(400);
+    expect((await post({ action: 'update', slug: SLUG, releaseId: RELEASE_A, note: 'x'.repeat(281) })).statusCode).toBe(400);
+    expect(mocks.updateArtistReleaseFields).not.toHaveBeenCalled();
   });
 
   it('rejects a non-HTTPS artwork URL', async () => {

@@ -1,6 +1,13 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { isImageFirstNetwork, networkName } from '../../../../api/shared/autopost-networks';
-import { releaseTemplateVars, renderTemplate, templateProblems } from '../../../../api/shared/autopost-templates';
+import {
+  CREDIT_LINE,
+  releaseTemplateVars,
+  renderTemplate,
+  templateProblems,
+  usesCredit,
+  withCredit,
+} from '../../../../api/shared/autopost-templates';
 import { stepLabel } from '../../../../api/shared/campaign-steps';
 import { addDays, daysBetween } from '../../../../api/shared/calendar-dates';
 import type { AutopostDay, CampaignPostDraft, CampaignRelease } from '../services/promote';
@@ -22,6 +29,8 @@ export interface ImageChoice {
   label: string;
   /** False for an upload outside Instagram's shape range. */
   instagramOk: boolean;
+  /** Who made it: {credit} in a post that uses it. */
+  credit: string | null;
 }
 
 export function CampaignEditor({
@@ -195,16 +204,17 @@ function CampaignPostCard({
   onRemove: () => void;
 }) {
   const locked = sent(post);
+  const image = images.find(i => i.key === post.imageKey) ?? null;
+  const credit = image?.credit ?? null;
   const preview = useMemo(() => {
     const broken = templateProblems(post.text);
     if (!post.text.trim()) return { text: null, problem: null };
     if (broken.length) return { text: null, problem: broken[0] };
     const vars = releaseTemplateVars({ ...release.template, releaseDate, datePrecision: 'day' }, artist, { postDate: post.date, instagram: false });
-    const text = renderTemplate(post.text, vars);
+    const text = renderTemplate(post.text, withCredit(vars, credit));
     return text ? { text, problem: null } : { text: null, problem: 'Uses a fact Unstream doesn’t have for this release' };
-  }, [post.text, post.date, release, releaseDate, artist]);
+  }, [post.text, post.date, release, releaseDate, artist, credit]);
 
-  const image = images.find(i => i.key === post.imageKey) ?? null;
   const skips = imageFirst.length > 0 && (!image || !image.instagramOk)
     ? imageFirst.filter(s => image === null || s === 'instagram').map(networkName)
     : [];
@@ -255,6 +265,16 @@ function CampaignPostCard({
             className="w-full resize-none overflow-hidden rounded-lg border border-border bg-bg-primary px-2 py-1.5 text-sm font-mono"
           />
           {preview.text && <p className="text-sm text-text-secondary whitespace-pre-line break-words">{preview.text}</p>}
+          {/* Drafts carry the credit line; a post written before it existed, or without it, doesn't. */}
+          {credit && post.text.trim() && !usesCredit(post.text) && (
+            <button
+              type="button"
+              onClick={() => onChange({ text: post.text.trimEnd() + CREDIT_LINE })}
+              className="text-xs text-link hover:underline"
+            >
+              Credit whoever made this image ({credit})
+            </button>
+          )}
         </>
       )}
 

@@ -509,6 +509,11 @@ interface DetailToPersist {
    * pre-order, so the row is left alone entirely and only the offers are written.
    */
   status: string | null;
+  /**
+   * The cover's credit line from this source's credits (Bandcamp's only), or null/absent when it
+   * has none. Written to `artwork_credit_source`, never over a stored one with null.
+   */
+  artworkCredit?: string | null;
   offers: Array<{
     format: string;
     price: number | null;
@@ -618,6 +623,27 @@ export async function persistReleaseDetail(
           console.error('[DB] persistReleaseDetail release update failed:', error.message);
           return false;
         }
+      }
+    }
+
+    // Only ever a found credit, and only when it changed: a page whose credits no longer name the
+    // cover (or whose markup moved) leaves the stored line alone, as persistReleases never
+    // overwrites a value with null. The artist's own `artwork_credit` outranks this when set,
+    // so this column is never curated.
+    if (detail.artworkCredit) {
+      const { data: priorCredit, error: priorCreditError } = await client
+        .from('releases')
+        .select('artwork_credit_source')
+        .eq('id', release.releaseId)
+        .maybeSingle();
+      const stored = (priorCredit as { artwork_credit_source: string | null } | null)?.artwork_credit_source ?? null;
+      if (priorCreditError || stored !== detail.artworkCredit) {
+        const { error } = await client
+          .from('releases')
+          .update({ artwork_credit_source: detail.artworkCredit })
+          .eq('id', release.releaseId);
+        // Not worth failing the prices over: the credit is retried on the next detail pass.
+        if (error) console.error('[DB] persistReleaseDetail credit update failed:', error.message);
       }
     }
 

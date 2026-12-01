@@ -50,7 +50,7 @@
 
 import { addDays, localDate, localInstant, QUEUE_LEAD_MS, queueTimeOn, type PlannedPost, type QueueTime } from './autopost-plan';
 import { AUTOPOST_TAG, CAMPAIGN_TAG, PUSH_AHEAD_HOURS, isDueToPush, planForArtist } from './release-autopost-schedule';
-import { buildCampaignChannelPost, buildChannelPost, imageAltText, isAutopostNetwork, type ChannelPost } from './autopost-channel-post';
+import { buildCampaignChannelPost, buildChannelPost, imageAltText, imageCredit, isAutopostNetwork, type ChannelPost } from './autopost-channel-post';
 import { fitsInstagram, mediaBucketFromEnv, storeImageFromUrl, type MediaBucket, type StoredImage } from './autopost-media';
 import { listAssets, purgeRemovedAssets, type PromoteAsset } from './promote-assets-db';
 import {
@@ -136,25 +136,28 @@ interface ImageContext {
 }
 
 /**
- * The image behind a key, where Buffer can fetch it, with its alt text: an upload is already in
- * the bucket; a cover or the artist's photo is copied there first. `cover` alone is a campaign's
- * own release. Null with why when it can't be had, and then the post goes without it.
+ * The image behind a key, where Buffer can fetch it, with its alt text and credit: an upload is
+ * already in the bucket; a cover or the artist's photo is copied there first. `cover` alone is a
+ * campaign's own release. Null with why when it can't be had, and then the post goes without it,
+ * and without a credit.
  */
-async function resolveImage(imageKey: string | null, releaseId: string | null, ctx: ImageContext): Promise<{ image: (StoredImage & { altText: string }) | null; error: string | null }> {
+async function resolveImage(imageKey: string | null, releaseId: string | null, ctx: ImageContext): Promise<{ image: (StoredImage & { altText: string; credit: string | null }) | null; error: string | null }> {
   if (!imageKey) return { image: null, error: null };
   const release = releaseId ? ctx.releases.get(releaseId) ?? null : null;
+  const coverOf = imageKey === 'cover' ? releaseId : imageKey.startsWith('cover:') ? imageKey.slice('cover:'.length) : null;
+  const cover = coverOf ? ctx.releases.get(coverOf) ?? null : null;
+  const credit = imageCredit(imageKey, { cover: cover?.artworkCredit ?? null, photo: ctx.artist.photoCredit, uploads: [...ctx.uploads.values()] });
   const altText = imageAltText(imageKey, ctx.artist.name, release?.title ?? null);
   if (imageKey.startsWith('upload:')) {
     const upload = ctx.uploads.get(imageKey.slice('upload:'.length));
     return upload
-      ? { image: { url: upload.url, width: upload.width, height: upload.height, altText }, error: null }
+      ? { image: { url: upload.url, width: upload.width, height: upload.height, altText: upload.altText || altText, credit }, error: null }
       : { image: null, error: 'Image: the upload was removed' };
   }
-  const coverOf = imageKey === 'cover' ? releaseId : imageKey.startsWith('cover:') ? imageKey.slice('cover:'.length) : null;
-  const source = imageKey === 'photo' ? ctx.artist.photoUrl : coverOf ? ctx.releases.get(coverOf)?.artworkUrl ?? null : null;
+  const source = imageKey === 'photo' ? ctx.artist.photoUrl : cover?.artworkUrl ?? null;
   if (!source) return { image: null, error: null };
   try {
-    return { image: { ...(await storeImageFromUrl(ctx.bucket, source)), altText }, error: null };
+    return { image: { ...(await storeImageFromUrl(ctx.bucket, source)), altText, credit }, error: null };
   } catch (error) {
     // Posted without it (Instagram skips); reported, since a cover that won't copy is worth knowing.
     Sentry.captureMessage('[release-autopost] image could not be copied', {

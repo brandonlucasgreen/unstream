@@ -3,6 +3,7 @@
 //
 //   GET    /api/artist-promote/assets?artist={slug}          the library
 //   POST   /api/artist-promote/assets?artist={slug}          upload one image: { data: base64 }
+//   PUT    /api/artist-promote/assets?artist={slug}&id={id}  its credit and alt text: { credit, altText }
 //   DELETE /api/artist-promote/assets?artist={slug}&id={id}  remove one
 //
 // The browser resizes every image to 2,048px on its long side and re-encodes it as a JPEG before
@@ -11,10 +12,12 @@
 // refuses anything that isn't a JPEG or PNG within MAX_UPLOAD_BYTES.
 //
 // Uploads go to autopost's "Ways to support you" posts in turn, and to campaign posts the artist
-// picks them for.
+// picks them for. Each may carry a credit line ({credit} in those posts) and alt text (sent to
+// Buffer with the image), both optional and set after the upload (2026-12-01).
 
 import { mediaBucketFromEnv, fitsInstagram, storeImageBytes } from './autopost-media';
-import { addAsset, listAssets, MAX_ASSETS, removeAsset, type PromoteAsset } from './promote-assets-db';
+import { addAsset, listAssets, MAX_ASSETS, removeAsset, updateAssetDetails, type PromoteAsset } from './promote-assets-db';
+import { cleanOneLine, MAX_ALT_TEXT_LENGTH, MAX_CREDIT_LENGTH } from '../shared/image-credit';
 import { authorizePromoteRequest } from './promote-request';
 import { endpoint, type EndpointResult, type SignedInRequest } from './http/endpoint';
 import { Sentry, withSentry } from '../lib/sentry';
@@ -22,11 +25,15 @@ import { Sentry, withSentry } from '../lib/sentry';
 /** After the browser's resize, a photo is well under this. */
 const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 function shown(assets: PromoteAsset[]) {
   return {
     available: true,
     max: MAX_ASSETS,
-    assets: assets.map(a => ({ id: a.id, url: a.url, width: a.width, height: a.height, instagramOk: fitsInstagram(a) })),
+    assets: assets.map(a => ({
+      id: a.id, url: a.url, width: a.width, height: a.height, instagramOk: fitsInstagram(a), credit: a.credit, altText: a.altText,
+    })),
   };
 }
 
@@ -37,6 +44,23 @@ async function handleRequest({ method, user, query, body }: SignedInRequest): Pr
 
   try {
     if (method === 'GET') return { status: 200, body: shown(await listAssets(artist.id)) };
+
+    // Only words, so no bucket needed: answered before the bucket check below.
+    if (method === 'PUT') {
+      const id = query.id;
+      if (!id || !UUID.test(id)) return { status: 400, body: { error: 'id is required' } };
+      const credit = cleanOneLine(body.credit, MAX_CREDIT_LENGTH, 'The credit');
+      const altText = cleanOneLine(body.altText, MAX_ALT_TEXT_LENGTH, 'The alt text');
+      for (const value of [credit, altText]) {
+        if (value && typeof value === 'object') return { status: 400, body: { error: value.error } };
+      }
+      const updated = await updateAssetDetails(artist.id, id, {
+        credit: credit as string | null | undefined,
+        altText: altText as string | null | undefined,
+      });
+      if (!updated) return { status: 404, body: { error: 'That image isn’t in your library' } };
+      return { status: 200, body: shown(await listAssets(artist.id)) };
+    }
 
     const bucket = mediaBucketFromEnv();
     if ('missing' in bucket) {
@@ -91,7 +115,7 @@ async function handleRequest({ method, user, query, body }: SignedInRequest): Pr
 
 export const handler = withSentry(endpoint({
   cors: 'site',
-  methods: ['GET', 'POST', 'DELETE'],
+  methods: ['GET', 'POST', 'PUT', 'DELETE'],
   auth: 'accountWithSecondStep',
   rateLimit: 'account',
   jsonBody: true,

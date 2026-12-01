@@ -201,8 +201,11 @@ function detailPage(opts: {
     availability?: string;
   }>;
   extraScript?: string;
+  creditText?: string;
+  body?: string;
 }): string {
   const graph: Record<string, unknown> = { '@type': 'MusicAlbum', name: 'A Record' };
+  if (opts.creditText !== undefined) graph.creditText = opts.creditText;
   if (opts.datePublished !== null) graph.datePublished = opts.datePublished ?? '06 Oct 2023 00:00:00 GMT';
   if (opts.packages) {
     graph.albumRelease = opts.packages.map(p => ({
@@ -222,7 +225,7 @@ function detailPage(opts: {
   }
   return `<html><head>${opts.extraScript ?? ''}
     <script type="application/ld+json">${JSON.stringify(graph)}</script>
-  </head><body></body></html>`;
+  </head><body>${opts.body ?? ''}</body></html>`;
 }
 
 /**
@@ -475,6 +478,27 @@ describe('ingestBandcampDetail', () => {
     if (!out.ok) return;
     expect(out.detail.releaseDate).toBe('2014-08-05');
     expect(out.detail.offers).toEqual([]);
+  });
+
+  describe('the cover’s credit', () => {
+    it('reads the line of the credits that names the cover', () => {
+      const out = ingestBandcampDetail(detailPage({ creditText: 'Mixed by Sam\nArtwork by Jane Doe\nPhoto by Alex' }));
+      expect(out.ok && out.detail.artworkCredit).toBe('Artwork by Jane Doe');
+    });
+
+    it('falls back to the visible credits block, line breaks and entities included', () => {
+      const out = ingestBandcampDetail(detailPage({
+        body: '<div class="tralbum-credits">Recorded at home<br>Cover art &amp; layout: Jane Doe<br/>Thanks to everyone</div>',
+      }));
+      expect(out.ok && out.detail.artworkCredit).toBe('Cover art & layout: Jane Doe');
+    });
+
+    it('is null when the credits don’t name the cover, or there are none', () => {
+      const none = ingestBandcampDetail(detailPage({}));
+      expect(none.ok && none.detail.artworkCredit).toBeNull();
+      const photoOnly = ingestBandcampDetail(detailPage({ creditText: 'Band photo by Alex\nMastered by Sam' }));
+      expect(photoOnly.ok && photoOnly.detail.artworkCredit).toBeNull();
+    });
   });
 
   // The distinction the rest of this codebase keeps getting wrong: an upstream that declined

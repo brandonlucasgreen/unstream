@@ -406,6 +406,7 @@ export function ArtistPromotePage() {
             templates={form.templates ?? {}}
             kindsOff={form.kindsOff}
             previewRelease={page.previewRelease}
+            previewCredits={page.previewCredits}
             artist={page.artist}
             takesTips={page.takesTips}
             problems={problems}

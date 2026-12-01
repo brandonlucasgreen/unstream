@@ -32,11 +32,15 @@ import { cacheDeleteByArtist } from './cache';
 import { purgeArtistReleaseCaches } from './purge-cache';
 import { triggerCatalogNow } from './request-catalog';
 import { PLATFORMS } from '../shared/platform-registry';
+import { cleanOneLine, MAX_CREDIT_LENGTH } from '../shared/image-credit';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Longest title we'll store. Matches the slice in `updateArtistReleaseFields`. */
 const MAX_TITLE_LENGTH = 200;
+
+/** The `releases.note` column's CHECK. */
+const MAX_NOTE_LENGTH = 280;
 
 /**
  * Most releases one `reorder` may arrange. The editor sends every release it knows about, so
@@ -180,6 +184,8 @@ async function handleRequest(request: SignedInRequest): Promise<EndpointResult> 
     title?: string;
     releaseDate?: string | null;
     artworkUrl?: string | null;
+    note?: unknown;
+    artworkCredit?: unknown;
     releaseType?: string;
     platform?: string;
     url?: string;
@@ -317,7 +323,12 @@ async function handleRequest(request: SignedInRequest): Promise<EndpointResult> 
         return { status: 400, body: { error: 'Invalid artwork URL' } };
       }
     }
-    ok = await updateArtistReleaseFields(artistId, releaseId, { title, releaseDate, artworkUrl });
+    const note = cleanOneLine(body.note, MAX_NOTE_LENGTH, 'The note');
+    if (note && typeof note === 'object') return { status: 400, body: { error: note.error } };
+    // '' is kept, not folded to null: it means "no credit", where null means "use Bandcamp's".
+    const artworkCredit = body.artworkCredit === '' ? '' : cleanOneLine(body.artworkCredit, MAX_CREDIT_LENGTH, 'The artwork credit');
+    if (artworkCredit && typeof artworkCredit === 'object') return { status: 400, body: { error: artworkCredit.error } };
+    ok = await updateArtistReleaseFields(artistId, releaseId, { title, releaseDate, artworkUrl, note, artworkCredit });
   } else if (action === 'reorder' || action === 'resetOrder') {
     // Two actions, one write: `resetOrder` is an empty arrangement, which the RPC reads as
     // "clear every position and go back to newest first".

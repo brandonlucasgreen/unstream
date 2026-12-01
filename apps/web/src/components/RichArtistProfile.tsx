@@ -95,19 +95,25 @@ export function RichArtistProfile({ payload, slug, justClaimed, onSave, onUnsave
           location and actions beside it on the left, so the header stops pushing the links a
           photo's height down the page (Brandon, 2026-11-09). */}
       <div className="pt-12 pb-8 text-center md:pt-10 md:flex md:flex-row-reverse md:items-center md:gap-8 md:text-left">
-        <div className="w-32 h-32 shrink-0 rounded-full border-2 border-border mx-auto mb-4 md:mx-0 md:mb-0 flex items-center justify-center overflow-hidden bg-bg-secondary">
-          {imageUrl && (
-            <img
-              src={imageUrl}
-              alt={artist.name}
-              className="w-full h-full object-cover rounded-full"
-              onError={(e) => { const el = e.target as HTMLImageElement; el.style.display = 'none'; el.parentElement!.querySelector('.fallback')?.classList.remove('hidden'); }}
-            />
+        <figure className="shrink-0 w-32 mx-auto mb-4 md:mx-0 md:mb-0">
+          <div className="w-32 h-32 rounded-full border-2 border-border flex items-center justify-center overflow-hidden bg-bg-secondary">
+            {imageUrl && (
+              <img
+                src={imageUrl}
+                alt={artist.name}
+                className="w-full h-full object-cover rounded-full"
+                onError={(e) => { const el = e.target as HTMLImageElement; el.style.display = 'none'; el.parentElement!.querySelector('.fallback')?.classList.remove('hidden'); }}
+              />
+            )}
+            <span className={imageUrl ? 'hidden fallback' : ''} style={{ fontSize: '48px', fontWeight: 600, color: 'var(--text-muted)' }}>
+              {artist.name[0]?.toUpperCase() || '?'}
+            </span>
+          </div>
+          {/* Whoever took the photo, as the artist wrote it (2026-12-01). */}
+          {imageUrl && profile?.imageCredit && (
+            <figcaption className="mt-1.5 text-center text-[11px] leading-tight text-text-muted">{profile.imageCredit}</figcaption>
           )}
-          <span className={imageUrl ? 'hidden fallback' : ''} style={{ fontSize: '48px', fontWeight: 600, color: 'var(--text-muted)' }}>
-            {artist.name[0]?.toUpperCase() || '?'}
-          </span>
-        </div>
+        </figure>
         <div className="md:flex-1 md:min-w-0">
           <div className="flex items-center justify-center md:justify-start gap-2">
             <h1 className="font-display text-2xl font-bold text-text-primary">

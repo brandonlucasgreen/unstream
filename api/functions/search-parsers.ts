@@ -529,6 +529,11 @@ export interface BandcampReleaseDetail {
    */
   datePublished: string | null;
   offers: BandcampDetailOffer[];
+  /**
+   * The release's credits as the artist wrote them on Bandcamp, line breaks kept, or null when
+   * the page has none. Only read for the line that credits the cover (`coverCreditFromCredits`).
+   */
+  creditText: string | null;
 }
 
 /**
@@ -600,7 +605,21 @@ export function parseBandcampReleaseDetail(html: string): BandcampReleaseDetail 
     }
   }
 
-  return { datePublished, offers };
+  return { datePublished, offers, creditText: releaseCredits(graph, html) };
+}
+
+/**
+ * The credits block of a Bandcamp release page. schema.org's `creditText` in the JSON-LD first,
+ * the same documented graph the date and offers come from; then the visible credits block
+ * (`.tralbum-credits`), whose `<br>`s are its line breaks, in case the JSON-LD leaves it out.
+ * Null when neither has any text, which only means "no credits on this page".
+ */
+function releaseCredits(graph: Record<string, unknown>, html: string): string | null {
+  if (typeof graph.creditText === 'string' && graph.creditText.trim()) return graph.creditText;
+  const block = parse(html).querySelector('.tralbum-credits');
+  if (!block) return null;
+  const text = parse(block.innerHTML.replace(/<br\s*\/?>/gi, '\n')).text;
+  return text.trim() || null;
 }
 
 /**

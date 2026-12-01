@@ -158,7 +158,8 @@ The template language is deliberately small:
 
 - **`{variables}`** are facts Unstream holds: `{title}`, `{type}` ("album", "EP", "single"), `{date}`, `{year}`, `{age}` ("five years ago"), `{where}` ("Bandcamp and Mirlo", artist-paying first, `orderedSourcePlatforms`), `{price}` (`leadingOfferSummary`), `{link}`, `{name}` (the artist's name).
 - **`[optional segments]`** disappear when a variable inside them has no value. `{title}[, from {year}]` doesn't print ", from " for an undated release.
-- **`{note}`** is a line the artist writes about a release: where it was recorded, what it's about. It's optional and per release, entered on Manage Releases. It is the cheapest real source of variety, and the only one that sounds like them, so the setup screen asks for it, though only for their three newest releases.
+- **`{credit}`** is the credit of the image the post goes out with (see "Image credits"). Every default template and campaign draft ends with `[\n\n{credit}]` (`CREDIT_LINE`), so it sits on its own line and disappears when the image has none.
+- **`{note}`** is a line the artist writes about a release: where it was recorded, what it's about. It's optional and per release, entered on Manage Releases (the field was built on 2026-12-01, with the artwork credit). It is the cheapest real source of variety, and the only one that sounds like them, so the setup screen asks for it, though only for their three newest releases.
 
 **What artists start from is still open, and Brandon tests it before deciding (Build plan step 2).** There are three options, and the template system supports all of them, so the choice is about defaults, not code:
 
@@ -193,6 +194,14 @@ At one to three posts a week, a handful of covers plus one photo is enough. An a
 - **With nothing usable, that Instagram post is skipped** and the other channels go out as normal. The settings page says so: "3 Instagram posts skipped this month: add a photo."
 
 The other networks show a link preview when there's no image, so they're never skipped.
+
+**Image credits** (Brandon, 2026-12-01; migration `20261201120000_image-credits.sql`, helpers in `api/shared/image-credit.ts`). Whoever made an image gets credited wherever Unstream uses it. A credit is one free-text line the artist writes ("Photo by Jane Doe", "Cover art by X, design by Y"), at most 120 characters, printed as written. Free text rather than a "photographer" field, because a cover can be a painting, a photo or a design, and only the artist knows how its maker wants to be credited. Each image source has one:
+
+- **An upload:** `promote_assets.credit`, set on the Asset library tab, which opens it straight after an upload. Uploads also take **alt text** (`promote_assets.alt_text`, 1,000 characters), sent to Buffer in place of the generic "Image from {artist}".
+- **A release's cover:** `releases.artwork_credit`, on Manage Releases. When the artist hasn't set one, **the line of the release's Bandcamp credits that names the cover is used** (`releases.artwork_credit_source`, found by the detail pass: `creditText` in the page's JSON-LD, else its `.tralbum-credits` block). The match is strict (`coverCreditFromCredits`): the line has to start with a cover role (artwork, cover art, illustration, graphic design, layout) and then name someone, so "Photo by X" (often a gatefold photo), "Cover of Heroes by David Bowie" and "Sound design by X" don't count. The artist sees it on Manage Releases marked "from Bandcamp" and can replace or empty it; an emptied credit (`''`) means none, where `NULL` means "use Bandcamp's". Discogs and MusicBrainz hold structured artwork credits too, but cost a request per release, so they aren't read.
+- **The artist's photo:** `artist_profiles.image_credit`, on the Edit page beside the photo.
+
+**Where credits show:** `{credit}` in posts (the sweep fills it from the image it actually sends, so a post whose image couldn't be copied credits nobody); under the cover on the release page and under the photo on the artist page (both renderers). **A credit never costs a post:** when it would take a post past a network's length, the post goes without it (`fitCredit`). Templates an artist wrote before credits existed don't have `{credit}`; the template and campaign editors offer a one-click "Credit whoever made the image" that appends the line, rather than adding it to the artist's words silently. Credits are plain text: a handle like `@jane` means a different account on each network, so per-network handles aren't supported.
 
 **Uploads, kept small.** Offered in v1 for autopost and needed by campaigns:
 - Up to 12 images per artist profile, shared between autopost and campaigns (`promote_assets`).

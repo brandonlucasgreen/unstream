@@ -15,6 +15,10 @@
 // A release that's already out gets its own shorter set (Brandon, 2026-11-03): no countdown,
 // starting tomorrow with "It's out" and running for as long as the artist chooses. Once a release
 // is more than six weeks old its drafts stop calling it new (`older`).
+//
+// Every draft ends with the image's credit, dropped when the image has none (`CREDIT_LINE`).
+
+import { CREDIT_LINE } from './autopost-templates';
 
 export type CampaignStep =
   | 'out_now'
@@ -64,9 +68,9 @@ export const CAMPAIGN_STEPS: Record<Exclude<CampaignStep, 'custom'>, StepDefinit
     priority: 1,
     image: 'cover',
     draft: {
-      preorder: '{title}[, my new {type},] is out now. [{note} ]Find it on {where}: {link}',
-      out: '{title}[, my new {type},] is out now. [{note} ]Find it on {where}: {link}',
-      older: '{title}[, my {type} from {year},] is on {where}. [{note} ]{link}',
+      preorder: '{title}[, my new {type},] is out now. [{note} ]Find it on {where}: {link}' + CREDIT_LINE,
+      out: '{title}[, my new {type},] is out now. [{note} ]Find it on {where}: {link}' + CREDIT_LINE,
+      older: '{title}[, my {type} from {year},] is on {where}. [{note} ]{link}' + CREDIT_LINE,
     },
   },
   announce: {
@@ -75,8 +79,8 @@ export const CAMPAIGN_STEPS: Record<Exclude<CampaignStep, 'custom'>, StepDefinit
     priority: 2,
     image: 'cover',
     draft: {
-      preorder: '{title}[, my new {type},] comes out {date}. [{note} ]You can pre-order it now on {where}: {link}',
-      out: '{title}[, my new {type},] comes out {date}. [{note} ]It’ll be on {where}: {link}',
+      preorder: '{title}[, my new {type},] comes out {date}. [{note} ]You can pre-order it now on {where}: {link}' + CREDIT_LINE,
+      out: '{title}[, my new {type},] comes out {date}. [{note} ]It’ll be on {where}: {link}' + CREDIT_LINE,
     },
   },
   story: {
@@ -85,9 +89,9 @@ export const CAMPAIGN_STEPS: Record<Exclude<CampaignStep, 'custom'>, StepDefinit
     priority: 6,
     image: 'personal',
     draft: {
-      preorder: 'A little about {title} before it’s out {date}. [{note} ]Pre-order: {link}',
-      out: 'A little about {title} before it’s out {date}. [{note} ]{link}',
-      older: 'A little about {title}[, from {year}]. [{note} ]{link}',
+      preorder: 'A little about {title} before it’s out {date}. [{note} ]Pre-order: {link}' + CREDIT_LINE,
+      out: 'A little about {title} before it’s out {date}. [{note} ]{link}' + CREDIT_LINE,
+      older: 'A little about {title}[, from {year}]. [{note} ]{link}' + CREDIT_LINE,
     },
   },
   credits: {
@@ -96,9 +100,9 @@ export const CAMPAIGN_STEPS: Record<Exclude<CampaignStep, 'custom'>, StepDefinit
     priority: 7,
     image: 'personal',
     draft: {
-      preorder: '{title} wouldn’t exist without everyone who helped make it. Thank you. It’s out {date}, and up for pre-order on {where}: {link}',
-      out: '{title} wouldn’t exist without everyone who helped make it. Thank you. It’s out {date} on {where}: {link}',
-      older: '{title} wouldn’t exist without everyone who helped make it. Thank you. It’s on {where}: {link}',
+      preorder: '{title} wouldn’t exist without everyone who helped make it. Thank you. It’s out {date}, and up for pre-order on {where}: {link}' + CREDIT_LINE,
+      out: '{title} wouldn’t exist without everyone who helped make it. Thank you. It’s out {date} on {where}: {link}' + CREDIT_LINE,
+      older: '{title} wouldn’t exist without everyone who helped make it. Thank you. It’s on {where}: {link}' + CREDIT_LINE,
     },
   },
   week_to_go: {
@@ -107,8 +111,8 @@ export const CAMPAIGN_STEPS: Record<Exclude<CampaignStep, 'custom'>, StepDefinit
     priority: 3,
     image: 'cover',
     draft: {
-      preorder: 'One week until {title} is out. Pre-order it on {where}: {link}',
-      out: 'One week until {title} is out on {where}. {link}',
+      preorder: 'One week until {title} is out. Pre-order it on {where}: {link}' + CREDIT_LINE,
+      out: 'One week until {title} is out on {where}. {link}' + CREDIT_LINE,
     },
   },
   tomorrow: {
@@ -117,8 +121,8 @@ export const CAMPAIGN_STEPS: Record<Exclude<CampaignStep, 'custom'>, StepDefinit
     priority: 4,
     image: 'personal',
     draft: {
-      preorder: '{title} is out tomorrow. {link}',
-      out: '{title} is out tomorrow. {link}',
+      preorder: '{title} is out tomorrow. {link}' + CREDIT_LINE,
+      out: '{title} is out tomorrow. {link}' + CREDIT_LINE,
     },
   },
   release_day: {
@@ -127,8 +131,8 @@ export const CAMPAIGN_STEPS: Record<Exclude<CampaignStep, 'custom'>, StepDefinit
     priority: 1,
     image: 'cover',
     draft: {
-      preorder: '{title}[, my new {type},] is out today! [{note} ]Find it on {where}: {link}',
-      out: '{title}[, my new {type},] is out today! [{note} ]Find it on {where}: {link}',
+      preorder: '{title}[, my new {type},] is out today! [{note} ]Find it on {where}: {link}' + CREDIT_LINE,
+      out: '{title}[, my new {type},] is out today! [{note} ]Find it on {where}: {link}' + CREDIT_LINE,
     },
   },
   thank_you: {
@@ -137,9 +141,9 @@ export const CAMPAIGN_STEPS: Record<Exclude<CampaignStep, 'custom'>, StepDefinit
     priority: 5,
     image: 'personal',
     draft: {
-      preorder: 'Thank you to everyone who’s picked up {title} so far. It means a lot. {link}',
-      out: 'Thank you to everyone who’s picked up {title} so far. It means a lot. {link}',
-      older: 'Thank you to everyone who’s picked up {title}[ since it came out {age}]. It still means a lot. {link}',
+      preorder: 'Thank you to everyone who’s picked up {title} so far. It means a lot. {link}' + CREDIT_LINE,
+      out: 'Thank you to everyone who’s picked up {title} so far. It means a lot. {link}' + CREDIT_LINE,
+      older: 'Thank you to everyone who’s picked up {title}[ since it came out {age}]. It still means a lot. {link}' + CREDIT_LINE,
     },
   },
   icymi: {
@@ -148,9 +152,9 @@ export const CAMPAIGN_STEPS: Record<Exclude<CampaignStep, 'custom'>, StepDefinit
     priority: 6,
     image: 'cover',
     draft: {
-      preorder: 'In case you missed it: {title} is out now on {where}. {link}',
-      out: 'In case you missed it: {title} is out now on {where}. {link}',
-      older: 'In case you missed it: {title}[ ({year})] is on {where}. {link}',
+      preorder: 'In case you missed it: {title} is out now on {where}. {link}' + CREDIT_LINE,
+      out: 'In case you missed it: {title} is out now on {where}. {link}' + CREDIT_LINE,
+      older: 'In case you missed it: {title}[ ({year})] is on {where}. {link}' + CREDIT_LINE,
     },
   },
   bandcamp_friday: {
@@ -159,8 +163,8 @@ export const CAMPAIGN_STEPS: Record<Exclude<CampaignStep, 'custom'>, StepDefinit
     priority: 3,
     image: 'cover',
     draft: {
-      preorder: 'It’s Bandcamp Friday: Bandcamp waives its revenue share today, so more of what you pay comes to me. {title} is there: {link}',
-      out: 'It’s Bandcamp Friday: Bandcamp waives its revenue share today, so more of what you pay comes to me. {title} is there: {link}',
+      preorder: 'It’s Bandcamp Friday: Bandcamp waives its revenue share today, so more of what you pay comes to me. {title} is there: {link}' + CREDIT_LINE,
+      out: 'It’s Bandcamp Friday: Bandcamp waives its revenue share today, so more of what you pay comes to me. {title} is there: {link}' + CREDIT_LINE,
     },
   },
 };

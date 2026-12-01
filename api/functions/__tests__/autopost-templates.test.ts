@@ -6,6 +6,8 @@
 
 import { describe, it, expect } from 'vitest';
 import {
+  CREDIT_LINE,
+  withCredit,
   AUTOPOST_KINDS,
   DEFAULT_TEMPLATES,
   ageInWords,
@@ -195,6 +197,14 @@ describe('DEFAULT_TEMPLATES', () => {
 
   it('never puts an article before {type}', () => {
     for (const t of Object.values(DEFAULT_TEMPLATES).flat()) expect(t).not.toMatch(/\ban? \[?\{type\}/);
+  });
+
+  it('ends every variant with the image’s credit, on its own line, and only when there is one', () => {
+    for (const t of Object.values(DEFAULT_TEMPLATES).flat()) expect(t.endsWith(CREDIT_LINE), t).toBe(true);
+    const vars = releaseTemplateVars(release({}), artist, { postDate: '2026-11-06', instagram: false });
+    const last = DEFAULT_TEMPLATES.catalogue[DEFAULT_TEMPLATES.catalogue.length - 1];
+    expect(renderTemplate(last, withCredit(vars, 'Cover art by Jane Doe'))).toMatch(/\S\n\nCover art by Jane Doe$/);
+    expect(renderTemplate(last, withCredit(vars, null))).not.toContain('\n');
   });
 
   it('fits Bluesky’s 300 characters for a long title', () => {

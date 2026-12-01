@@ -28,6 +28,10 @@ export interface PromoteAsset {
   storageKey: string;
   width: number;
   height: number;
+  /** Who made it, as the artist wrote it: {credit} in posts that use it. */
+  credit: string | null;
+  /** The artist's alt text, sent to Buffer with it. */
+  altText: string | null;
   createdAt: string;
 }
 
@@ -37,18 +41,23 @@ interface AssetRow {
   storage_key: string;
   width: number;
   height: number;
+  credit: string | null;
+  alt_text: string | null;
   created_at: string;
 }
 
+const ASSET_COLUMNS = 'id, url, storage_key, width, height, credit, alt_text, created_at';
+
 const toAsset = (r: AssetRow): PromoteAsset => ({
-  id: r.id, url: r.url, storageKey: r.storage_key, width: r.width, height: r.height, createdAt: r.created_at,
+  id: r.id, url: r.url, storageKey: r.storage_key, width: r.width, height: r.height,
+  credit: r.credit, altText: r.alt_text, createdAt: r.created_at,
 });
 
 /** An artist's library, oldest first: the order autopost takes them in. Throws on a failed read. */
 export async function listAssets(artistId: string): Promise<PromoteAsset[]> {
   const { data, error } = await client()
     .from('promote_assets')
-    .select('id, url, storage_key, width, height, created_at')
+    .select(ASSET_COLUMNS)
     .eq('artist_id', artistId)
     .is('deleted_at', null)
     .order('created_at', { ascending: true })
@@ -85,10 +94,32 @@ export async function addAsset(input: {
       height: input.height,
       byte_size: input.byteSize,
     })
-    .select('id, url, storage_key, width, height, created_at')
+    .select(ASSET_COLUMNS)
     .single();
   if (error) throw new Error(`saving an upload failed: ${error.message}`);
   return toAsset(data as AssetRow);
+}
+
+/**
+ * Set an upload's credit and alt text. `undefined` leaves one as it is; null clears it. Returns
+ * false when the artist has no such upload (or it was removed).
+ */
+export async function updateAssetDetails(
+  artistId: string,
+  assetId: string,
+  details: { credit?: string | null; altText?: string | null },
+): Promise<boolean> {
+  const update: Record<string, string | null> = {};
+  if (details.credit !== undefined) update.credit = details.credit;
+  if (details.altText !== undefined) update.alt_text = details.altText;
+  if (Object.keys(update).length === 0) return true;
+  const { data, error } = await client()
+    .from('promote_assets')
+    .update(update)
+    .eq('id', assetId).eq('artist_id', artistId).is('deleted_at', null)
+    .select('id');
+  if (error) throw new Error(`updating an upload failed: ${error.message}`);
+  return (data?.length ?? 0) > 0;
 }
 
 /** Whether a post already handed to Buffer (or being handed) may still fetch this upload. */

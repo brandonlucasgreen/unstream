@@ -323,6 +323,21 @@ describe('release-autopost-sweep', () => {
     expect(mocks.createPost.mock.calls[0][1].assets[0].image.url).toBe(upload.url);
   });
 
+  it('sends an upload with its own alt text and credit', async () => {
+    const upload = {
+      id: 'u1', url: 'https://cards.unstream.stream/promote/artist-1/u.jpg', storageKey: 'promote/artist-1/u.jpg', width: 1080, height: 1080,
+      credit: 'Photo by Alex Kim', altText: 'The band on a rooftop at dusk', createdAt: '2026-11-01T00:00:00Z',
+    };
+    mocks.listAssets.mockResolvedValue([upload]);
+    mocks.getAutopostHistory.mockResolvedValue(['2026-10-16', '2026-10-23', '2026-10-30'].map((d, i) => ({
+      at: `${d}T14:00:00.000Z`, kind: 'catalogue', releaseId: `old-${i}`, templateIndex: 0, imageKey: null, imageOnInstagram: false,
+    })));
+    await run();
+    const sent = mocks.createPost.mock.calls[0][1];
+    expect(sent.assets[0].image.metadata.altText).toBe('The band on a rooftop at dusk');
+    expect(sent.text).toMatch(/\n\nPhoto by Alex Kim$/);
+  });
+
   it('pushes a due slot to every ticked channel, scheduled, tagged and with its cover', async () => {
     const res = await run();
     expect(res.statusCode).toBe(200);

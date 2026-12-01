@@ -31,7 +31,7 @@ import {
   type AutopostSettings,
 } from './release-autopost-db';
 import { PUSH_AHEAD_HOURS, planForArtist, toTemplateRelease } from './release-autopost-schedule';
-import { variantsFor } from './autopost-channel-post';
+import { imageCredit, variantsFor } from './autopost-channel-post';
 import { addDays, isValidTimezone, localDate, localInstant, recommendedPostsPerWeek } from './autopost-plan';
 import { bufferState, bufferToken, usableChannels } from './promote-buffer';
 import { buildCampaignView, buildScheduleView, type CampaignViewSlot, type LivePosts, type ViewSlot } from './autopost-schedule-view';
@@ -48,6 +48,7 @@ import {
   renderVariant,
   supportTemplateVars,
   templateProblems,
+  withCredit,
   type AutopostKind,
 } from '../shared/autopost-templates';
 import { Sentry, withSentry } from '../lib/sentry';
@@ -216,6 +217,11 @@ async function scheduleState(
   const campaignView = buildCampaignView({ posts: campaignPosts, live, today, pushAheadHours: PUSH_AHEAD_HOURS, maxAttempts: MAX_ATTEMPTS });
 
   const byId = new Map(releases.map(r => [r.id, r]));
+  /** The credit of the image a post goes out with, as the sweep will find it (resolveImage). */
+  const creditFor = (key: string | null, releaseId: string | null) => {
+    const coverOf = key === 'cover' ? releaseId : key?.startsWith('cover:') ? key.slice('cover:'.length) : null;
+    return imageCredit(key, { cover: coverOf ? byId.get(coverOf)?.artworkCredit ?? null : null, photo: artist.photoCredit, uploads });
+  };
   /** What was actually sent, once it's in Buffer: the networks other than Instagram, where there's one. */
   const sentCaption = (captions: ViewSlot['captions']) => {
     const sent = captions ? Object.values(captions) : [];
@@ -232,7 +238,8 @@ async function scheduleState(
       const vars = release
         ? releaseTemplateVars(toTemplateRelease(release), artist, { postDate: slot.date, instagram: false })
         : supportTemplateVars(artist, { takesTips: tips, instagram: false });
-      text = renderVariant(variantsFor(slot.kind, settings.templates), slot.templateIndex, vars)?.text ?? null;
+      const credited = withCredit(vars, creditFor(slot.imageKey, slot.releaseId));
+      text = renderVariant(variantsFor(slot.kind, settings.templates), slot.templateIndex, credited)?.text ?? null;
     }
     return {
       at: slot.at,
@@ -251,11 +258,11 @@ async function scheduleState(
     const release = byId.get(post.releaseId) ?? null;
     const shown = post.status === 'pushed' ? sentCaption(post.captions) : undefined;
     const text = shown?.text ?? (release
-      ? renderTemplate(post.text, releaseTemplateVars(
+      ? renderTemplate(post.text, withCredit(releaseTemplateVars(
         { ...toTemplateRelease(release), releaseDate: post.releaseDate, datePrecision: 'day' },
         artist,
         { postDate: post.date, instagram: false },
-      ))
+      ), creditFor(post.imageKey, post.releaseId)))
       : null);
     return {
       at: post.at,
@@ -315,6 +322,9 @@ async function pageState(artist: AutopostArtist, settings: AutopostSettings, sav
     recommendedPerWeek: recommendedPostsPerWeek(releases.length),
     takesTips: tips,
     previewRelease: newest ? toTemplateRelease(newest) : null,
+    // For the template editor's preview: release posts usually carry their cover, support posts
+    // the artist's photo or an upload.
+    previewCredits: { cover: newest?.artworkCredit ?? null, photo: artist.photoCredit },
     buffer,
     ...schedule,
   };

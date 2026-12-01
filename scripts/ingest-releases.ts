@@ -146,7 +146,7 @@ if (detailUrls.length === 0) {
   console.log(`\nReading ${detailUrls.length} release page(s) for dates, formats and prices …\n`);
   for (const { url, detail } of await readDetails(detailUrls)) {
     console.log(url.replace(/^https?:\/\//, ''));
-    const d = detail as { releaseDate?: string | null; datePrecision?: string; status?: string;
+    const d = detail as { releaseDate?: string | null; datePrecision?: string; status?: string; artworkCredit?: string | null;
       offers?: Array<{ format: string; price: number | null; currency: string | null; availability: string }>;
       error?: string };
     if (d.error) {
@@ -154,6 +154,8 @@ if (detailUrls.length === 0) {
       continue;
     }
     console.log(`  date: ${d.releaseDate ?? 'none'} (${d.datePrecision}) · status: ${d.status}`);
+    // The line of its credits that names the cover, which becomes the cover's suggested credit.
+    console.log(`  cover credit: ${d.artworkCredit ?? 'none found'}`);
     if (!d.offers?.length) {
       // Expected on standalone tracks: their page has a date but no offer in its JSON-LD.
       console.log('  offers: none listed\n');

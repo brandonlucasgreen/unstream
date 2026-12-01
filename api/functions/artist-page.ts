@@ -220,6 +220,8 @@ async function handleRequest({ query, rateLimitMs }: PublicRequest): Promise<End
     profile: profile ? {
       bio: profile.bio,
       customImageUrl: profile.custom_image_url,
+      // Shown under the photo: whoever took it, as the artist wrote it.
+      imageCredit: isClaimed ? profile.image_credit?.trim() || null : null,
       featuredEmbed,
       // The SPA picks RichArtistProfile vs UnclaimedQuietCard off this field.
       verifiedAt: isClaimed ? profile.verified_at : null,

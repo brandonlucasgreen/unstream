@@ -11,6 +11,7 @@
 import { getClient } from './db';
 import type { AutopostKind, PastPost } from './autopost-plan';
 import type { ReleaseSourceSummary } from '../shared/release-display';
+import { effectiveArtworkCredit } from '../shared/image-credit';
 
 /** Platforms whose listing comes from the artist's own links (spec, "Which releases qualify"). */
 export const QUALIFYING_PLATFORMS = ['bandcamp', 'mirlo', 'faircamp', 'jamcoop'] as const;
@@ -178,6 +179,8 @@ export interface AutopostArtist {
   name: string;
   /** Their own photo if they set one, else the one Unstream holds (from Bandcamp). */
   photoUrl: string | null;
+  /** Who took that photo, as the artist wrote it on their profile: {credit} on posts using it. */
+  photoCredit: string | null;
   /** The verified owner's user id, or null when the claim isn't verified (any more). */
   verifiedOwnerId: string | null;
 }
@@ -188,15 +191,15 @@ export async function getAutopostArtist(by: { slug: string }): Promise<AutopostA
 export async function getAutopostArtist(by: string | { slug: string }): Promise<AutopostArtist | null> {
   const query = client()
     .from('artists')
-    .select('id, slug, name, image_url, artist_profiles ( user_id, verified_at, custom_image_url )');
+    .select('id, slug, name, image_url, artist_profiles ( user_id, verified_at, custom_image_url, image_credit )');
   const { data, error } = await (typeof by === 'string' ? query.eq('id', by) : query.eq('slug', by.slug)).maybeSingle();
   if (error) throw new Error(`artist read failed: ${error.message}`);
   if (!data) return null;
 
+  type ProfileRow = { user_id: string; verified_at: string | null; custom_image_url: string | null; image_credit: string | null };
   const row = data as {
     id: string; slug: string; name: string; image_url: string | null;
-    artist_profiles: { user_id: string; verified_at: string | null; custom_image_url: string | null }[]
-      | { user_id: string; verified_at: string | null; custom_image_url: string | null } | null;
+    artist_profiles: ProfileRow[] | ProfileRow | null;
   };
   const profile = Array.isArray(row.artist_profiles) ? row.artist_profiles[0] : row.artist_profiles;
   return {
@@ -204,6 +207,7 @@ export async function getAutopostArtist(by: string | { slug: string }): Promise<
     slug: row.slug,
     name: row.name,
     photoUrl: profile?.custom_image_url || row.image_url || null,
+    photoCredit: profile?.image_credit?.trim() || null,
     verifiedOwnerId: profile?.verified_at ? profile.user_id : null,
   };
 }
@@ -232,6 +236,8 @@ export interface AutopostRelease {
   status: 'announced' | 'released';
   createdAt: string;
   artworkUrl: string | null;
+  /** The cover's credit: the artist's own, else what the release's Bandcamp credits say. */
+  artworkCredit: string | null;
   note: string | null;
   sources: (ReleaseSourceSummary & { url: string })[];
 }
@@ -246,6 +252,7 @@ export async function getAutopostReleases(artistId: string): Promise<AutopostRel
   const { data, error } = await client()
     .from('releases')
     .select('id, slug, title, release_type, release_date, date_precision, status, created_at, artwork_url, note,'
+      + ' artwork_credit, artwork_credit_source,'
       + ' release_sources ( platform, url, release_offers ( price, currency, availability ) )')
     .eq('artist_id', artistId)
     .eq('is_hidden', false)
@@ -257,6 +264,7 @@ export async function getAutopostReleases(artistId: string): Promise<AutopostRel
   type Row = {
     id: string; slug: string; title: string; release_type: string | null; release_date: string | null;
     date_precision: string | null; status: string; created_at: string; artwork_url: string | null; note: string | null;
+    artwork_credit: string | null; artwork_credit_source: string | null;
     release_sources: { platform: string; url: string; release_offers: ReleaseSourceSummary['offers'] | null }[] | null;
   };
   const qualifying = new Set<string>(QUALIFYING_PLATFORMS);
@@ -272,6 +280,7 @@ export async function getAutopostReleases(artistId: string): Promise<AutopostRel
       status: r.status === 'announced' ? 'announced' : 'released',
       createdAt: r.created_at,
       artworkUrl: r.artwork_url,
+      artworkCredit: effectiveArtworkCredit(r.artwork_credit, r.artwork_credit_source),
       note: r.note,
       sources: (r.release_sources ?? []).map(s => ({ platform: s.platform, url: s.url, offers: s.release_offers ?? [] })),
     }));

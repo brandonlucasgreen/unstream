@@ -40,6 +40,7 @@ import {
   releaseTypeLabel,
 } from "../shared/release-display.ts";
 import { escapeHtml } from "../shared/html.ts";
+import { effectiveArtworkCredit } from "../shared/image-credit.ts";
 
 const CSS = `${SITE_CHROME_CSS}
   :root { --bg: #121212; --bg2: #1a1a1a; --text: #f0f0f0; --muted: #999; --border: #2a2a2a; --accent: #ff6b35; }
@@ -207,6 +208,8 @@ export default async function handler(request: Request, context: Context) {
       date_precision: string | null;
       status: string;
       artwork_url: string | null;
+      artwork_credit: string | null;
+      artwork_credit_source: string | null;
       release_sources: SourceRow[] | null;
     };
 
@@ -284,6 +287,7 @@ export default async function handler(request: Request, context: Context) {
         .from('releases')
         .select(`
           id, title, release_type, release_date, date_precision, status, artwork_url,
+          artwork_credit, artwork_credit_source,
           release_sources ( platform, url, source, detail_checked_at,
             release_offers ( format, price, currency, availability )
           )
@@ -319,6 +323,8 @@ export default async function handler(request: Request, context: Context) {
     const title = escapeHtml(release.title);
     const pageUrl = `https://unstream.stream/a/${encodeURIComponent(artistSlug)}/${encodeURIComponent(releaseSlug)}`;
     const artworkUrl = release.artwork_url || '';
+    // Whoever made the cover: the artist's own credit, else their Bandcamp credits' (2026-12-01).
+    const artworkCredit = artworkUrl ? effectiveArtworkCredit(release.artwork_credit, release.artwork_credit_source) : null;
     const bcFriday = isBandcampFriday();
 
     const dateText = formatReleaseDate(release.release_date, release.date_precision);
@@ -458,6 +464,7 @@ export default async function handler(request: Request, context: Context) {
           <h1 style="font-size:32px;font-weight:700;line-height:1.1;margin-top:4px">${title}</h1>
           <div style="margin-top:6px;font-size:16px;color:var(--muted)">${artistName}</div>
           ${statusText ? `<div style="margin-top:10px;font-size:16px;color:var(--muted)">${escapeHtml(statusText)}</div>` : ''}
+          ${artworkCredit ? `<div style="margin-top:10px;font-size:13px;color:var(--muted)">${escapeHtml(artworkCredit)}</div>` : ''}
         </div>
       </div>
     </div>

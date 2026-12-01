@@ -7,6 +7,7 @@ import { useReportArtistName } from '../hooks/useReportArtistName';
 import { PlatformIcon } from '../components/PlatformIcon';
 import { PLATFORMS } from '../../../../api/shared/platform-registry';
 import { formatReleaseDate, releaseTypeLabel } from '../../../../api/shared/release-display';
+import { effectiveArtworkCredit, MAX_CREDIT_LENGTH } from '../../../../api/shared/image-credit';
 import { sources } from '../services/sources';
 import { applyPendingOrder } from '../utils/releaseOrder';
 import type { SourceId } from '../types';
@@ -53,7 +54,43 @@ interface OwnerRelease {
   flaggedAgainst: { id: string; title: string } | null;
   /** Position in the artist's manual order, or null if this one has never been placed. */
   displayOrder: number | null;
+  /** The artist's line about it, {note} in Promote's posts. */
+  note: string | null;
+  /** The artist's credit for the cover: null when not set (Bandcamp's is used), '' when cleared. */
+  artworkCredit: string | null;
+  /** The cover's credit from the release's Bandcamp credits. */
+  artworkCreditSource: string | null;
   sources: { platform: string; url: string }[];
+}
+
+/** What a save sends: only what changed. `artworkCredit: null` goes back to Bandcamp's credit. */
+interface ReleasePatch {
+  title?: string;
+  releaseDate?: string | null;
+  artworkUrl?: string | null;
+  note?: string | null;
+  artworkCredit?: string | null;
+}
+
+/** `releases.note`'s limit. */
+const MAX_NOTE_LENGTH = 280;
+
+/**
+ * What saving the credit field sends. Unchanged: nothing. Bandcamp's own words: null, so it
+ * follows Bandcamp again. Emptied while Bandcamp has one: '', "no credit" (null would bring
+ * Bandcamp's back). Anything else: the artist's words.
+ */
+function creditPatch(release: OwnerRelease, typed: string, shown: string): string | null | undefined {
+  if (typed === shown) return undefined;
+  if (release.artworkCreditSource && typed === release.artworkCreditSource) return null;
+  if (!typed) return release.artworkCreditSource ? '' : null;
+  return typed;
+}
+
+/** The credit the cover goes out with, and where it came from. */
+function coverCredit(release: OwnerRelease): { text: string; fromBandcamp: boolean } | null {
+  const text = effectiveArtworkCredit(release.artworkCredit, release.artworkCreditSource);
+  return text ? { text, fromBandcamp: release.artworkCredit === null } : null;
 }
 
 interface CatalogState {
@@ -541,12 +578,13 @@ function ReleaseCard({
   onHide: () => void;
   onDismiss: () => void;
   onMerge: (keepId: string, dropId: string) => void;
-  onUpdate: (patch: { title?: string; releaseDate?: string | null; artworkUrl?: string | null }) => void;
+  onUpdate: (patch: ReleasePatch) => void;
   onAddLink: (platform: string, url: string) => Promise<boolean>;
 }) {
   const busy = (key: string) => actionLoading === key;
   const date = formatReleaseDate(release.releaseDate, release.datePrecision);
   const type = releaseTypeLabel(release.releaseType, release.sources.map(s => s.platform));
+  const credit = coverCredit(release);
   const meta = [type, date].filter(Boolean).join(' · ');
 
   return (
@@ -603,6 +641,11 @@ function ReleaseCard({
           </div>
           {meta && <p className="text-xs text-text-muted">{meta}</p>}
           <PlatformBadges items={release.sources} />
+          {credit && (
+            <p className="mt-1 text-xs text-text-muted truncate" title={credit.text}>
+              {credit.text}{credit.fromBandcamp && ' · from Bandcamp'}
+            </p>
+          )}
         </div>
       </div>
 
@@ -673,12 +716,16 @@ function EditReleaseForm({
   release: OwnerRelease;
   busy: boolean;
   linkBusy: boolean;
-  onSave: (patch: { title?: string; releaseDate?: string | null; artworkUrl?: string | null }) => void;
+  onSave: (patch: ReleasePatch) => void;
   onAddLink: (platform: string, url: string) => Promise<boolean>;
 }) {
   const [title, setTitle] = useState(release.title);
   const [releaseDate, setReleaseDate] = useState(release.releaseDate ?? '');
   const [artworkUrl, setArtworkUrl] = useState(release.artworkUrl ?? '');
+  const [note, setNote] = useState(release.note ?? '');
+  // Starts from the credit in use, Bandcamp's included, so what's shown is what's posted.
+  const shownCredit = coverCredit(release)?.text ?? '';
+  const [artworkCredit, setArtworkCredit] = useState(shownCredit);
   const [linkPlatform, setLinkPlatform] = useState<string>(PLATFORM_OPTIONS[0]?.id ?? '');
   const [linkUrl, setLinkUrl] = useState('');
   const [linkStatus, setLinkStatus] = useState<{ ok: boolean; message: string } | null>(null);
@@ -730,12 +777,53 @@ function EditReleaseForm({
           placeholder="https://..."
           className="w-full px-3 py-2 rounded-lg bg-bg-secondary border border-border/50 text-text-primary text-sm focus:outline-none focus:ring-2 focus:ring-accent-primary/50"
         />
+        <label htmlFor={`edit-credit-${release.id}`} className="block text-xs font-medium text-text-muted">Artwork credit</label>
+        <input
+          id={`edit-credit-${release.id}`}
+          type="text"
+          value={artworkCredit}
+          maxLength={MAX_CREDIT_LENGTH}
+          onChange={e => setArtworkCredit(e.target.value)}
+          placeholder="Cover art by Jane Doe"
+          aria-describedby={`edit-credit-hint-${release.id}`}
+          className="w-full px-3 py-2 rounded-lg bg-bg-secondary border border-border/50 text-text-primary text-sm focus:outline-none focus:ring-2 focus:ring-accent-primary/50"
+        />
+        <p id={`edit-credit-hint-${release.id}`} className="text-xs text-text-muted">
+          Who made the cover, written how they’d like it. Shown under the cover on its release page, and in your Promote posts
+          as <code>{'{credit}'}</code>.
+          {release.artworkCredit === null && release.artworkCreditSource && ' This one is from your Bandcamp credits.'}
+          {release.artworkCredit !== null && release.artworkCreditSource && (
+            <>
+              {' '}
+              <button type="button" onClick={() => setArtworkCredit(release.artworkCreditSource!)} className="text-link hover:underline">
+                Use your Bandcamp credit
+              </button>
+              {' '}(“{release.artworkCreditSource}”).
+            </>
+          )}
+        </p>
+        <label htmlFor={`edit-note-${release.id}`} className="block text-xs font-medium text-text-muted">A line about it</label>
+        <textarea
+          id={`edit-note-${release.id}`}
+          value={note}
+          maxLength={MAX_NOTE_LENGTH}
+          rows={2}
+          onChange={e => setNote(e.target.value)}
+          placeholder="Recorded in a week in my parents’ basement."
+          aria-describedby={`edit-note-hint-${release.id}`}
+          className="w-full px-3 py-2 rounded-lg bg-bg-secondary border border-border/50 text-text-primary text-sm focus:outline-none focus:ring-2 focus:ring-accent-primary/50"
+        />
+        <p id={`edit-note-hint-${release.id}`} className="text-xs text-text-muted">
+          Optional. Used in your Promote posts as <code>{'{note}'}</code>: where it was made, what it’s about.
+        </p>
         <button
           onClick={() =>
             onSave({
               title: title.trim() !== release.title ? title.trim() : undefined,
               releaseDate: releaseDate !== (release.releaseDate ?? '') ? releaseDate || null : undefined,
               artworkUrl: artworkUrl !== (release.artworkUrl ?? '') ? artworkUrl || null : undefined,
+              note: note.trim() !== (release.note ?? '') ? note.trim() || null : undefined,
+              artworkCredit: creditPatch(release, artworkCredit.trim(), shownCredit),
             })
           }
           disabled={busy}
