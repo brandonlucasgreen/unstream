@@ -2,6 +2,8 @@
 
 Read this with the root `CLAUDE.md`. Pushes that touch only `apps/mac/` do not deploy the website. The Apple app has XCTest coverage in `apps/mac/UnstreamTests/`, run by `mac-build.yml` on changes under `apps/mac/`.
 
+**The tests run inside a real launch of the app, and must never raise a macOS prompt.** A prompt blocks the test that triggered it until someone clicks, so an unattended run hangs (a keychain prompt held one for almost eight hours). The test build is unsigned, so the keychain items, Automation consent and other permissions your installed app holds don't carry over. `UnitTestHost.isActive` skips the app's startup during tests (menu bar item, Sparkle, welcome window, Apple events to Music), and `KeychainHelper` stops the run if a test reaches the keychain. Keep code under test free of the keychain, Apple events and permission requests, and put any new startup work behind the same guard.
+
 **`apps/mac/`** — universal Apple app (macOS menu bar + iOS), SwiftUI. **`project.yml` is the XcodeGen definition and the source of truth for targets — edit it, not the `.xcodeproj`.**
 
 ## Mac app updates (Sparkle)

@@ -191,6 +191,8 @@ final class SavedArtistsSyncTests: XCTestCase {
         ]
         let result = SavedArtistsSync.applying(changes, to: server)
         XCTAssertEqual(result.map(\.slug), ["bjork", "radiohead"])
+        // A placeholder carries no server fields, and filling this one in read the keychain.
+        XCTAssertNil(result.first { $0.slug == "bjork" }?.deviceId)
     }
 
     // MARK: - Device-computed slugs mirror the server's artistSlug()

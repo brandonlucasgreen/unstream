@@ -288,7 +288,10 @@ class SavedArtistsSync: ObservableObject {
                     imageUrl: change.imageUrl,
                     supported: nil,
                     lastModified: nil,
-                    deviceId: DeviceIDManager.current,
+                    // A placeholder until the server has the change, so no server fields. Not
+                    // DeviceIDManager.current either: that reads the keychain, which made this
+                    // pure function raise a keychain prompt in the unit tests.
+                    deviceId: nil,
                     claimed: nil,
                     deleted: nil
                 ))
