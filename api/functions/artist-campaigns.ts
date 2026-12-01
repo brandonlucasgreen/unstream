@@ -216,19 +216,21 @@ function validatePosts(
  */
 async function pageState(
   artist: AutopostArtist,
-  userId: string,
+  account: { userId: string; email: string | null },
   now: Date,
   organizationId: string | null = null,
   // What a save has just read and not changed, so the page after it doesn't ask Buffer again.
   known: { buffer: BufferState; releases: AutopostRelease[]; uploads: PromoteAsset[] } | null = null,
 ) {
+  const { userId } = account;
   const settings = await ownSettings(artist.id, userId);
-  const [releases, uploads, campaigns, buffer, history] = await Promise.all([
+  const [releases, uploads, campaigns, buffer, history, imageCredits] = await Promise.all([
     known?.releases ?? getAutopostReleases(artist.id),
     known?.uploads ?? listAssets(artist.id),
     listCampaigns(artist.id),
     known?.buffer ?? promoteBuffer(userId, organizationId ?? settings?.organizationId ?? null),
     getAutopostHistory(artist.id, now),
+    canUseImageCredits(account.email),
   ]);
   const timezone = settings?.timezone ?? 'America/New_York';
   const today = localDate(now.toISOString(), timezone);
@@ -241,6 +243,8 @@ async function pageState(
   return {
     available: true,
     artist: { name: artist.name, slug: artist.slug, photoUrl: artist.photoUrl, photoCredit: artist.photoCredit },
+    // Whether the editor lists {credit} among the facts posts can use: the `imageCredits` gate.
+    imageCredits,
     today,
     // The connection and the organization, shared with autopost; the channels are each campaign's.
     buffer,
@@ -280,13 +284,13 @@ async function handleRequest({ method, user, query, body }: SignedInRequest): Pr
 
   try {
     const organizationId = query.organizationId || null;
-    if (method === 'GET') return { status: 200, body: await pageState(artist, userId, now, organizationId) };
+    if (method === 'GET') return { status: 200, body: await pageState(artist, user, now, organizationId) };
 
     const campaigns = await listCampaigns(artist.id);
     if (method === 'DELETE') {
       if (!id || !campaigns.some(c => c.id === id)) return { status: 404, body: { error: 'Campaign not found' } };
       await cancelCampaign(id);
-      return { status: 200, body: await pageState(artist, userId, now) };
+      return { status: 200, body: await pageState(artist, user, now) };
     }
 
     const settings = await ownSettings(artist.id, userId);
@@ -362,7 +366,7 @@ async function handleRequest({ method, user, query, body }: SignedInRequest): Pr
       const created = await createCampaign({ artistId: artist.id, userId, releaseId, releaseDate, channelIds, posts: result.posts });
       if (!created) return { status: 400, body: { error: 'This release already has a campaign' } };
     }
-    return { status: 200, body: await pageState(artist, userId, now, null, { buffer, releases, uploads }) };
+    return { status: 200, body: await pageState(artist, user, now, null, { buffer, releases, uploads }) };
   } catch (error) {
     Sentry.captureException(error, { tags: { area: 'release-autopost', kind: `artist-campaigns:${method}` }, extra: { artistId: artist.id, action } });
     return { status: 500, body: { error: 'Something went wrong. Try again in a moment.' } };

@@ -14,6 +14,7 @@ import {
   type TemplateRelease,
 } from '../../../../api/shared/autopost-templates';
 import { KIND_COPY } from './PromoteTemplatesEditorUtils';
+import { TemplateVariablesTip } from './TemplateVariablesTip';
 
 // "What to say" on the Promote page: each kind of post, switched on or off, with its variants in
 // editable boxes and a live preview against the artist's newest release. The template language is
@@ -75,18 +76,34 @@ export function PromoteTemplatesEditor({ templates, kindsOff, previewRelease, pr
   const setOn = (kind: AutopostKind, on: boolean) =>
     onChange({ templates, kindsOff: on ? kindsOff.filter(k => k !== kind) : [...kindsOff, kind] });
 
+  // The artist's own templates that don't print the image's credit: Unstream's wording does, but
+  // templates written before credits existed don't, and adding it is their choice to make.
+  const withoutCredit = (variant: string) => Boolean(variant.trim()) && !usesCredit(variant);
+  const ownWithoutCredit = AUTOPOST_KINDS.filter(kind => templates[kind]?.some(withoutCredit));
+  const creditAll = () => {
+    const next = { ...templates };
+    for (const kind of ownWithoutCredit) next[kind] = templates[kind]!.map(v => (withoutCredit(v) ? v.trimEnd() + CREDIT_LINE : v));
+    onChange({ templates: next, kindsOff });
+  };
+  /** Where the credit a kind's preview would carry is set, when it has none yet. */
+  const creditSource = (kind: AutopostKind) => kind === 'support'
+    ? 'your photo on the Edit page, or an image in the Asset library'
+    : 'the release on Manage Releases';
+  const sampleCredit = (kind: AutopostKind) => (kind === 'support' ? previewCredits?.photo : previewCredits?.cover) ?? null;
+
   return (
     <div className="space-y-5">
-      <p className="text-xs text-text-muted">
-        Facts in curly brackets are filled in for each post: <code>{'{title}'}</code>, <code>{'{type}'}</code>, <code>{'{date}'}</code>,{' '}
-        <code>{'{year}'}</code>, <code>{'{age}'}</code>, <code>{'{where}'}</code>, <code>{'{price}'}</code>, <code>{'{link}'}</code>,{' '}
-        <code>{'{name}'}</code>{imageCredits ? (
-          <>, <code>{'{note}'}</code> and <code>{'{credit}'}</code>, the credit of the image the post goes out with.</>
-        ) : (
-          <> and <code>{'{note}'}</code>.</>
-        )} Anything in square brackets is left out when a fact inside it is missing, so{' '}
-        <code>{'{title}[, from {year}]'}</code> works for undated releases too.
-      </p>
+      <TemplateVariablesTip example={releaseVars} imageCredits={imageCredits} supportPosts />
+      {imageCredits && ownWithoutCredit.length > 0 && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-border bg-bg-secondary/40 px-3 py-2 text-xs">
+          <span className="text-text-secondary">
+            Your own wording for {ownWithoutCredit.map(k => KIND_COPY[k].label).join(', ')} doesn’t credit whoever made the image.
+          </span>
+          <button type="button" onClick={creditAll} className="text-link hover:underline">
+            Add the credit line to them
+          </button>
+        </div>
+      )}
       {AUTOPOST_KINDS.map(kind => {
         const on = !kindsOff.includes(kind);
         const variants = variantsShown(kind, templates, imageCredits);
@@ -117,9 +134,11 @@ export function PromoteTemplatesEditor({ templates, kindsOff, previewRelease, pr
                           <textarea
                             value={variant}
                             aria-label={`${KIND_COPY[kind].label}, template ${i + 1}`}
-                            rows={2}
+                            // Every line showing, so a credit line below the text isn't hidden; where
+                            // the browser supports it, wrapped lines too.
+                            rows={Math.max(2, variant.split('\n').length)}
                             onChange={e => setVariants(kind, variants.map((v, j) => (j === i ? e.target.value : v)))}
-                            className="flex-1 px-2 py-1 text-sm bg-bg-primary border border-border rounded-lg"
+                            className="flex-1 px-2 py-1 text-sm bg-bg-primary border border-border rounded-lg [field-sizing:content]"
                           />
                           {variants.length > 1 && (
                             <button
@@ -139,13 +158,18 @@ export function PromoteTemplatesEditor({ templates, kindsOff, previewRelease, pr
                             {preview ?? 'Can’t be filled for your newest release, so the next template would be used.'}
                           </p>
                         ) : null}
-                        {imageCredits && variant.trim() && !usesCredit(variant) && (
+                        {imageCredits && found.length === 0 && usesCredit(variant) && !sampleCredit(kind) && (
+                          <p className="text-xs text-text-muted">
+                            No credit set yet, so the credit line is left out. Add one on {creditSource(kind)}.
+                          </p>
+                        )}
+                        {imageCredits && withoutCredit(variant) && (
                           <button
                             type="button"
                             onClick={() => setVariants(kind, variants.map((v, j) => (j === i ? v.trimEnd() + CREDIT_LINE : v)))}
                             className="text-xs text-link hover:underline"
                           >
-                            Credit whoever made the image
+                            Add the credit line
                           </button>
                         )}
                       </div>

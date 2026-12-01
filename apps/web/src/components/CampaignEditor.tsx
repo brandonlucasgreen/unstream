@@ -9,6 +9,7 @@ import {
   withCredit,
 } from '../../../../api/shared/autopost-templates';
 import { stepLabel } from '../../../../api/shared/campaign-steps';
+import { TemplateVariablesTip } from './TemplateVariablesTip';
 import { addDays, daysBetween } from '../../../../api/shared/calendar-dates';
 import type { AutopostDay, CampaignPostDraft, CampaignRelease } from '../services/promote';
 
@@ -34,7 +35,7 @@ export interface ImageChoice {
 }
 
 export function CampaignEditor({
-  release, releaseDate, anchoredToRelease, posts, autopost, today, services, images, artist, problems, onChange,
+  release, releaseDate, anchoredToRelease, posts, autopost, today, services, images, artist, problems, onChange, imageCredits = false,
 }: {
   release: CampaignRelease;
   releaseDate: string;
@@ -55,7 +56,14 @@ export function CampaignEditor({
   /** What the server refused, by the post's place among the unsent ones. */
   problems?: Record<string, string[]>;
   onChange: (next: { releaseDate: string; posts: CampaignPostDraft[] }) => void;
+  /** Whether {credit} is offered: the `imageCredits` flag, answered by the server. */
+  imageCredits?: boolean;
 }) {
+  // What each fact says for this release on release day, for the list of facts posts can use.
+  const example = useMemo(
+    () => releaseTemplateVars({ ...release.template, releaseDate, datePrecision: 'day' }, artist, { postDate: releaseDate, instagram: false }),
+    [release, releaseDate, artist],
+  );
   const ordered = useMemo(() => [...posts].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)), [posts]);
   const imageFirst = services.filter(isImageFirstNetwork);
 
@@ -105,9 +113,7 @@ export function CampaignEditor({
 
       <CampaignCalendar posts={ordered} autopost={autopost} releaseDate={releaseDate} anchoredToRelease={anchoredToRelease} />
 
-      <p className="text-xs text-text-muted">
-        Posts can use {'{title}'}, {'{date}'}, {'{where}'}, {'{price}'} and {'{link}'}, filled in when they go out.
-      </p>
+      <TemplateVariablesTip example={example} imageCredits={imageCredits} />
 
       <ol className="space-y-3">
         {ordered.map((post, i) => (
@@ -272,8 +278,11 @@ function CampaignPostCard({
               onClick={() => onChange({ text: post.text.trimEnd() + CREDIT_LINE })}
               className="text-xs text-link hover:underline"
             >
-              Credit whoever made this image ({credit})
+              Add the credit line ({credit})
             </button>
+          )}
+          {image && !credit && preview.text && usesCredit(post.text) && (
+            <p className="text-xs text-text-muted">This image has no credit yet, so the credit line is left out.</p>
           )}
         </>
       )}
