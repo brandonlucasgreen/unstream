@@ -196,10 +196,8 @@ describe('POST — update', () => {
     }));
   });
 
-  it('keeps an emptied credit as "no credit", and null as "use Bandcamp’s"', async () => {
+  it('clears the artwork credit when it’s emptied', async () => {
     await post({ action: 'update', slug: SLUG, releaseId: RELEASE_A, artworkCredit: '' });
-    expect(mocks.updateArtistReleaseFields).toHaveBeenLastCalledWith('artist-1', RELEASE_A, expect.objectContaining({ artworkCredit: '' }));
-    await post({ action: 'update', slug: SLUG, releaseId: RELEASE_A, artworkCredit: null });
     expect(mocks.updateArtistReleaseFields).toHaveBeenLastCalledWith('artist-1', RELEASE_A, expect.objectContaining({ artworkCredit: null }));
   });
 

@@ -91,10 +91,8 @@ export interface OwnerReleaseItem {
   displayOrder: number | null;
   /** The artist's line about it, {note} in Promote's posts. */
   note: string | null;
-  /** The artist's credit for the cover: null when not set, '' when cleared on purpose. */
+  /** Who made the cover, as the artist wrote it. */
   artworkCredit: string | null;
-  /** The cover's credit from the release's Bandcamp credits, used while artworkCredit is null. */
-  artworkCreditSource: string | null;
   sources: { platform: string; url: string }[];
 }
 
@@ -115,7 +113,7 @@ export async function getArtistReleasesForOwner(artistId: string): Promise<Owner
       .from('releases')
       .select(
         'id, title, slug, release_type, release_date, date_precision, artwork_url, is_hidden,' +
-        ' needs_review, flagged_against_release_id, display_order, note, artwork_credit, artwork_credit_source,' +
+        ' needs_review, flagged_against_release_id, display_order, note, artwork_credit,' +
         ' release_sources ( platform, url )'
       )
       .eq('artist_id', artistId)
@@ -142,7 +140,6 @@ export async function getArtistReleasesForOwner(artistId: string): Promise<Owner
       display_order: number | null;
       note: string | null;
       artwork_credit: string | null;
-      artwork_credit_source: string | null;
       release_sources: { platform: string; url: string }[] | null;
     };
 
@@ -168,9 +165,7 @@ export async function getArtistReleasesForOwner(artistId: string): Promise<Owner
           : null,
       displayOrder: r.display_order,
       note: r.note,
-      // Raw, so the editor can tell "not set" (null: Bandcamp's is used) from "cleared" ('').
       artworkCredit: r.artwork_credit,
-      artworkCreditSource: r.artwork_credit_source,
       sources: (r.release_sources || []).map(s => ({ platform: s.platform, url: s.url })),
     }));
   } catch (error) {
@@ -227,7 +222,7 @@ export interface ReleaseFieldPatch {
   artworkUrl?: string | null;
   /** The artist's line about the release ({note}); null clears it. */
   note?: string | null;
-  /** The cover's credit: null to follow Bandcamp's again, '' for no credit at all. */
+  /** Who made the cover; null clears it. */
   artworkCredit?: string | null;
 }
 

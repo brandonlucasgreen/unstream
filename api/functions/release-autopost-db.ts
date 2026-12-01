@@ -11,7 +11,6 @@
 import { getClient } from './db';
 import type { AutopostKind, PastPost } from './autopost-plan';
 import type { ReleaseSourceSummary } from '../shared/release-display';
-import { effectiveArtworkCredit } from '../shared/image-credit';
 
 /** Platforms whose listing comes from the artist's own links (spec, "Which releases qualify"). */
 export const QUALIFYING_PLATFORMS = ['bandcamp', 'mirlo', 'faircamp', 'jamcoop'] as const;
@@ -236,7 +235,7 @@ export interface AutopostRelease {
   status: 'announced' | 'released';
   createdAt: string;
   artworkUrl: string | null;
-  /** The cover's credit: the artist's own, else what the release's Bandcamp credits say. */
+  /** Who made the cover, as the artist wrote it on Manage Releases. */
   artworkCredit: string | null;
   note: string | null;
   sources: (ReleaseSourceSummary & { url: string })[];
@@ -252,7 +251,7 @@ export async function getAutopostReleases(artistId: string): Promise<AutopostRel
   const { data, error } = await client()
     .from('releases')
     .select('id, slug, title, release_type, release_date, date_precision, status, created_at, artwork_url, note,'
-      + ' artwork_credit, artwork_credit_source,'
+      + ' artwork_credit,'
       + ' release_sources ( platform, url, release_offers ( price, currency, availability ) )')
     .eq('artist_id', artistId)
     .eq('is_hidden', false)
@@ -264,7 +263,7 @@ export async function getAutopostReleases(artistId: string): Promise<AutopostRel
   type Row = {
     id: string; slug: string; title: string; release_type: string | null; release_date: string | null;
     date_precision: string | null; status: string; created_at: string; artwork_url: string | null; note: string | null;
-    artwork_credit: string | null; artwork_credit_source: string | null;
+    artwork_credit: string | null;
     release_sources: { platform: string; url: string; release_offers: ReleaseSourceSummary['offers'] | null }[] | null;
   };
   const qualifying = new Set<string>(QUALIFYING_PLATFORMS);
@@ -280,7 +279,7 @@ export async function getAutopostReleases(artistId: string): Promise<AutopostRel
       status: r.status === 'announced' ? 'announced' : 'released',
       createdAt: r.created_at,
       artworkUrl: r.artwork_url,
-      artworkCredit: effectiveArtworkCredit(r.artwork_credit, r.artwork_credit_source),
+      artworkCredit: r.artwork_credit?.trim() || null,
       note: r.note,
       sources: (r.release_sources ?? []).map(s => ({ platform: s.platform, url: s.url, offers: s.release_offers ?? [] })),
     }));

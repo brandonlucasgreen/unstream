@@ -325,8 +325,7 @@ async function handleRequest(request: SignedInRequest): Promise<EndpointResult> 
     }
     const note = cleanOneLine(body.note, MAX_NOTE_LENGTH, 'The note');
     if (note && typeof note === 'object') return { status: 400, body: { error: note.error } };
-    // '' is kept, not folded to null: it means "no credit", where null means "use Bandcamp's".
-    const artworkCredit = body.artworkCredit === '' ? '' : cleanOneLine(body.artworkCredit, MAX_CREDIT_LENGTH, 'The artwork credit');
+    const artworkCredit = cleanOneLine(body.artworkCredit, MAX_CREDIT_LENGTH, 'The artwork credit');
     if (artworkCredit && typeof artworkCredit === 'object') return { status: 400, body: { error: artworkCredit.error } };
     ok = await updateArtistReleaseFields(artistId, releaseId, { title, releaseDate, artworkUrl, note, artworkCredit });
   } else if (action === 'reorder' || action === 'resetOrder') {

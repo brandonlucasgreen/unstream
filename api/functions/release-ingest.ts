@@ -25,7 +25,6 @@ import {
   type ReleaseType,
 } from './release-utils';
 import { normalizeForComparison } from './search-utils';
-import { coverCreditFromCredits } from '../shared/image-credit';
 
 /** A release ready to be written, with its one known source. */
 export interface IngestedRelease {
@@ -139,8 +138,6 @@ export interface IngestedDetail {
   datePrecision: DatePrecision;
   status: ReleaseStatus;
   offers: IngestedOffer[];
-  /** The line of the page's credits that credits the cover, or null when none clearly does. */
-  artworkCredit: string | null;
 }
 
 export type DetailOutcome =
@@ -170,7 +167,6 @@ export function ingestBandcampDetail(html: string, now: Date = new Date()): Deta
       datePrecision: precision,
       status: deriveStatus(date, offers.some(o => o.availability === 'preorder'), now),
       offers,
-      artworkCredit: coverCreditFromCredits(detail.creditText),
     },
   };
 }

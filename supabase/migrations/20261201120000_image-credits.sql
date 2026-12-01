@@ -6,13 +6,13 @@
 -- on the release and artist pages:
 --
 --   - an upload in the asset library: promote_assets.credit, plus its own alt text
---   - a release's cover: releases.artwork_credit, falling back to what the release's Bandcamp
---     credits say (releases.artwork_credit_source)
+--   - a release's cover: releases.artwork_credit
 --   - the artist's photo: artist_profiles.image_credit
 --
 -- A credit is one free-text line ("Photo by Jane Doe", "Cover art by X, design by Y"), printed
--- as written. 120 characters is room for two or three names and keeps a post inside Bluesky's
--- 300; the sweep drops the credit before it lets one push a post over a network's limit.
+-- as written, and only ever what the artist wrote. 120 characters is room for two or three
+-- names and keeps a post inside Bluesky's 300; the sweep drops the credit before it lets one
+-- push a post over a network's limit.
 --
 -- Every column here is nullable and added with IF NOT EXISTS. None needs a policy of its own:
 -- promote_assets is server-only (RLS on, no policies), releases are written only by the service
@@ -41,23 +41,13 @@ COMMENT ON COLUMN public.promote_assets.alt_text IS
 -- ---------------------------------------------------------------------------------------------
 
 -- Written only by the verified artist on Manage Releases, and added to curated_fields when they
--- do. Three states, the same convention as bandcamp_slug_probes.bio:
---   NULL  the artist hasn't set it: use artwork_credit_source
---   ''    the artist cleared it: no credit, whatever Bandcamp says
---   text  the artist's own credit
+-- do. Never filled from a release's own credits (on Bandcamp, say): only the artist knows which
+-- line of those, if any, is the cover's, and a wrong credit is worse than none.
 ALTER TABLE public.releases ADD COLUMN IF NOT EXISTS artwork_credit TEXT
   CHECK (artwork_credit IS NULL OR char_length(artwork_credit) <= 120);
 
--- Written by ingest from the release's Bandcamp page: the line of its credits that names the
--- cover ("Artwork by Jane Doe"), as the artist wrote it there. Never cleared by a later pass
--- that finds none (persistReleases' rule: never overwrite a stored value with null).
-ALTER TABLE public.releases ADD COLUMN IF NOT EXISTS artwork_credit_source TEXT
-  CHECK (artwork_credit_source IS NULL OR char_length(artwork_credit_source) <= 120);
-
 COMMENT ON COLUMN public.releases.artwork_credit IS
-  'The artist''s credit for this release''s cover. NULL: not set (use artwork_credit_source). Empty: cleared on purpose. Written only by the verified artist.';
-COMMENT ON COLUMN public.releases.artwork_credit_source IS
-  'The cover''s credit line from the release''s Bandcamp credits, found by ingest. Used when artwork_credit is NULL.';
+  'Who made this release''s cover, as one line the artist wrote. {credit} in posts using the cover, and shown under it on the release page. Written only by the verified artist.';
 
 -- ---------------------------------------------------------------------------------------------
 -- artist_profiles: the artist photo's credit
