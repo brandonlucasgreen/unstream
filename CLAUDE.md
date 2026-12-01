@@ -85,7 +85,7 @@ npm run migrate:link|migrate:dry-run|migrate:list        # Supabase CLI, --linke
 
 `npm run build` runs, in order: dispatch feed → changelog feed → sitemap → root `tsc -b` → `apps/web` `tsc -b` → `vite build`. Any failure blocks the deploy, so a type error can't ship. A generator that runs after `vite build` is never published; `scripts/CLAUDE.md`, "Build order", has the rule.
 
-**The test suites are not part of the build** — they run in GitHub Actions (`ci.yml`), because Actions minutes are free here and Netlify builds are not. So **run `npm run verify` before considering work done**, and note that **a red CI run does not stop a deploy**: Netlify builds whatever lands on `main`, which is not branch-protected.
+**The test suites are not part of the build** — they run in GitHub Actions (`ci.yml`), because Actions minutes are free here and Netlify builds are not. So **run `npm run verify` before considering work done**, and note that **a red check blocks the merge, not the deploy**: the `main` ruleset requires CI and QA to pass, but Brandon (admin) can override it, and Netlify builds whatever lands.
 
 What the typechecks cover, and when to run `npm run typecheck:edge` yourself, is in `api/CLAUDE.md`, "Typecheck coverage".
 

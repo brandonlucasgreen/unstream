@@ -483,7 +483,12 @@ The suites run in GitHub Actions (`.github/workflows/ci.yml`) on every PR and ev
 
 Netlify builds whatever lands on `main` regardless of CI. Requiring the `verify` check in
 GitHub's branch protection rules for `main` is what would restore the old guarantee; until
-that's enabled, merging a red PR deploys it.
+that's enabled, merging a red PR deploys it. **Enabled 2026-12-01** as the ruleset "main:
+required checks" (`verify`, `edge-typecheck` and the three QA jobs from `qa.yml`), with two
+bypasses: the admin role, for an emergency merge past a broken check, and deploy keys, for
+the weekly social-posts history commit. GitHub refuses GitHub Actions itself as a bypass on a
+personal-account repo, so that workflow pushes with its own deploy key
+(`SOCIAL_POSTS_DEPLOY_KEY`), the repo's only one; a new deploy key would inherit the bypass.
 
 `npm run lint` is not in the gate because ESLint reports 64 pre-existing errors (unused
 vars and `any` in test files, plus a few pages), so enforcing it would fail every PR for

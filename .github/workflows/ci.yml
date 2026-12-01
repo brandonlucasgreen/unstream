@@ -4,9 +4,9 @@ name: CI
 # so a deploy only builds the site: GitHub Actions minutes are free on public repos,
 # and running the suites here gives PR feedback without spending a deploy.
 #
-# This does mean a red main no longer blocks a deploy on its own. Requiring this check
-# in the branch protection rules for `main` is what restores that gate — see the
-# "Testing" section of CLAUDE.md.
+# This does mean a red main no longer blocks a deploy on its own. The `main` ruleset
+# ("main: required checks") restores that gate: `verify` and `edge-typecheck` must pass,
+# with the QA jobs, before a PR merges. Keep the job names stable: the ruleset matches them.
 
 on:
   pull_request:

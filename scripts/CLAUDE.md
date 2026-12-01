@@ -26,6 +26,8 @@ A `CLAUDE.md` counts as never published wherever it sits, except under `apps/web
 - **`performance`** — `npm run build`, then gzipped budgets: 170 KB for the initial JS+CSS `index.html` loads, 140 KB for any lazy chunk. It also builds the PR's base commit and fails when the PR adds 5 KB gz or more to the initial load; to accept that, raise `GROWTH_MIN_KB` in the same PR and say why. Plus `<img>` tags without sizing (CLS).
 - **`security`** — gitleaks over the PR's commits only; `npm audit` (prod deps, high/critical) only when the PR changes a `package.json` or the lockfile, and then only advisories the base commit doesn't already have; `unsafe-eval` or a missing CSP in `netlify.toml`. Advisories published against already-merged code, and lockfile age, are the weekly run's job, not a PR's: run `npm run qa:security` with no `QA_BASE_SHA` for that.
 
+**These jobs, `verify` and `edge-typecheck` are required to merge** (ruleset "main: required checks"; Brandon can override). Renaming a job drops it from the gate silently, so update the ruleset in the same change. The ruleset's only other bypass is deploy keys, for `schedule-social-posts.yml`'s weekly push (`docs/engineering-history.md`).
+
 **`baseline.txt` is a human decision.** A key there is printed as `KNOWN` and stops failing. An agent may propose an entry in a PR with the reason, never add one to get its own PR through, and never loosen a budget to pass. Remove the entry once the issue is fixed.
 
 ## Social posts
