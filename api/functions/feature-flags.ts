@@ -43,8 +43,13 @@ import { FLAGS_HASH_KEY as SHARED_FLAGS_HASH_KEY, flagIsOn } from '../shared/tip
  * on the Asset library, Manage Releases and the Edit page, the endpoints that write them, and
  * {credit} and alt text in what the sweep sends. Off, only the admin account gets them
  * (`canUseImageCredits`).
+ *
+ * `mbIndex` makes search read MusicBrainz from our own copy of its data (`mb_artist_index`,
+ * musicbrainz-index.ts) instead of musicbrainz.org. Unlike the others it has no admin
+ * exception: search requests carry no sign-in, so on means on for everyone. Turn it on only
+ * once the index refresh has loaded the table (.github/workflows/mb-index-refresh.yml).
  */
-export const FEATURE_FLAGS = ['tipsArtists', 'tipsFans', 'curatorPosts', 'releaseAutopost', 'imageCredits'] as const;
+export const FEATURE_FLAGS = ['tipsArtists', 'tipsFans', 'curatorPosts', 'releaseAutopost', 'imageCredits', 'mbIndex'] as const;
 
 export type FeatureFlag = (typeof FEATURE_FLAGS)[number];
 

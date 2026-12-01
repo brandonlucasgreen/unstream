@@ -98,8 +98,11 @@ jobs:
           mkdir -p "$RUNNER_TEMP/dump"
           supabase db dump --db-url "$SUPABASE_DB_URL" -f "$RUNNER_TEMP/dump/roles.sql" --role-only
           supabase db dump --db-url "$SUPABASE_DB_URL" -f "$RUNNER_TEMP/dump/schema.sql"
+          # mb_artist_index is MusicBrainz's data, not ours: ~1.4 GB, more than ten times the rest
+          # of the database, and rebuilt from any MusicBrainz dump by mb-index-refresh.yml. Its
+          # schema is still in schema.sql; a restore comes back with the table empty.
           supabase db dump --db-url "$SUPABASE_DB_URL" -f "$RUNNER_TEMP/dump/data.sql" \
-            --use-copy --data-only --schema auth,public
+            --use-copy --data-only --schema auth,public --exclude public.mb_artist_index
 
       - name: Refuse an empty dump
         run: |
