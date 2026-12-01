@@ -248,18 +248,15 @@ This test plan covers the universal Apple app (macOS + iOS) built from a single 
 ### macOS
 
 - [ ] Archive builds successfully for macOS
-- [ ] Notarization succeeds (if distributing outside Mac App Store)
+- [ ] Notarization succeeds
 - [ ] DMG packaging works with `dmg_background.png`
 - [ ] App opens correctly after download from notarized DMG
-- [ ] Mac App Store archive builds with correct entitlements (if targeting MAS)
 
 ### iOS
 
 - [ ] Archive builds successfully for iOS (including share extension)
-- [ ] TestFlight upload succeeds
-- [ ] App installs and launches on physical device from TestFlight
+- [ ] App installs and launches on a physical device from Xcode (the iOS app is not distributed; no TestFlight)
 - [ ] Share extension appears in iOS share sheet from Safari
-- [ ] App review metadata: privacy labels, screenshots, description ready
 
 ### Universal
 
