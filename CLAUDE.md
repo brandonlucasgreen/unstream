@@ -50,7 +50,7 @@ Only the non-obvious parts; `ls` covers the rest.
 Some tasks cross directories. Open these before starting:
 
 - **A platform** (name, payout, category, icon): `api/CLAUDE.md`, "Platform registry". Its hand-kept copies need the same change.
-- **A merge of two results by artist name**: `api/functions/CLAUDE.md`, "Search flow". The Bandcamp-account check lives in three copies.
+- **A merge of two results by artist name**: `api/functions/CLAUDE.md`, "Search flow". The same-name check lives in three copies.
 - **A new endpoint**: `api/functions/CLAUDE.md` (the `endpoint()` wrapper, Sentry wrapper, CORS shape, second-factor check, its test).
 - **Any UI change**: `apps/web/DESIGN.md` (primitives, tokens; `design-system.test.ts` enforces them).
 - **A feature flag, or a new way into a flagged feature**: `apps/web/CLAUDE.md`, "Feature flags: the server decides, everywhere".

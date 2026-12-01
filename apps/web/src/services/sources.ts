@@ -3,7 +3,7 @@
 // The sources below add client-only fields (description, searchUrlTemplate, hasEmbed, aiPolicy, etc.).
 import type { Source, SourceId, SearchResponse, SearchResult } from '../types';
 import * as Sentry from '@sentry/react';
-import { bandcampSubdomainOf, nameMatchIsSameArtist } from '../../../../api/shared/bandcamp-identity';
+import { bandcampSubdomainOf, sameArtistByEvidence, cardEvidence, musicBrainzEvidence } from '../../../../api/shared/bandcamp-identity';
 
 export const sources: Record<SourceId, Source> = {
   bandcamp: {
@@ -898,7 +898,7 @@ export function mergeWithMusicBrainzData(
   // can't be told apart from the others.
   const primaryHasLinks = Boolean(mbData.officialUrl || mbData.discogsUrl || mbData.socialLinks.length > 0 ||
     mbData.platformUrls?.some(u => bandcampSubdomainOf(u) !== null));
-  let merged = mergeOneMusicBrainzArtist(results, mbData, nameIsShared,
+  let merged = mergeOneMusicBrainzArtist(results, mbData,
     nameIsShared && !primaryHasLinks ? null : undefined);
   for (const homonym of homonyms) {
     const homonymData: import('../types').MusicBrainzData = {
@@ -912,12 +912,14 @@ export function mergeWithMusicBrainzData(
       location: homonym.location,
       bandcampSubdomain: homonym.bandcampSubdomain,
       imageUrl: homonym.imageUrl,
+      releaseTitles: homonym.releaseTitles,
+      relationUrls: homonym.relationUrls,
     };
     // A card of their own only with somewhere to support or find them, as on the server
     // (homonymWorthACard): socials alone would duplicate a card whose Bandcamp MusicBrainz
     // doesn't know. The rest only mark the name as shared.
     const worthACard = Boolean(homonym.bandcampUrl || homonym.officialUrl || pickQobuzUrl(homonym.platformUrls));
-    merged = mergeOneMusicBrainzArtist(merged, homonymData, true,
+    merged = mergeOneMusicBrainzArtist(merged, homonymData,
       worthACard ? `mb-${normalizeForComparison(homonym.name)}-${homonym.mbid.slice(0, 8)}` : null);
   }
   return merged;
@@ -927,7 +929,6 @@ export function mergeWithMusicBrainzData(
 function mergeOneMusicBrainzArtist(
   results: import('../types').SearchResult[],
   mbData: import('../types').MusicBrainzData,
-  nameIsShared: boolean,
   fallbackId?: string | null,
 ): import('../types').SearchResult[] {
   // MB-miss path: no confirmed identity, but may still have location from Bandcamp/Mirlo fallback
@@ -943,6 +944,7 @@ function mergeOneMusicBrainzArtist(
   }
 
   const mbNormalized = normalizeForComparison(mbData.artistName);
+  const mbEvidence = musicBrainzEvidence(mbData);
 
   // Find which results match the MusicBrainz artist name
   const matchingIndices: number[] = [];
@@ -956,13 +958,11 @@ function mergeOneMusicBrainzArtist(
       (mbNormalized.includes(resultNormalized) && resultNormalized.length > mbNormalized.length * 0.7);
     if (!isMatch) continue;
 
-    // Same name, different Bandcamp account: a homonym, not this artist. Merging would graft
-    // the MusicBrainz artist's location, socials and Wikipedia entry onto a stranger — the
-    // Honeycrush (Brooklyn) / Honey Crush (Orlando) report. And when MusicBrainz lists several
-    // artists by this name, only the same account will do (the three Paracosms). Same rule as
-    // the server's applyEnrichmentToResults.
-    const bandcampUrl = result.platforms.find(p => p.sourceId === 'bandcamp')?.url;
-    if (!nameMatchIsSameArtist(mbData.bandcampSubdomain, nameIsShared, bandcampUrl)) continue;
+    // The name is never enough: without a shared link or release title the card may be a
+    // same-name stranger, and merging would graft the MusicBrainz artist's location, socials
+    // and Wikipedia entry onto them — the Honeycrush (Brooklyn) / Honey Crush (Orlando) report,
+    // the three Paracosms. Same rule as the server's applyEnrichmentToResults.
+    if (!sameArtistByEvidence(mbData.artistName, cardEvidence(result), mbEvidence)) continue;
 
     matchingIndices.push(i);
   }
@@ -1011,11 +1011,16 @@ function mergeOneMusicBrainzArtist(
     }
   }
 
-  // No result is this artist: nothing matched the name, or every same-name result is on
-  // another Bandcamp account. Give the MusicBrainz artist a card of their own, as the server
-  // does when it enriches inline (Phase 2.2 in search-sources.ts), rather than dropping them.
+  // No result is shown to be this artist: nothing matched the name, or no same-name result
+  // shares a link or release title with them. Give the MusicBrainz artist a card of their own,
+  // as the server does when it enriches inline (Phase 2.2 in search-sources.ts), rather than
+  // dropping them — unless MusicBrainz has nothing to link beyond the name, when that card would
+  // only sit beside a same-name card as a lookalike (the server's addMusicBrainzCard, same rule).
   if (bestMatchIndex === -1) {
     if (fallbackId === null) return results;
+    const gaveLinks = Boolean(mbData.officialUrl || mbData.socialLinks?.length ||
+      mbData.platformUrls?.some(u => bandcampSubdomainOf(u) !== null) || pickQobuzUrl(mbData.platformUrls ?? []));
+    if (!gaveLinks && results.some(r => r.type === 'artist' && normalizeForComparison(r.name) === mbNormalized)) return results;
     const fallback = buildMusicBrainzFallbackResult(mbData, fallbackId);
     return fallback && !results.some(r => r.id === fallback.id) ? [...results, fallback] : results;
   }

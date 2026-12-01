@@ -33,6 +33,7 @@ import {
   parseBandcampCommunityName,
   parseBandcampSitemap,
   parseBandcampBio,
+  parseBandcampBandLinks,
   parseBandcampImage,
   parseBandcampPageLocation,
   parseBandcampReleaseCounts,
@@ -79,6 +80,8 @@ export interface BandcampProbeResult {
   imageUrl?: string;
   /** The artist's own sidebar bio, raw text; '' when the page shows none. */
   bio?: string;
+  /** The links in the artist's sidebar (their site, socials); [] when it lists none. */
+  bandLinks?: string[];
   /**
    * The custom domain the account sits behind (e.g. "music.zoekeating.com"). Such an
    * account was read from /community and /sitemap.xml, so it has no bio or band id.
@@ -107,6 +110,7 @@ interface CandidateOutcome {
   releaseTitles?: string[];
   imageUrl?: string;
   bio?: string;
+  bandLinks?: string[];
   /** The account sits behind this custom domain; see probeCustomDomainAccount. */
   customDomain?: string;
   /** Bandcamp asked us to back off. Stop the whole round, don't try more candidates. */
@@ -164,7 +168,8 @@ async function probeCandidate(slug: string, timeoutMs: number): Promise<Candidat
   const releaseTitles = parseBandcampReleaseTitles(html);
   const imageUrl = parseBandcampImage(html) ?? undefined;
   const bio = parseBandcampBio(html);
-  return { verdict: 'accepted', identity, counts, location, releaseTitles, imageUrl, bio };
+  const bandLinks = parseBandcampBandLinks(html);
+  return { verdict: 'accepted', identity, counts, location, releaseTitles, imageUrl, bio, bandLinks };
 }
 
 type MusicPageFetch =
@@ -256,9 +261,10 @@ async function probeCustomDomainAccount(slug: string, customDomain: string, time
     location: parseBandcampPageLocation(html) ?? undefined,
     releaseTitles,
     imageUrl: parseBandcampImage(html) ?? undefined,
-    // The bio is only on the pages that loop. '' rather than undefined so the cache row reads
-    // "nothing to read here" and isn't re-probed for a bio on every search.
+    // The bio and sidebar links are only on the pages that loop. '' and [] rather than undefined
+    // so the cache row reads "nothing to read here" and isn't re-probed for them on every search.
     bio: '',
+    bandLinks: [],
     customDomain,
   };
 }
@@ -409,6 +415,7 @@ export async function probeBandcampArtist(
       releaseTitles: outcome.releaseTitles,
       imageUrl: outcome.imageUrl,
       bio: outcome.bio,
+      bandLinks: outcome.bandLinks,
       customDomain: outcome.customDomain,
       probedSlugs,
     };
@@ -435,6 +442,11 @@ export interface BandcampArtistMatch {
    * cached row from before bios were read, when the probe has since been unable to answer.
    */
   bio: string | null;
+  /**
+   * The links in the artist's sidebar: evidence that a same-name MusicBrainz artist listing the
+   * same site is them. [] when it lists none; null for a cached row from before they were read.
+   */
+  bandLinks: string[] | null;
 }
 
 /**
@@ -469,19 +481,22 @@ export async function findBandcampArtist(
         releaseTitles: cached.release_titles ?? [],
         imageUrl: cached.image_url,
         bio: cached.bio,
+        // `?? null`: absent until the band_links migration has run.
+        bandLinks: cached.band_links ?? null,
       }
     : null;
 
-  // A positive cached before bios were read has bio NULL — "never checked", not "none".
-  // Positives never expire, so without this the artists searched most would never get a
-  // Bandcamp bio. They are re-probed once, and the new row only replaces the old one when
-  // it is accepted again: a challenge or timeout must not cost an artist their Bandcamp link.
-  const needsBio = cachedMatch !== null && cached?.verdict === 'accepted' && cached.bio === null;
-  if (cached && !needsBio) return cachedMatch;
+  // A positive cached before bios or sidebar links were read has NULL there — "never checked",
+  // not "none". Positives never expire, so without this the artists searched most would never
+  // get either. They are re-probed once, and the new row only replaces the old one when it is
+  // accepted again: a challenge or timeout must not cost an artist their Bandcamp link.
+  const needsRefresh = cachedMatch !== null && cached?.verdict === 'accepted' &&
+    (cached.bio === null || (cached.band_links ?? null) === null);
+  if (cached && !needsRefresh) return cachedMatch;
 
   const result = await probeBandcampArtist(query, budgetMs);
 
-  if (needsBio && result.verdict !== 'accepted') return cachedMatch;
+  if (needsRefresh && result.verdict !== 'accepted') return cachedMatch;
 
   // Don't know != not there. Leave the cache empty so we retry next time.
   if (result.verdict === 'undecided') return null;
@@ -501,6 +516,8 @@ export async function findBandcampArtist(
     // '' for "checked, no bio" on every row this code writes, negatives included, so NULL
     // keeps meaning only "written before bios existed".
     bio: result.bio ?? '',
+    // [] for "checked, none listed", as with the bio, so NULL keeps meaning "never read".
+    band_links: result.bandLinks ?? [],
     probed_slugs: result.probedSlugs,
     // Only when set, so a write for an ordinary account never depends on the column existing
     // (migration 20261026120000 and this code deploy separately).
@@ -515,6 +532,7 @@ export async function findBandcampArtist(
         releaseTitles: result.releaseTitles ?? [],
         imageUrl: result.imageUrl ?? null,
         bio: result.bio ?? '',
+        bandLinks: result.bandLinks ?? [],
       }
     : null;
 }

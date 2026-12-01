@@ -217,6 +217,11 @@ describe('mergeSearchResponses', () => {
 // mergeWithMusicBrainzData
 // ---------------------------------------------------------------------------
 
+// A same-name card takes MusicBrainz's data only on evidence: a shared link or release title
+// (sameArtistByEvidence). These fixtures share a release title by default, so the tests below can
+// look at what a merge adds; the tests about whether to merge at all set their own evidence.
+const SHARED_TITLE = 'A Record Together';
+
 function makeMBData(overrides: Partial<MusicBrainzData> = {}): MusicBrainzData {
   return {
     query: 'test',
@@ -225,6 +230,7 @@ function makeMBData(overrides: Partial<MusicBrainzData> = {}): MusicBrainzData {
     discogsUrl: null,
     hasPre2005Release: false,
     socialLinks: [],
+    releaseTitles: [SHARED_TITLE],
     ...overrides,
   };
 }
@@ -234,16 +240,18 @@ function makeArtistResult(name: string, platforms: SearchResult['platforms'] = [
     id: name.toLowerCase(),
     name,
     type: 'artist',
-    platforms: [...platforms],
+    platforms: platforms.map(p => ({ allReleaseTitles: ['arecordtogether'], ...p })),
   };
 }
+
+const BANDCAMP: SearchResult['platforms'] = [{ sourceId: 'bandcamp', url: 'https://a.bandcamp.com' }];
 
 describe('mergeWithMusicBrainzData bios', () => {
   const mbBio = { text: 'From Discogs.', source: 'discogs' as const, sourceUrl: 'https://www.discogs.com/artist/1', truncated: false };
   const liveBio = { text: 'From Bandcamp.', source: 'bandcamp' as const, sourceUrl: 'https://a.bandcamp.com', truncated: false };
 
   it('fills an empty card of the same name', () => {
-    const merged = mergeWithMusicBrainzData([makeArtistResult('Test Artist')], makeMBData({ bio: mbBio }));
+    const merged = mergeWithMusicBrainzData([makeArtistResult('Test Artist', BANDCAMP)], makeMBData({ bio: mbBio }));
     expect(merged[0].bio).toEqual(mbBio);
   });
 
@@ -273,7 +281,7 @@ describe('mergeWithMusicBrainzData Commons photos', () => {
   };
 
   it('fills a photo-less card of the same name', () => {
-    const merged = mergeWithMusicBrainzData([makeArtistResult('Test Artist')], makeMBData({ commonsPhoto }));
+    const merged = mergeWithMusicBrainzData([makeArtistResult('Test Artist', BANDCAMP)], makeMBData({ commonsPhoto }));
     expect(merged[0].commonsPhoto).toEqual(commonsPhoto);
   });
 

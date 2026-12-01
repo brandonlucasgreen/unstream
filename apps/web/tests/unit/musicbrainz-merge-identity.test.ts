@@ -88,11 +88,31 @@ describe('mergeWithMusicBrainzData: same name, different Bandcamp account', () =
     expect(merged[0].platforms.some(p => p.sourceId === 'officialsite')).toBe(true);
   });
 
-  it('merges as before when MusicBrainz lists no Bandcamp account — absence is not a conflict', () => {
+  it("doesn't merge on the name alone when MusicBrainz lists no Bandcamp account", () => {
     const merged = mergeWithMusicBrainzData([honeyCrushOrlando()], honeycrushBrooklyn({ bandcampSubdomain: null }));
+
+    // Nothing shared but the name: Orlando keeps their card, Brooklyn gets one of their own.
+    expect(merged).toHaveLength(2);
+    expect(merged[0].platforms.some(p => p.sourceId === 'officialsite')).toBe(false);
+    expect(merged[1].platforms.some(p => p.sourceId === 'officialsite')).toBe(true);
+  });
+
+  it('merges on a shared release title when MusicBrainz lists no Bandcamp account', () => {
+    const orlando = honeyCrushOrlando();
+    orlando.platforms = [{ ...orlando.platforms[0], allReleaseTitles: ['sweettooth'] }];
+    const merged = mergeWithMusicBrainzData([orlando], honeycrushBrooklyn({ bandcampSubdomain: null, releaseTitles: ['Sweet Tooth'] }));
 
     expect(merged).toHaveLength(1);
     expect(merged[0].platforms.some(p => p.sourceId === 'officialsite')).toBe(true);
+  });
+
+  it("adds no lookalike card when MusicBrainz has nothing to link beyond the name", () => {
+    const merged = mergeWithMusicBrainzData([honeyCrushOrlando()], honeycrushBrooklyn({
+      bandcampSubdomain: null, officialUrl: null, socialLinks: [], platformUrls: [],
+    }));
+
+    expect(merged).toHaveLength(1);
+    expect(merged[0].id).toBe(honeyCrushOrlando().id);
   });
 });
 

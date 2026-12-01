@@ -8,12 +8,12 @@ import {
   type SearchResult,
 } from '../../../../scripts/artist-data-merge';
 
-function artist(id: string, name: string, bandcampUrl?: string): SearchResult {
+function artist(id: string, name: string, bandcampUrl?: string, releaseTitles?: string[]): SearchResult {
   return {
     id,
     name,
     type: 'artist',
-    platforms: bandcampUrl ? [{ sourceId: 'bandcamp', url: bandcampUrl }] : [],
+    platforms: bandcampUrl ? [{ sourceId: 'bandcamp', url: bandcampUrl, allReleaseTitles: releaseTitles }] : [],
   };
 }
 
@@ -53,29 +53,33 @@ describe('mergeWithMusicBrainzData (generate-artist-data)', () => {
     expect(merged.platforms).toContainEqual({ sourceId: 'officialsite', url: 'https://honeycrush.example' });
   });
 
-  it('merges when the result has no Bandcamp link', () => {
-    const [merged] = mergeWithMusicBrainzData([artist('a', 'Honeycrush')], mb());
+  // Same-name artists merge only on evidence — a shared link or release title — never the
+  // name alone (sameArtistByEvidence).
+  it("doesn't merge on the name alone", () => {
+    const noLinks = artist('a', 'Honeycrush');
+    expect(mergeWithMusicBrainzData([noLinks], mb())[0]).toEqual(noLinks);
 
-    expect(sourceIds(merged)).toEqual(['officialsite', 'instagram']);
+    const otherBandcamp = artist('b', 'Honeycrush', 'https://honeycrush.bandcamp.com');
+    expect(mergeWithMusicBrainzData([otherBandcamp], mb({ bandcampSubdomain: null }))[0]).toEqual(otherBandcamp);
   });
 
-  it('merges when MusicBrainz names no Bandcamp account', () => {
-    const result = artist('a', 'Honeycrush', 'https://honeycrush.bandcamp.com');
+  it('merges on a shared release title when MusicBrainz names no Bandcamp account', () => {
+    const result = artist('a', 'Honeycrush', 'https://honeycrush.bandcamp.com', ['sweettoothep']);
 
-    const [merged] = mergeWithMusicBrainzData([result], mb({ bandcampSubdomain: null }));
+    const [merged] = mergeWithMusicBrainzData([result], mb({ bandcampSubdomain: null, releaseTitles: ['Sweet Tooth'] }));
 
     expect(sourceIds(merged)).toEqual(['bandcamp', 'officialsite', 'instagram']);
   });
 
   it('matches names the way the web client does', () => {
     const results = [
-      artist('close', 'National'),
-      artist('longer', 'The National Parks Service Band'),
+      artist('close', 'National', 'https://thenational.bandcamp.com', ['boxer']),
+      artist('longer', 'The National Parks Service Band', 'https://parks.bandcamp.com', ['boxer']),
     ];
 
     const [close, longer] = mergeWithMusicBrainzData(
       results,
-      mb({ artistName: 'The National', bandcampSubdomain: null }),
+      mb({ artistName: 'The National', bandcampSubdomain: null, releaseTitles: ['Boxer'] }),
     );
 
     // "national" is most of "thenational", so it's the same artist written differently...
@@ -84,10 +88,10 @@ describe('mergeWithMusicBrainzData (generate-artist-data)', () => {
     expect(longer).toEqual(results[1]);
   });
 
-  it('needs the same Bandcamp account when MusicBrainz lists several artists by the name', () => {
+  it("doesn't give one Paracosm another's links", () => {
     // Paracosm: Orlando (no Bandcamp) ranks first; the result is Sofia's paracosm.bandcamp.com.
     const sofia = artist('sofia', 'Paracosm', 'https://paracosm.bandcamp.com');
-    const orlando = mb({ artistName: 'Paracosm', bandcampSubdomain: null, homonyms: [{ name: 'paracosm' }] });
+    const orlando = mb({ artistName: 'Paracosm', bandcampSubdomain: null });
 
     expect(mergeWithMusicBrainzData([sofia], orlando)[0]).toEqual(sofia);
     expect(sourceIds(mergeWithMusicBrainzData([sofia], { ...orlando, bandcampSubdomain: 'paracosm' })[0])).toContain('officialsite');

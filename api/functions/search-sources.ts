@@ -41,7 +41,9 @@ import {
   displayNameFromSlug,
   isBandcampSearchLink,
   bandcampSubdomainOf,
-  nameMatchIsSameArtist,
+  sameArtistByEvidence,
+  cardEvidence,
+  musicBrainzEvidence,
   attachTipsEnabled,
   resultPageSlug,
   recordSlugs,
@@ -106,6 +108,8 @@ async function searchBandcamp(query: string): Promise<PlatformResult[]> {
     imageUrl: match.imageUrl ?? undefined,
     // The artist's own sidebar bio, same page. Attached by attachBios at the very end.
     bio: match.bio || undefined,
+    // The sidebar's links, same page: evidence for comparing same-name artists, never shown.
+    bandLinks: match.bandLinks?.length ? match.bandLinks : undefined,
   }];
 }
 
@@ -156,6 +160,7 @@ async function probeBandcampForCandidates(
       allReleaseTitles: match.releaseTitles.length > 0 ? match.releaseTitles : undefined,
       imageUrl: match.imageUrl ?? undefined,
       bio: match.bio || undefined,
+      bandLinks: match.bandLinks?.length ? match.bandLinks : undefined,
     });
   }
   return results;
@@ -1090,20 +1095,19 @@ function musicBrainzConfirmsIdentity(mbData: EnrichedMusicBrainzResult): boolean
 function addMusicBrainzCard(
   aggregated: AggregatedResult[],
   mbData: EnrichedMusicBrainzResult,
-  nameIsShared: boolean,
   id: string,
 ): string | null {
   if (mbData.artistName === null) return null;
   const mbNorm = normalizeForComparison(mbData.artistName);
-  // A homonym on a different Bandcamp account does not count as covering this artist.
-  // Without that exclusion, refusing to enrich the impostor in Phase 2.1 would delete
-  // the real artist from the response entirely rather than listing them separately.
-  const existingMatch = aggregated.some(r =>
-    r.type === 'artist' &&
-    normalizeForComparison(r.name) === mbNorm &&
-    nameMatchIsSameArtist(mbData.bandcampSubdomain, nameIsShared, r.platforms.find(p => p.sourceId === 'bandcamp')?.url)
-  );
-  if (existingMatch) return null;
+  // Only a card shown to be this artist (a shared link or release title) covers them. A
+  // same-name card without that evidence may be someone else, and counting it would leave
+  // the artist with no card at all after Phase 2.1 refused to enrich it.
+  const sameNameCards = aggregated.filter(r => r.type === 'artist' && normalizeForComparison(r.name) === mbNorm);
+  const evidence = musicBrainzEvidence(mbData);
+  if (sameNameCards.some(r => sameArtistByEvidence(mbData.artistName!, cardEvidence(r), evidence))) return null;
+  // MusicBrainz knows nothing to link beyond the name: a card for it would only sit beside the
+  // same-name card as a lookalike, with nowhere to send a fan.
+  if (sameNameCards.length > 0 && !musicBrainzGaveLinks(mbData)) return null;
 
   const mbPlatforms = [];
   // Bandcamp only when MusicBrainz gave us a real artist URL. No search-link fallback —
@@ -1187,7 +1191,6 @@ function homonymWorthACard(mbData: EnrichedMusicBrainzResult): boolean {
 function applyEnrichmentToResults(
   aggregated: AggregatedResult[],
   mbData: EnrichedMusicBrainzResult,
-  nameIsShared: boolean,
 ): string | null {
   if (!mbData.artistName) {
     // MB-miss path: no confirmed identity, but may still have location from Bandcamp/Mirlo fallback
@@ -1201,6 +1204,7 @@ function applyEnrichmentToResults(
   }
 
   const mbNormalized = normalizeForComparison(mbData.artistName);
+  const mbEvidence = musicBrainzEvidence(mbData);
 
   // Find which results match the MusicBrainz artist name
   const matchingIndices: number[] = [];
@@ -1214,11 +1218,10 @@ function applyEnrichmentToResults(
       (mbNormalized.includes(resultNormalized) && resultNormalized.length > mbNormalized.length * 0.7);
     if (!isMatch) continue;
 
-    // Same name, different Bandcamp account — a homonym, not this artist. Enriching it
-    // would graft the MB artist's location, socials and Wikipedia entry onto a stranger.
-    // When MusicBrainz knows several artists by this name, only the same account will do.
-    const bandcampPlatform = result.platforms.find(p => p.sourceId === 'bandcamp');
-    if (!nameMatchIsSameArtist(mbData.bandcampSubdomain, nameIsShared, bandcampPlatform?.url)) {
+    // The name is never enough: without a shared link or release title the card may be a
+    // same-name stranger (Honeycrush / Honey Crush, the three Paracosms), and enriching it
+    // would graft the MB artist's location, socials and Wikipedia entry onto them.
+    if (!sameArtistByEvidence(mbData.artistName, cardEvidence(result), mbEvidence)) {
       console.log(`[MusicBrainz] "${result.name}" is not shown to be the "${mbData.artistName}" MB matched — not enriching`);
       continue;
     }
@@ -1578,18 +1581,18 @@ async function searchAllPlatforms(
     // `?? []`: cache entries written before homonyms existed lack the field.
     const homonyms = mbData.homonyms ?? [];
     const nameIsShared = homonyms.length > 0;
-    const enrichedId = applyEnrichmentToResults(aggregated, mbData, nameIsShared);
+    const enrichedId = applyEnrichmentToResults(aggregated, mbData);
     // With the name shared, a card needs at least one real link — one that says only "Paracosm"
     // (a lookup that didn't answer, say) can't be told apart from the others.
     const primaryCardId = !nameIsShared || musicBrainzGaveLinks(mbData)
-      ? addMusicBrainzCard(aggregated, mbData, nameIsShared, `mb-${normalizeForComparison(mbData.artistName)}`)
+      ? addMusicBrainzCard(aggregated, mbData, `mb-${normalizeForComparison(mbData.artistName)}`)
       : null;
     mbResultId = primaryCardId ?? enrichedId;
     for (const homonym of homonyms) {
       const identity = homonymAsEnrichment(homonym, mbData.query);
-      applyEnrichmentToResults(aggregated, identity, true);
+      applyEnrichmentToResults(aggregated, identity);
       if (!homonymWorthACard(identity)) continue;
-      addMusicBrainzCard(aggregated, identity, true, `mb-${normalizeForComparison(homonym.name)}-${homonym.mbid.slice(0, 8)}`);
+      addMusicBrainzCard(aggregated, identity, `mb-${normalizeForComparison(homonym.name)}-${homonym.mbid.slice(0, 8)}`);
     }
   }
 

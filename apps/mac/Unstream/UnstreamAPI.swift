@@ -102,13 +102,13 @@ actor UnstreamAPI {
         return str.lowercased().filter { $0.isLetter || $0.isNumber }
     }
 
-    // MARK: - Bandcamp identity
+    // MARK: - Same-name identity
     //
     // Mirrors api/shared/bandcamp-identity.ts (backend and web) and
     // apps/extension/lib/bandcamp-identity.js; BandcampIdentityTests pins the same cases.
     // Honeycrush (Brooklyn) and Honey Crush (Orlando) normalize to the same name, so the name
-    // alone grafted Brooklyn's site, socials and bio onto Orlando's card. Which Bandcamp
-    // account each side names is what tells them apart.
+    // alone grafted Brooklyn's site, socials and bio onto Orlando's card. Only a shared link or
+    // release title says two same-name artists are one.
 
     /// The subdomain of a `*.bandcamp.com` URL, or nil for anything else (custom domains included).
     static func bandcampSubdomain(of urlString: String?) -> String? {
@@ -125,20 +125,102 @@ actor UnstreamAPI {
         return mb != probed
     }
 
-    /// Whether a card with an artist's name is that artist, given the Bandcamp account we know them
-    /// by. When several artists share the name (MusicBrainz lists three Paracosms: Los Angeles,
-    /// Orlando, Sofia), only the same account on both sides counts.
-    static func nameMatchIsSameArtist(_ knownSubdomain: String?, nameIsShared: Bool, _ resultUrl: String?) -> Bool {
-        if bandcampSubdomainConflicts(knownSubdomain, resultUrl) { return false }
-        guard nameIsShared else { return true }
-        guard let known = knownSubdomain?.lowercased(), !known.isEmpty else { return false }
-        return bandcampSubdomain(of: resultUrl) == known
+    /// What one side of a same-name comparison can be checked on.
+    struct IdentityEvidence {
+        var urls: [String?]
+        var releaseTitles: [String?]
+    }
+
+    /// Whether two same-name artists are the same artist. A shared name is never enough on its
+    /// own (Brandon, 2026-11-30): they must share at least one link or one release title, and two
+    /// different Bandcamp accounts veto the match even then. Honeycrush (Brooklyn) vs Honey Crush
+    /// (Orlando), and the three Paracosms, are the cases behind it.
+    static func sameArtistByEvidence(_ name: String, _ a: IdentityEvidence, _ b: IdentityEvidence) -> Bool {
+        let accountsA = Set(a.urls.compactMap { bandcampSubdomain(of: $0) })
+        let accountsB = Set(b.urls.compactMap { bandcampSubdomain(of: $0) })
+        if !accountsA.isEmpty && !accountsB.isEmpty && accountsA.isDisjoint(with: accountsB) { return false }
+
+        let linksB = Set(b.urls.compactMap { profileKey($0) })
+        if a.urls.contains(where: { profileKey($0).map(linksB.contains) ?? false }) { return true }
+
+        let nameKey = titleKey(name)
+        let titlesB = Set(b.releaseTitles.flatMap { titleVariants(titleKey($0), nameKey) })
+        return a.releaseTitles.contains { titleVariants(titleKey($0), nameKey).contains(where: titlesB.contains) }
+    }
+
+    /// A result's evidence: its links, its Bandcamp sidebar's links, its platforms' release titles.
+    static func cardEvidence(_ result: ArtistResult) -> IdentityEvidence {
+        IdentityEvidence(
+            urls: result.platforms.flatMap { [$0.url] + ($0.bandLinks ?? []).map(Optional.some) },
+            releaseTitles: result.platforms.flatMap { ($0.allReleaseTitles ?? []).map(Optional.some) + [$0.latestRelease?.title] }
+        )
+    }
+
+    /// MusicBrainz's evidence: every link it names, its claimed Bandcamp account (even retired), its titles.
+    static func musicBrainzEvidence(_ mb: MusicBrainzResponse) -> IdentityEvidence {
+        var urls: [String?] = [mb.bandcampSubdomain.map { "https://\($0).bandcamp.com/" }, mb.officialUrl, mb.discogsUrl, mb.wikipediaUrl]
+        urls += (mb.platformUrls ?? []).map(Optional.some)
+        urls += (mb.socialLinks ?? []).map { Optional.some($0.url) }
+        urls += (mb.relationUrls ?? []).map(Optional.some)
+        return IdentityEvidence(urls: urls, releaseTitles: (mb.releaseTitles ?? []).map(Optional.some))
+    }
+
+    /// A link reduced to the page it names; nil for search links and Buy Me a Coffee's directory.
+    private static func profileKey(_ urlString: String?) -> String? {
+        guard let urlString, let components = URLComponents(string: urlString),
+              let host = components.host?.lowercased(), !host.isEmpty else { return nil }
+        if components.percentEncodedQuery != nil { return nil }
+        let bareHost = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+        let path = components.percentEncodedPath
+        if bareHost == "buymeacoffee.com" && path.hasPrefix("/explore") { return nil }
+        if let subdomain = bandcampSubdomain(of: urlString) { return "bandcamp:\(subdomain)" }
+        var trimmed = path.lowercased()
+        while trimmed.hasSuffix("/") { trimmed.removeLast() }
+        return bareHost + trimmed
+    }
+
+    private static func titleKey(_ title: String?) -> String {
+        let scalars = (title ?? "").decomposedStringWithCompatibilityMapping.unicodeScalars.filter { scalar in
+            switch scalar.properties.generalCategory {
+            case .nonspacingMark, .spacingMark, .enclosingMark: return false
+            default: return true
+            }
+        }
+        return String(String.UnicodeScalarView(scalars)).lowercased().unicodeScalars.filter { scalar in
+            switch scalar.properties.generalCategory {
+            case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter,
+                 .decimalNumber, .letterNumber, .otherNumber: return true
+            default: return false
+            }
+        }.reduce(into: "") { $0.unicodeScalars.append($1) }
+    }
+
+    private static let genericTitles: Set<String> = [
+        "demo", "demos", "untitled", "single", "singles", "ep", "lp", "live", "intro", "outro", "st",
+        "selftitled", "unreleased", "bsides", "rarities", "covers", "remixes", "compilation", "mixtape",
+        "instrumentals", "acoustic", "home", "love",
+    ]
+
+    private static func isTellingTitle(_ key: String, _ nameKey: String) -> Bool {
+        key.count >= 3 && key != nameKey && !genericTitles.contains(key) && !key.allSatisfy { ("0"..."9").contains($0) }
+    }
+
+    // Bandcamp writes a release's format into its title ("Salt & Sugar - EP"), MusicBrainz doesn't.
+    private static let formatSuffixes = ["deluxeedition", "remastered", "remaster", "deluxe", "single", "ep", "lp"]
+
+    private static func titleVariants(_ key: String, _ nameKey: String) -> [String] {
+        var variants = [key]
+        for suffix in formatSuffixes where key.hasSuffix(suffix) && key.count - suffix.count >= 4 {
+            variants.append(String(key.dropLast(suffix.count)))
+        }
+        return variants.filter { isTellingTitle($0, nameKey) }
     }
 
     func mergeWithMusicBrainzData(results: [ArtistResult], mbData: MusicBrainzResponse) -> [ArtistResult] {
         guard let artistName = mbData.artistName else { return results }
 
         let mbNormalized = normalizeForComparison(artistName)
+        let mbEvidence = UnstreamAPI.musicBrainzEvidence(mbData)
 
         return results.map { result in
             guard result.type == "artist" else { return result }
@@ -152,11 +234,9 @@ actor UnstreamAPI {
 
             guard isMatch else { return result }
 
-            // Same name, different Bandcamp account: a homonym, not the artist MusicBrainz matched.
-            // When MusicBrainz lists several artists by this name, only the same account will do.
-            let bandcampUrl = result.platforms.first(where: { $0.sourceId == "bandcamp" })?.url
-            let nameIsShared = !(mbData.homonyms ?? []).isEmpty
-            guard UnstreamAPI.nameMatchIsSameArtist(mbData.bandcampSubdomain, nameIsShared: nameIsShared, bandcampUrl) else { return result }
+            // The name is never enough: without a shared link or release title the result may be a
+            // same-name stranger (Honeycrush / Honey Crush, the three Paracosms).
+            guard UnstreamAPI.sameArtistByEvidence(artistName, UnstreamAPI.cardEvidence(result), mbEvidence) else { return result }
 
             var newPlatforms = result.platforms
 

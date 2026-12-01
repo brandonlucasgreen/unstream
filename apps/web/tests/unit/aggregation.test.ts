@@ -101,11 +101,16 @@ describe('mergeStoredArtistsIntoResults', () => {
     matchConfidence: 'verified',
   });
 
-  const claimed = (name: string, slug: string): AggregatedResult => ({
+  // A claimed profile lists the artist's own Bandcamp — the link a live card must share to be
+  // them (sameArtistByEvidence); the name alone never decides.
+  const claimed = (name: string, slug: string, bandcamp = slug.replace(/-/g, '')): AggregatedResult => ({
     id: `claimed-${slug}`,
     name,
     type: 'artist',
-    platforms: [{ sourceId: 'officialsite', url: `https://${slug}.example.com` }],
+    platforms: [
+      { sourceId: 'officialsite', url: `https://${slug}.example.com` },
+      { sourceId: 'bandcamp', url: `https://${bandcamp}.bandcamp.com/` },
+    ],
     matchConfidence: 'claimed',
     claimedSlug: slug,
   });
@@ -137,9 +142,20 @@ describe('mergeStoredArtistsIntoResults', () => {
 
   it('replaces article-variant names too', () => {
     const results = [generic('Argent Grub')];
-    const merged = mergeStoredArtistsIntoResults(results, [claimed('The Argent Grub', 'the-argent-grub')], 'argent');
+    const merged = mergeStoredArtistsIntoResults(results, [claimed('The Argent Grub', 'the-argent-grub', 'argentgrub')], 'argent');
     expect(merged).toHaveLength(1);
     expect(merged[0].matchConfidence).toBe('claimed');
+  });
+
+  it("doesn't replace a same-name result that shares nothing with the claimed profile", () => {
+    // Honeycrush (Brooklyn) claims their page; the live card is Honey Crush (Orlando).
+    const results = [generic('Honey Crush')];
+    const merged = mergeStoredArtistsIntoResults(results, [claimed('Honeycrush', 'honeycrush', 'honeycrush-online')], 'honeycrush');
+    // Both stay: Orlando's card untouched, Brooklyn's claimed card beside it (first, as the
+    // exact match on the query).
+    expect(merged).toHaveLength(2);
+    expect(merged).toContain(results[0]);
+    expect(merged[0].claimedSlug).toBe('honeycrush');
   });
 
   it('dedupes when the exact and name-contains lookups find the same artist', () => {

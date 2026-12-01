@@ -19,7 +19,7 @@ The app cannot import the TypeScript in `api/shared/`, so it keeps its own copie
 
 | Copy here | Original | Full rule | Pinned by |
 |---|---|---|---|
-| The Bandcamp-account check in `Unstream/UnstreamAPI.swift` | `api/shared/bandcamp-identity.ts` | `api/functions/CLAUDE.md`, "Search flow" | `UnstreamTests/BandcampIdentityTests.swift` |
+| The same-name identity check (`sameArtistByEvidence`) in `Unstream/UnstreamAPI.swift` | `api/shared/bandcamp-identity.ts` | `api/functions/CLAUDE.md`, "Search flow" | `UnstreamTests/BandcampIdentityTests.swift` |
 | `Unstream/Models/PlatformCatalog.swift` | `api/shared/platform-registry.ts` | `api/CLAUDE.md`, "Platform registry" | `platform-registry-copies.test.ts` |
 
 ## What the backend expects of the app

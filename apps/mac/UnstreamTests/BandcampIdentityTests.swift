@@ -1,7 +1,7 @@
 import XCTest
 @testable import Unstream
 
-/// Same name, different Bandcamp account = different artist.
+/// Same-name artists are one artist only on evidence: a shared link or release title.
 ///
 /// Honeycrush (Brooklyn) and Honey Crush (Orlando, honeycrush.bandcamp.com) normalize to the same
 /// name. MusicBrainz knows Brooklyn and lists their (retired) honeyyycrush account; matching on the
@@ -30,15 +30,45 @@ final class BandcampIdentityTests: XCTestCase {
         XCTAssertFalse(UnstreamAPI.bandcampSubdomainConflicts("honeyyycrush", "https://honeycrushing.com/"))
     }
 
-    /// MusicBrainz lists three Paracosms. With the name shared, a missing account is no longer
-    /// "no evidence either way": only the same account on both sides is the same artist.
-    func testASharedNameNeedsTheSameAccount() {
-        XCTAssertTrue(UnstreamAPI.nameMatchIsSameArtist(nil, nameIsShared: false, "https://paracosm.bandcamp.com/"))
-        XCTAssertFalse(UnstreamAPI.nameMatchIsSameArtist(nil, nameIsShared: true, "https://paracosm.bandcamp.com/"))
-        XCTAssertFalse(UnstreamAPI.nameMatchIsSameArtist("xparacosm", nameIsShared: true, "https://paracosm.bandcamp.com/"))
-        XCTAssertFalse(UnstreamAPI.nameMatchIsSameArtist("xparacosm", nameIsShared: true, nil))
-        XCTAssertTrue(UnstreamAPI.nameMatchIsSameArtist("XParacosm", nameIsShared: true, "https://xparacosm.bandcamp.com/music"))
-        XCTAssertFalse(UnstreamAPI.nameMatchIsSameArtist("honeyyycrush", nameIsShared: false, "https://honeycrush.bandcamp.com/"))
+    // MARK: - sameArtistByEvidence (same cases as bandcamp-identity-conflict.test.ts)
+
+    private func side(_ urls: [String?], _ titles: [String?] = []) -> UnstreamAPI.IdentityEvidence {
+        UnstreamAPI.IdentityEvidence(urls: urls, releaseTitles: titles)
+    }
+
+    func testNeverMergesOnTheNameAlone() {
+        XCTAssertFalse(UnstreamAPI.sameArtistByEvidence("Paracosm", side(["https://paracosm.bandcamp.com/"]), side(["https://paracosm-orlando.example/"])))
+        XCTAssertFalse(UnstreamAPI.sameArtistByEvidence("Paracosm", side([]), side([])))
+    }
+
+    func testAcceptsTheSameBandcampAccountOrAnotherSharedLink() {
+        XCTAssertTrue(UnstreamAPI.sameArtistByEvidence("Paracosm", side(["https://XParacosm.bandcamp.com/music"]), side(["https://xparacosm.bandcamp.com/"])))
+        XCTAssertTrue(UnstreamAPI.sameArtistByEvidence("Boy Harsher", side(["https://www.boyharsher.com/"]), side(["http://boyharsher.com"])))
+        XCTAssertTrue(UnstreamAPI.sameArtistByEvidence("Mitski", side(["https://open.qobuz.com/artist/2380061"]), side(["https://open.qobuz.com/artist/2380061/"])))
+    }
+
+    func testAcceptsASharedReleaseTitleIncludingBandcampsFormatSuffix() {
+        XCTAssertTrue(UnstreamAPI.sameArtistByEvidence("Hop Along", side([], ["paintedshut"]), side([], ["Painted Shut"])))
+        XCTAssertTrue(UnstreamAPI.sameArtistByEvidence("The Hospital Flowers", side([], ["saltsugarep"]), side([], ["Salt & Sugar"])))
+    }
+
+    func testTwoBandcampAccountsVetoEvenWithASharedTitle() {
+        XCTAssertFalse(UnstreamAPI.sameArtistByEvidence("Honeycrush",
+            side(["https://honeycrush.bandcamp.com/"], ["Sweet Tooth"]),
+            side(["https://honeyyycrush.bandcamp.com/"], ["Sweet Tooth"])))
+    }
+
+    func testSearchLinksAndGenericTitlesProveNothing() {
+        let searchLinks: [String?] = [
+            "https://ampwall.com/explore?searchStyle=search&query=Paracosm",
+            "https://duckduckgo.com/?q=site:ko-fi.com+Paracosm",
+            "https://buymeacoffee.com/explore-creators",
+            "https://bandcamp.com/search?q=Paracosm",
+        ]
+        XCTAssertFalse(UnstreamAPI.sameArtistByEvidence("Paracosm", side(searchLinks), side(searchLinks)))
+        for title in ["Demo", "Live", "Singles", "EP", "2019", "Paracosm", "Self-Titled"] {
+            XCTAssertFalse(UnstreamAPI.sameArtistByEvidence("Paracosm", side([], [title]), side([], [title])), title)
+        }
     }
 
     // MARK: - mergeWithMusicBrainzData
@@ -90,11 +120,23 @@ final class BandcampIdentityTests: XCTestCase {
         XCTAssertEqual(merged[0].platforms.map(\.sourceId), ["bandcamp"])
     }
 
-    func testAnOlderDeployWithoutTheFieldMergesAsBefore() async throws {
+    func testDoesNotMergeOnTheNameAloneWhenMusicBrainzNamesNoAccount() async throws {
         let result = try decode(ArtistResult.self, orlando)
         let mbData = try decode(MusicBrainzResponse.self, brooklyn(bandcampSubdomain: nil))
 
-        XCTAssertNil(mbData.bandcampSubdomain)
+        let merged = await UnstreamAPI().mergeWithMusicBrainzData(results: [result], mbData: mbData)
+
+        XCTAssertEqual(merged[0].platforms.map(\.sourceId), ["bandcamp"])
+    }
+
+    func testMergesOnASharedReleaseTitle() async throws {
+        let result = try decode(ArtistResult.self, """
+        {"id":"honeycrush","name":"Honey Crush","type":"artist","platforms":[{"sourceId":"bandcamp","url":"https://honeycrush.bandcamp.com/","allReleaseTitles":["sweettooth"]}],"matchConfidence":"verified"}
+        """)
+        let mbData = try decode(MusicBrainzResponse.self, """
+        {"query":"honeycrush","artistName":"Honey Crush","officialUrl":"https://honeycrush.example/","socialLinks":[],"releaseTitles":["Sweet Tooth"]}
+        """)
+
         let merged = await UnstreamAPI().mergeWithMusicBrainzData(results: [result], mbData: mbData)
 
         XCTAssertTrue(merged[0].platforms.contains { $0.sourceId == "officialsite" })

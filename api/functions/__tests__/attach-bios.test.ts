@@ -59,11 +59,14 @@ describe('attachBios', () => {
 
 describe('mergeStoredArtistsIntoResults and bios', () => {
   const liveBio = { text: 'Found on Bandcamp.', source: 'bandcamp' as const, sourceUrl: 'https://x.bandcamp.com', truncated: false };
+  // The claimed profile and the live card share a Bandcamp account: the evidence that they are
+  // one artist (sameArtistByEvidence), without which the name alone wouldn't merge them.
+  const platforms: AggregatedResult['platforms'] = [{ sourceId: 'bandcamp', url: 'https://kidlightbulbs.bandcamp.com/' }];
 
   it('lets a claimed card with no bio of its own inherit the live one', () => {
     const merged = mergeStoredArtistsIntoResults(
-      [card({ bio: liveBio })],
-      [card({ id: 'claimed-kid', matchConfidence: 'claimed' })],
+      [card({ bio: liveBio, platforms })],
+      [card({ id: 'claimed-kid', matchConfidence: 'claimed', platforms })],
       'Kid Lightbulbs',
     );
     expect(merged[0].bio).toEqual(liveBio);
@@ -71,8 +74,8 @@ describe('mergeStoredArtistsIntoResults and bios', () => {
 
   it('never gives a live bio to an artist who turned bios off', () => {
     const merged = mergeStoredArtistsIntoResults(
-      [card({ bio: liveBio })],
-      [card({ id: 'claimed-kid', matchConfidence: 'claimed', bioSuppressed: true })],
+      [card({ bio: liveBio, platforms })],
+      [card({ id: 'claimed-kid', matchConfidence: 'claimed', bioSuppressed: true, platforms })],
       'Kid Lightbulbs',
     );
     expect(merged).toHaveLength(1);

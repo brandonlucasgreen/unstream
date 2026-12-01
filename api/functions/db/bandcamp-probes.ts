@@ -21,6 +21,8 @@ export interface BandcampProbeRow {
   image_url: string | null;
   /** The artist's sidebar bio. '' = checked, none shown; NULL = row predates bios. */
   bio: string | null;
+  /** The links in the artist's sidebar. [] = checked, none listed; NULL = row predates them. */
+  band_links?: string[] | null;
   /**
    * The custom domain the account sits behind, when it has one. Written by the probe, not
    * read back: nothing needs it yet, and leaving it out of getBandcampProbe's select means a
@@ -84,7 +86,7 @@ export async function getBandcampProbe(
   try {
     const { data, error } = await client
       .from('bandcamp_slug_probes')
-      .select('query_norm, artist_url, band_name, band_id, album_count, track_count, matched_slug, verdict, location, release_titles, image_url, bio, probed_slugs, checked_at')
+      .select('query_norm, artist_url, band_name, band_id, album_count, track_count, matched_slug, verdict, location, release_titles, image_url, bio, band_links, probed_slugs, checked_at')
       .eq('query_norm', queryNorm)
       .maybeSingle();
 

@@ -37,7 +37,8 @@ const LEGACY_ROW = {
 
 const PAGE = `<div data-band="{&quot;id&quot;:1,&quot;name&quot;:&quot;Kid Lightbulbs&quot;}"></div>
 <li class="music-grid-item" data-item-id="album-1"><p class="title">An Electric Heart</p></li>
-<p id="bio-text">Experimental rock from Brooklyn.</p>`;
+<p id="bio-text">Experimental rock from Brooklyn.</p>
+<ol id="band-links"><li><a href="https://kidlightbulbs.com/">kidlightbulbs.com</a></li><li><a href="/merch">merch</a></li></ol>`;
 
 describe('findBandcampArtist and legacy rows without a bio', () => {
   const fetchMock = vi.fn();
@@ -69,12 +70,26 @@ describe('findBandcampArtist and legacy rows without a bio', () => {
     expect(mocks.putBandcampProbe).not.toHaveBeenCalled();
   });
 
-  it("does not re-probe a row that was checked and had no bio ('')", async () => {
-    mocks.getBandcampProbe.mockResolvedValue({ ...LEGACY_ROW, bio: '' });
+  it("does not re-probe a row that was checked and had no bio ('') or sidebar links ([])", async () => {
+    mocks.getBandcampProbe.mockResolvedValue({ ...LEGACY_ROW, bio: '', band_links: [] });
 
     const match = await findBandcampArtist('Kid Lightbulbs');
 
     expect(match?.bio).toBe('');
+    expect(match?.bandLinks).toEqual([]);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  // Sidebar links are evidence that a same-name MusicBrainz artist is this account's artist
+  // (sameArtistByEvidence). A row from before they were read has NULL — "never checked".
+  it('re-probes once a row with a bio but no sidebar links read, and stores them', async () => {
+    mocks.getBandcampProbe.mockResolvedValue({ ...LEGACY_ROW, bio: 'Experimental rock from Brooklyn.', band_links: null });
+    fetchMock.mockResolvedValue(new Response(PAGE, { status: 200 }));
+
+    const match = await findBandcampArtist('Kid Lightbulbs');
+
+    // Only absolute links: the sidebar's relative "/merch" is the account's own page.
+    expect(match?.bandLinks).toEqual(['https://kidlightbulbs.com/']);
+    expect(mocks.putBandcampProbe).toHaveBeenCalledWith(expect.objectContaining({ band_links: ['https://kidlightbulbs.com/'] }));
   });
 });
