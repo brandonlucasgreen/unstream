@@ -12,6 +12,8 @@ export interface ArtistPagePayload {
   profile: {
     bio: string | null;
     customImageUrl: string | null;
+    /** Who took the artist's photo, as they wrote it. Absent in payloads cached before it existed. */
+    imageCredit?: string | null;
     featuredEmbed: string | null;
     verifiedAt: string | null;
   } | null;

@@ -31,7 +31,8 @@ import {
   type AutopostSettings,
 } from './release-autopost-db';
 import { PUSH_AHEAD_HOURS, planForArtist, toTemplateRelease } from './release-autopost-schedule';
-import { variantsFor } from './autopost-channel-post';
+import { imageCredit, variantsFor } from './autopost-channel-post';
+import { canUseImageCredits } from './image-credits-access';
 import { addDays, isValidTimezone, localDate, localInstant, recommendedPostsPerWeek } from './autopost-plan';
 import { bufferState, bufferToken, usableChannels } from './promote-buffer';
 import { buildCampaignView, buildScheduleView, type CampaignViewSlot, type LivePosts, type ViewSlot } from './autopost-schedule-view';
@@ -48,6 +49,7 @@ import {
   renderVariant,
   supportTemplateVars,
   templateProblems,
+  withCredit,
   type AutopostKind,
 } from '../shared/autopost-templates';
 import { Sentry, withSentry } from '../lib/sentry';
@@ -177,6 +179,8 @@ async function scheduleState(
   releases: AutopostRelease[],
   tips: boolean,
   now: Date,
+  /** Whether this account has image credits: without, posts are previewed without {credit}. */
+  credits: boolean,
 ) {
   const today = localDate(now.toISOString(), settings.timezone);
   const since = addDays(today, -RECENT_DAYS);
@@ -216,6 +220,12 @@ async function scheduleState(
   const campaignView = buildCampaignView({ posts: campaignPosts, live, today, pushAheadHours: PUSH_AHEAD_HOURS, maxAttempts: MAX_ATTEMPTS });
 
   const byId = new Map(releases.map(r => [r.id, r]));
+  /** The credit of the image a post goes out with, as the sweep will find it (resolveImage). */
+  const creditFor = (key: string | null, releaseId: string | null) => {
+    if (!credits) return null;
+    const coverOf = key === 'cover' ? releaseId : key?.startsWith('cover:') ? key.slice('cover:'.length) : null;
+    return imageCredit(key, { cover: coverOf ? byId.get(coverOf)?.artworkCredit ?? null : null, photo: artist.photoCredit, uploads });
+  };
   /** What was actually sent, once it's in Buffer: the networks other than Instagram, where there's one. */
   const sentCaption = (captions: ViewSlot['captions']) => {
     const sent = captions ? Object.values(captions) : [];
@@ -232,7 +242,8 @@ async function scheduleState(
       const vars = release
         ? releaseTemplateVars(toTemplateRelease(release), artist, { postDate: slot.date, instagram: false })
         : supportTemplateVars(artist, { takesTips: tips, instagram: false });
-      text = renderVariant(variantsFor(slot.kind, settings.templates), slot.templateIndex, vars)?.text ?? null;
+      const credited = withCredit(vars, creditFor(slot.imageKey, slot.releaseId));
+      text = renderVariant(variantsFor(slot.kind, settings.templates), slot.templateIndex, credited)?.text ?? null;
     }
     return {
       at: slot.at,
@@ -251,11 +262,11 @@ async function scheduleState(
     const release = byId.get(post.releaseId) ?? null;
     const shown = post.status === 'pushed' ? sentCaption(post.captions) : undefined;
     const text = shown?.text ?? (release
-      ? renderTemplate(post.text, releaseTemplateVars(
+      ? renderTemplate(post.text, withCredit(releaseTemplateVars(
         { ...toTemplateRelease(release), releaseDate: post.releaseDate, datePrecision: 'day' },
         artist,
         { postDate: post.date, instagram: false },
-      ))
+      ), creditFor(post.imageKey, post.releaseId)))
       : null);
     return {
       at: post.at,
@@ -282,7 +293,7 @@ async function scheduleState(
 }
 
 /** Everything the Promote page shows. */
-async function pageState(artist: AutopostArtist, settings: AutopostSettings, saved: boolean) {
+async function pageState(artist: AutopostArtist, settings: AutopostSettings, saved: boolean, credits: boolean) {
   const now = new Date();
   const token = await bufferToken(settings.userId);
   const [releases, tips, buffer] = await Promise.all([
@@ -290,7 +301,7 @@ async function pageState(artist: AutopostArtist, settings: AutopostSettings, sav
     takesTips(artist.slug),
     bufferState(token, settings.organizationId),
   ]);
-  const schedule = await scheduleState(artist, settings, token, releases, tips, now);
+  const schedule = await scheduleState(artist, settings, token, releases, tips, now, credits);
 
   // The newest release, for previewing templates as the artist edits them.
   const newest = [...releases].sort((a, b) => (b.releaseDate ?? '').localeCompare(a.releaseDate ?? ''))[0];
@@ -315,17 +326,23 @@ async function pageState(artist: AutopostArtist, settings: AutopostSettings, sav
     recommendedPerWeek: recommendedPostsPerWeek(releases.length),
     takesTips: tips,
     previewRelease: newest ? toTemplateRelease(newest) : null,
+    // Whether the template editor shows {credit} and Unstream's wording with its credit line:
+    // the `imageCredits` gate.
+    imageCredits: credits,
+    // For the template editor's preview: release posts usually carry their cover, support posts
+    // the artist's photo or an upload.
+    previewCredits: credits ? { cover: newest?.artworkCredit ?? null, photo: artist.photoCredit } : null,
     buffer,
     ...schedule,
   };
 }
 
 /** Only what changes on its own between visits: the schedule, and whether posting stopped. */
-async function schedulePart(artist: AutopostArtist, settings: AutopostSettings) {
+async function schedulePart(artist: AutopostArtist, settings: AutopostSettings, credits: boolean) {
   const now = new Date();
   const token = await bufferToken(settings.userId);
   const [releases, tips] = await Promise.all([getAutopostReleases(artist.id), takesTips(artist.slug)]);
-  return { pausedReason: settings.pausedReason, ...(await scheduleState(artist, settings, token, releases, tips, now)) };
+  return { pausedReason: settings.pausedReason, ...(await scheduleState(artist, settings, token, releases, tips, now, credits)) };
 }
 
 async function handleRequest({ method, user, query, body }: SignedInRequest): Promise<EndpointResult> {
@@ -348,16 +365,17 @@ async function handleRequest({ method, user, query, body }: SignedInRequest): Pr
     // A claim that changed hands: the old owner's settings (and Buffer) are not the new owner's.
     const current = stored && stored.userId === user.userId ? stored : defaultAutopostSettings(artist.id, user.userId);
 
+    const credits = await canUseImageCredits(user.email);
     if (method === 'GET') {
-      if (query.part === 'schedule') return { status: 200, body: await schedulePart(artist, current) };
-      return { status: 200, body: await pageState(artist, current, Boolean(stored)) };
+      if (query.part === 'schedule') return { status: 200, body: await schedulePart(artist, current, credits) };
+      return { status: 200, body: await pageState(artist, current, Boolean(stored), credits) };
     }
 
     // PUT from here on: the wrapper has already refused every other method.
     const result = await validatedSettings(body, current);
     if ('error' in result) return { status: 400, body: result };
     await saveAutopostSettings(result.settings);
-    return { status: 200, body: await pageState(artist, result.settings, true) };
+    return { status: 200, body: await pageState(artist, result.settings, true, credits) };
   } catch (error) {
     Sentry.captureException(error, { tags: { area: 'release-autopost', kind: `artist-promote:${method}` }, extra: { slug } });
     return { status: 500, body: { error: 'Something went wrong. Try again in a moment.' } };

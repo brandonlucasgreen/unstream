@@ -7,7 +7,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import type { PromoteAssets } from 'src/services/promote';
 
 const auth = vi.hoisted(() => ({ value: { session: { access_token: 'tok', user: { id: 'u1' } }, isLoading: false } }));
-const promote = vi.hoisted(() => ({ getPromoteAssets: vi.fn(), uploadPromoteAsset: vi.fn(), removePromoteAsset: vi.fn() }));
+const promote = vi.hoisted(() => ({ getPromoteAssets: vi.fn(), uploadPromoteAsset: vi.fn(), removePromoteAsset: vi.fn(), savePromoteAssetDetails: vi.fn() }));
 
 vi.mock('src/contexts/AuthContext', () => ({ useAuth: () => auth.value }));
 vi.mock('@sentry/react', () => ({ captureException: vi.fn() }));
@@ -20,14 +20,18 @@ vi.mock('src/services/promote', async (importOriginal) => ({
   getPromoteAssets: promote.getPromoteAssets,
   uploadPromoteAsset: promote.uploadPromoteAsset,
   removePromoteAsset: promote.removePromoteAsset,
+  savePromoteAssetDetails: promote.savePromoteAssetDetails,
 }));
 
 import { PromoteAssetsPage } from 'src/pages/PromoteAssetsPage';
 
-const library = (count: number, max = 12): PromoteAssets => ({
+const library = (count: number, max = 12, imageCredits = false): PromoteAssets => ({
   available: true,
   max,
-  assets: Array.from({ length: count }, (_, i) => ({ id: `a${i}`, url: `https://img.test/${i}.jpg`, width: 1080, height: 1080, instagramOk: true })),
+  imageCredits,
+  assets: Array.from({ length: count }, (_, i) => ({
+    id: `a${i}`, url: `https://img.test/${i}.jpg`, width: 1080, height: 1080, instagramOk: true, credit: null, altText: null,
+  })),
 });
 
 const file = (name: string, type: string) => new File(['x'], name, { type });
@@ -89,3 +93,39 @@ describe('PromoteAssetsPage drag and drop', () => {
     expect(promote.uploadPromoteAsset).not.toHaveBeenCalled();
   });
 });
+
+// Behind the imageCredits flag: the editor follows the server's answer, never isAdmin.
+describe('PromoteAssetsPage credits and alt text', () => {
+  beforeEach(() => {
+    promote.getPromoteAssets.mockReset();
+    promote.uploadPromoteAsset.mockReset();
+    promote.savePromoteAssetDetails.mockReset();
+  });
+  afterEach(cleanup);
+
+  it('offers nothing while the server says this account doesn’t have them', async () => {
+    promote.getPromoteAssets.mockResolvedValue(library(1));
+    renderPage();
+    await zone();
+    expect(screen.queryByRole('button', { name: 'Add a credit and alt text' })).toBeNull();
+    expect(screen.queryByText('No credit yet')).toBeNull();
+  });
+
+  it('opens an upload’s credit and alt text for a non-admin once the server says yes, and saves them', async () => {
+    promote.getPromoteAssets.mockResolvedValue(library(1, 12, true));
+    promote.uploadPromoteAsset.mockResolvedValue(library(2, 12, true));
+    promote.savePromoteAssetDetails.mockResolvedValue(library(2, 12, true));
+    renderPage();
+    drag(await zone(), 'drop', [file('a.jpg', 'image/jpeg')]);
+
+    // The new upload's fields open by themselves.
+    const credit = await screen.findByLabelText('Credit');
+    fireEvent.change(credit, { target: { value: 'Photo by Jane Doe' } });
+    fireEvent.change(screen.getByLabelText('Alt text'), { target: { value: 'The band on a roof' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(promote.savePromoteAssetDetails).toHaveBeenCalledWith(
+      'tok', 'kid-lightbulbs', 'a1', { credit: 'Photo by Jane Doe', altText: 'The band on a roof' },
+    ));
+  });
+});
+

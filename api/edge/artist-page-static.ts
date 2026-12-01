@@ -660,6 +660,8 @@ export default async function handler(request: Request, context: Context) {
     });
 
     const imageUrl = (isClaimed && profile?.custom_image_url) || artist.image_url || '';
+    // Whoever took the photo, as the artist wrote it: under it, as the SPA shows it (2026-12-01).
+    const photoCredit: string = (isClaimed && imageUrl && typeof profile?.image_credit === 'string' && profile.image_credit.trim()) || '';
     const artistName = escapeHtml(artist.name);
     const pageUrl = `https://unstream.stream/a/${slug}`;
 
@@ -776,6 +778,7 @@ export default async function handler(request: Request, context: Context) {
         ${imageUrl ? `<img src="${escapeHtml(imageUrl)}" alt="${artistName}" onerror="this.style.display='none';this.parentElement.querySelector('.avatar-fallback').style.display='flex'">` : ''}
         <span class="avatar-fallback" style="display:${imageUrl ? 'none' : 'flex'}">${escapeHtml((artist.name[0] || '?').toUpperCase())}</span>
       </div>
+      ${photoCredit ? `<p style="margin:-8px 0 16px;font-size:12px;color:var(--muted)">${escapeHtml(photoCredit)}</p>` : ''}
       <div style="display:flex;align-items:center;justify-content:center;gap:8px">
         <h1 style="font-size:28px;font-weight:700">${artistName}</h1>
         <span style="display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;font-size:13px;font-weight:500;background:rgba(255,107,53,0.15);color:var(--accent)">

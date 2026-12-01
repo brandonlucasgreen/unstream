@@ -12,6 +12,8 @@ import { purgeCacheTags } from './purge-cache';
 import { buildLinkRows, DIVIDER_PLATFORM, type LinkEntry } from '../shared/link-dividers';
 import { safeEmbedStyle } from '../shared/embed-style';
 import { normalizeSectionOrder } from '../shared/page-sections';
+import { cleanOneLine, MAX_CREDIT_LENGTH } from '../shared/image-credit';
+import { canUseImageCredits } from './image-credits-access';
 
 function getServiceClient() {
   return getClient();
@@ -223,6 +225,8 @@ async function handleRequest(request: SignedInRequest): Promise<EndpointResult> 
     showBio?: boolean;
     featuredEmbed?: string | null;
     customImageUrl?: string | null;
+    // Who took their photo, as one line; empty or null clears it.
+    imageCredit?: unknown;
     // A `platform: 'divider'` entry is a position marker in the artist's link
     // order, not a link — it carries no URL and is stored on the profile
     // (artist_profiles.link_dividers) rather than as an artist_links row.
@@ -240,6 +244,13 @@ async function handleRequest(request: SignedInRequest): Promise<EndpointResult> 
   // Validated before any write, so a bad value can't leave half an update applied.
   if (body.showBio !== undefined && typeof body.showBio !== 'boolean') {
     return { status: 400, body: { error: 'showBio must be a boolean' } };
+  }
+  const imageCredit = cleanOneLine(body.imageCredit, MAX_CREDIT_LENGTH, 'The photo credit');
+  if (imageCredit && typeof imageCredit === 'object') return { status: 400, body: { error: imageCredit.error } };
+  // Behind the imageCredits flag. Only asked when a credit was sent, so an ordinary profile save
+  // spends no flag read.
+  if (imageCredit !== undefined && !(await canUseImageCredits(request.user.email))) {
+    return { status: 403, body: { error: 'Photo credits aren’t available on Unstream yet.' } };
   }
 
   // Find the artist and verify ownership
@@ -406,6 +417,19 @@ async function handleRequest(request: SignedInRequest): Promise<EndpointResult> 
     if (imageError) {
       console.error('[Profile] Image URL update failed:', imageError);
       return { status: 500, body: { error: 'Failed to update image' } };
+    }
+  }
+
+  // --- Update the photo's credit ---
+  if (imageCredit !== undefined) {
+    const { error: creditError } = await client
+      .from('artist_profiles')
+      .update({ image_credit: imageCredit ?? null, updated_at: new Date().toISOString() })
+      .eq('id', profile.id);
+
+    if (creditError) {
+      console.error('[Profile] Photo credit update failed:', creditError);
+      return { status: 500, body: { error: 'Failed to update the photo credit' } };
     }
   }
 

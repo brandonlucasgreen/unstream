@@ -4,10 +4,12 @@ import * as Sentry from '@sentry/react';
 import { useAuth } from '../contexts/AuthContext';
 import { TabSkeleton } from './ArtistSettingsLayout';
 import { ACCEPTED_TYPES, prepareUpload } from '../services/promoteImages';
+import { PromoteAssetDetails } from '../components/PromoteAssetDetails';
 import {
   getPromoteAssets,
   PromoteApiError,
   removePromoteAsset,
+  savePromoteAssetDetails,
   uploadPromoteAsset,
   type PromoteAssets,
 } from '../services/promote';
@@ -16,7 +18,8 @@ import {
 // Images the artist uploads for their posts: autopost puts them in turn on its posts that aren't
 // about a release, and campaign posts can use any of them. Images only for now; the library may
 // hold other media later. Kept as short as the Autopost tab: one line of what it's for, then the
-// images.
+// images. Each image takes a credit and alt text (2026-12-01): choosing one opens them below the
+// grid, and an upload opens its own straight away.
 
 type Loaded = Extract<PromoteAssets, { available: true }>;
 
@@ -37,6 +40,9 @@ export function PromoteAssetsPage() {
   const [error, setError] = useState<string | null>(null);
   const [progress, setProgress] = useState<string | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
+  // The image whose credit and alt text are open, and whether they're being saved.
+  const [editing, setEditing] = useState<string | null>(null);
+  const [savingDetails, setSavingDetails] = useState(false);
   const [dragging, setDragging] = useState(false);
   // dragenter and dragleave fire for every child the pointer crosses, so count them rather than
   // toggling on each, or the highlight flickers as the drag passes over the thumbnails.
@@ -87,7 +93,10 @@ export function PromoteAssetsPage() {
 
   const loaded: Loaded = library;
   const room = loaded.max - loaded.assets.length;
-  const busy = progress !== null || removing !== null;
+  const busy = progress !== null || removing !== null || savingDetails;
+  // Behind the imageCredits flag: the server says whether this account gets them.
+  const credits = loaded.imageCredits === true;
+  const editingAsset = credits ? loaded.assets.find(a => a.id === editing) ?? null : null;
 
   const upload = async (files: File[]) => {
     setError(null);
@@ -120,6 +129,26 @@ export function PromoteAssetsPage() {
     if (skipped > 0) failed.push(`Your library holds ${loaded.max} images, so ${skipped} weren’t added.`);
     setError(failed.length ? failed.join(' ') : null);
     setProgress(null);
+    // Open the newest upload's credit and alt text, so they're asked for while it's in mind.
+    if (latest.available && latest.imageCredits) {
+      const before = new Set(loaded.assets.map(a => a.id));
+      const added = latest.assets.filter(a => !before.has(a.id));
+      if (added.length > 0) setEditing(added[added.length - 1].id);
+    }
+  };
+
+  const saveDetails = async (id: string, details: { credit: string; altText: string }) => {
+    setError(null);
+    setSavingDetails(true);
+    try {
+      setLibrary(await savePromoteAssetDetails(session.access_token, slug, id, details));
+      setEditing(null);
+    } catch (err) {
+      if (!(err instanceof PromoteApiError) || err.status >= 500) Sentry.captureException(err, { extra: { context: 'PromoteAssetsPage.details', slug } });
+      setError(err instanceof PromoteApiError ? err.message : 'Couldn’t save that. Try again.');
+    } finally {
+      setSavingDetails(false);
+    }
   };
 
   const endDrag = () => {
@@ -166,6 +195,7 @@ export function PromoteAssetsPage() {
     setRemoving(id);
     try {
       setLibrary(await removePromoteAsset(session.access_token, slug, id));
+      if (editing === id) setEditing(null);
     } catch (err) {
       Sentry.captureException(err, { extra: { context: 'PromoteAssetsPage.remove', slug } });
       setError('Couldn’t remove that image. Try again.');
@@ -178,7 +208,7 @@ export function PromoteAssetsPage() {
     <div className="space-y-6">
       <p className="text-sm text-text-secondary">
         Photos and artwork for your posts. Autopost uses them on posts that aren’t about a release, and you can pick them for
-        campaign posts.
+        campaign posts.{credits && ' Choose an image to credit whoever made it and describe it for people who can’t see it.'}
       </p>
 
       <section className={SECTION} aria-labelledby="assets-heading" {...dropZone}>
@@ -190,15 +220,38 @@ export function PromoteAssetsPage() {
         <ul className="grid grid-cols-3 sm:grid-cols-4 gap-2">
           {loaded.assets.map(asset => (
             <li key={asset.id} className="relative">
-              <img
-                src={asset.url}
-                alt=""
-                loading="lazy"
-                className={`aspect-square w-full rounded-lg object-cover bg-bg-secondary ${removing === asset.id ? 'opacity-40' : ''}`}
-              />
+              {credits ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setEditing(editing === asset.id ? null : asset.id)}
+                    aria-expanded={editing === asset.id}
+                    aria-label={asset.credit ? `Edit credit and alt text (${asset.credit})` : 'Add a credit and alt text'}
+                    className={`block w-full rounded-lg ${editing === asset.id ? 'ring-2 ring-accent-primary' : ''}`}
+                  >
+                    <img
+                      src={asset.url}
+                      alt={asset.altText ?? ''}
+                      loading="lazy"
+                      className={`aspect-square w-full rounded-lg object-cover bg-bg-secondary ${removing === asset.id ? 'opacity-40' : ''}`}
+                    />
+                  </button>
+                  <p className={`mt-1 truncate text-[11px] ${asset.credit ? 'text-text-secondary' : 'text-text-muted'}`} title={asset.credit ?? undefined}>
+                    {asset.credit ?? 'No credit yet'}
+                  </p>
+                </>
+              ) : (
+                <img
+                  src={asset.url}
+                  alt=""
+                  loading="lazy"
+                  className={`aspect-square w-full rounded-lg object-cover bg-bg-secondary ${removing === asset.id ? 'opacity-40' : ''}`}
+                />
+              )}
               {!asset.instagramOk && (
                 <span
-                  className="absolute left-1 bottom-1 rounded-full bg-bg-primary/90 px-1.5 py-0.5 text-[10px] text-text-secondary"
+                  // At the top while each image has a credit line under it, which the bottom would cover.
+                  className={`absolute left-1 ${credits ? 'top-1' : 'bottom-1'} rounded-full bg-bg-primary/90 px-1.5 py-0.5 text-[10px] text-text-secondary`}
                   title="Instagram only takes images from 4:5 to 1.91:1, so this one is used on your other channels"
                 >
                   Not for Instagram
@@ -255,6 +308,15 @@ export function PromoteAssetsPage() {
           >
             {dropMessage}
           </div>
+        )}
+        {editingAsset && (
+          <PromoteAssetDetails
+            key={editingAsset.id}
+            asset={editingAsset}
+            saving={savingDetails}
+            onSave={details => saveDetails(editingAsset.id, details)}
+            onClose={() => setEditing(null)}
+          />
         )}
         {progress && <p className="text-xs text-text-muted" role="status">{progress}</p>}
         {error && <p className="text-sm text-error" role="alert">{error}</p>}

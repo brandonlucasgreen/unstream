@@ -11,6 +11,7 @@ import {
   renderTemplate,
   renderVariant,
   supportTemplateVars,
+  withCredit,
   type AutopostKind,
   type TemplateArtist,
   type TemplateRelease,
@@ -32,8 +33,11 @@ export interface ChannelPostInput {
   /** The artist's own variants per kind; a kind missing here uses Unstream's defaults. */
   templates: Partial<Record<AutopostKind, string[]>> | null;
   takesTips: boolean;
-  /** The image copied for this slot, or null when there's none (or it couldn't be copied). */
-  image: { url: string; width: number; height: number; altText: string } | null;
+  /**
+   * The image copied for this slot, or null when there's none (or it couldn't be copied). Its
+   * `credit` is {credit}: a post credits the image it goes out with, and none without one.
+   */
+  image: { url: string; width: number; height: number; altText: string; credit: string | null } | null;
   /** Whether the image is inside Instagram's shape range. */
   imageFitsInstagram: boolean;
   tagId: string;
@@ -62,9 +66,23 @@ export function buildChannelPost(input: ChannelPostInput): ChannelPost {
   const vars = release
     ? releaseTemplateVars(release, artist, { postDate: slot.date, instagram: imageFirst })
     : supportTemplateVars(artist, { takesTips: input.takesTips, instagram: imageFirst });
-  const rendered = renderVariant(variantsFor(slot.kind, input.templates), slot.templateIndex, vars);
-  if (!rendered) return { ok: false, reason: 'No template could be filled for this release' };
-  return bufferPost(channel, rendered.text, slot.at, input.image, input.tagId);
+  const variants = variantsFor(slot.kind, input.templates);
+  const text = fitCredit(service, input.image?.credit ?? null,
+    credit => renderVariant(variants, slot.templateIndex, withCredit(vars, credit))?.text ?? null);
+  if (!text) return { ok: false, reason: 'No template could be filled for this release' };
+  return bufferPost(channel, text, slot.at, input.image, input.tagId);
+}
+
+/**
+ * The post with the image's credit, unless the credit is what takes it over the network's
+ * length: then the post without it, since a credit should never cost the artist a post. Over the
+ * limit either way, the post with the credit, for bufferPost to refuse with the real length.
+ */
+export function fitCredit(service: string, credit: string | null, render: (credit: string | null) => string | null): string | null {
+  const withIt = render(credit);
+  if (!credit || (withIt !== null && withIt.length <= AUTOPOST_NETWORK_LIMITS[service])) return withIt;
+  const without = render(null);
+  return without !== null && without.length <= AUTOPOST_NETWORK_LIMITS[service] ? without : withIt;
 }
 
 /**
@@ -89,7 +107,7 @@ export function buildCampaignChannelPost(input: {
   const imageCheck = imageProblem(service, input.image !== null, input.image, input.imageFitsInstagram);
   if (imageCheck) return { ok: false, reason: imageCheck };
   const vars = releaseTemplateVars(input.release, input.artist, { postDate: input.date, instagram: isImageFirstNetwork(service) });
-  const text = renderTemplate(input.text, vars);
+  const text = fitCredit(service, input.image?.credit ?? null, credit => renderTemplate(input.text, withCredit(vars, credit)));
   if (!text) return { ok: false, reason: 'The post uses a fact Unstream doesn’t have for this release' };
   return bufferPost(input.channel, text, input.at, input.image, input.tagId);
 }
@@ -137,4 +155,20 @@ export function imageAltText(imageKey: string, artistName: string, releaseTitle:
   if (imageKey === 'photo') return `Photo of ${artistName}`;
   if (imageKey === 'cover' && releaseTitle) return `Cover art for ${releaseTitle} by ${artistName}`;
   return `Image from ${artistName}`;
+}
+
+/**
+ * The credit for the image behind a key: the cover's (`cover`, or `cover:<release id>`), the
+ * artist photo's (`photo`), or an upload's (`upload:<asset id>`). The caller looks up the
+ * cover's release, since `cover` alone means a campaign's own release.
+ */
+export function imageCredit(
+  imageKey: string | null,
+  credits: { cover: string | null; photo: string | null; uploads: { id: string; credit: string | null }[] },
+): string | null {
+  if (!imageKey) return null;
+  if (imageKey === 'photo') return credits.photo;
+  if (imageKey === 'cover' || imageKey.startsWith('cover:')) return credits.cover;
+  if (imageKey.startsWith('upload:')) return credits.uploads.find(u => `upload:${u.id}` === imageKey)?.credit ?? null;
+  return null;
 }

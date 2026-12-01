@@ -1,11 +1,15 @@
 import { useMemo } from 'react';
 import {
   AUTOPOST_KINDS,
+  CREDIT_LINE,
   DEFAULT_TEMPLATES,
   releaseTemplateVars,
   renderTemplate,
   supportTemplateVars,
   templateProblems,
+  usesCredit,
+  withCredit,
+  withoutCreditLine,
   type AutopostKind,
   type TemplateRelease,
 } from '../../../../api/shared/autopost-templates';
@@ -14,19 +18,35 @@ import { KIND_COPY } from './PromoteTemplatesEditorUtils';
 // "What to say" on the Promote page: each kind of post, switched on or off, with its variants in
 // editable boxes and a live preview against the artist's newest release. The template language is
 // the shared one (api/shared/autopost-templates.ts), so the preview is exactly what the sweep posts.
+// A template without {credit} gets a one-click way to add it (2026-12-01): Unstream's own wording
+// has it, but templates an artist wrote before it existed don't. All of that only for an account
+// the `imageCredits` flag lets in: otherwise Unstream's wording is shown without its credit line,
+// which prints nothing for them anyway.
+
+/** Unstream's wording for a kind, with its credit line only for an account that has credits. */
+function defaultsFor(kind: AutopostKind, credits: boolean): string[] {
+  return credits ? DEFAULT_TEMPLATES[kind] : DEFAULT_TEMPLATES[kind].map(withoutCreditLine);
+}
 
 const MAX_VARIANTS = 5;
 
 /** The variants a kind shows: the artist's own, or Unstream's until they edit them. */
-function variantsShown(kind: AutopostKind, templates: Partial<Record<AutopostKind, string[]>>): string[] {
-  return templates[kind] ?? DEFAULT_TEMPLATES[kind];
+function variantsShown(kind: AutopostKind, templates: Partial<Record<AutopostKind, string[]>>, credits: boolean): string[] {
+  return templates[kind] ?? defaultsFor(kind, credits);
 }
 
-export function PromoteTemplatesEditor({ templates, kindsOff, previewRelease, artist, takesTips, onChange, problems }: {
+export function PromoteTemplatesEditor({ templates, kindsOff, previewRelease, previewCredits, imageCredits = false, artist, takesTips, onChange, problems }: {
   /** Only kinds the artist has edited; the rest show Unstream's wording. */
   templates: Partial<Record<AutopostKind, string[]>>;
   kindsOff: AutopostKind[];
   previewRelease: TemplateRelease | null;
+  /**
+   * The credits the preview fills {credit} with: the newest release's cover for release posts,
+   * the artist's photo for support posts. Absent from a page loaded before they existed.
+   */
+  previewCredits?: { cover: string | null; photo: string | null } | null;
+  /** Whether this account has image credits (the `imageCredits` flag, answered by the server). */
+  imageCredits?: boolean;
   artist: { name: string; slug: string };
   takesTips: boolean;
   onChange: (next: { templates: Partial<Record<AutopostKind, string[]>>; kindsOff: AutopostKind[] }) => void;
@@ -35,15 +55,20 @@ export function PromoteTemplatesEditor({ templates, kindsOff, previewRelease, ar
 }) {
   const today = new Date().toISOString().slice(0, 10);
   const releaseVars = useMemo(
-    () => (previewRelease ? releaseTemplateVars(previewRelease, artist, { postDate: today, instagram: false }) : null),
-    [previewRelease, artist, today],
+    () => (previewRelease
+      ? withCredit(releaseTemplateVars(previewRelease, artist, { postDate: today, instagram: false }), previewCredits?.cover)
+      : null),
+    [previewRelease, previewCredits?.cover, artist, today],
   );
-  const supportVars = useMemo(() => supportTemplateVars(artist, { takesTips, instagram: false }), [artist, takesTips]);
+  const supportVars = useMemo(
+    () => withCredit(supportTemplateVars(artist, { takesTips, instagram: false }), previewCredits?.photo),
+    [artist, takesTips, previewCredits?.photo],
+  );
 
   const setVariants = (kind: AutopostKind, variants: string[]) => {
     const next = { ...templates };
     // Back to exactly Unstream's wording means "use the defaults", which keeps getting improvements.
-    if (variants.join('\n') === DEFAULT_TEMPLATES[kind].join('\n')) delete next[kind];
+    if (variants.join('\n') === defaultsFor(kind, imageCredits).join('\n')) delete next[kind];
     else next[kind] = variants;
     onChange({ templates: next, kindsOff });
   };
@@ -55,12 +80,16 @@ export function PromoteTemplatesEditor({ templates, kindsOff, previewRelease, ar
       <p className="text-xs text-text-muted">
         Facts in curly brackets are filled in for each post: <code>{'{title}'}</code>, <code>{'{type}'}</code>, <code>{'{date}'}</code>,{' '}
         <code>{'{year}'}</code>, <code>{'{age}'}</code>, <code>{'{where}'}</code>, <code>{'{price}'}</code>, <code>{'{link}'}</code>,{' '}
-        <code>{'{name}'}</code> and <code>{'{note}'}</code>. Anything in square brackets is left out when a fact inside it is missing,
-        so <code>{'{title}[, from {year}]'}</code> works for undated releases too.
+        <code>{'{name}'}</code>{imageCredits ? (
+          <>, <code>{'{note}'}</code> and <code>{'{credit}'}</code>, the credit of the image the post goes out with.</>
+        ) : (
+          <> and <code>{'{note}'}</code>.</>
+        )} Anything in square brackets is left out when a fact inside it is missing, so{' '}
+        <code>{'{title}[, from {year}]'}</code> works for undated releases too.
       </p>
       {AUTOPOST_KINDS.map(kind => {
         const on = !kindsOff.includes(kind);
-        const variants = variantsShown(kind, templates);
+        const variants = variantsShown(kind, templates, imageCredits);
         const vars = kind === 'support' ? supportVars : releaseVars;
         const edited = Boolean(templates[kind]);
         return (
@@ -110,6 +139,15 @@ export function PromoteTemplatesEditor({ templates, kindsOff, previewRelease, ar
                             {preview ?? 'Can’t be filled for your newest release, so the next template would be used.'}
                           </p>
                         ) : null}
+                        {imageCredits && variant.trim() && !usesCredit(variant) && (
+                          <button
+                            type="button"
+                            onClick={() => setVariants(kind, variants.map((v, j) => (j === i ? v.trimEnd() + CREDIT_LINE : v)))}
+                            className="text-xs text-link hover:underline"
+                          >
+                            Credit whoever made the image
+                          </button>
+                        )}
                       </div>
                     );
                   })}
@@ -121,7 +159,7 @@ export function PromoteTemplatesEditor({ templates, kindsOff, previewRelease, ar
                       </button>
                     )}
                     {edited && (
-                      <button type="button" onClick={() => setVariants(kind, DEFAULT_TEMPLATES[kind])} className="text-link hover:underline">
+                      <button type="button" onClick={() => setVariants(kind, defaultsFor(kind, imageCredits))} className="text-link hover:underline">
                         Back to Unstream’s wording
                       </button>
                     )}

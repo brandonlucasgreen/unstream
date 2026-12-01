@@ -46,7 +46,9 @@ import { endpoint, type EndpointResult, type SignedInRequest } from './http/endp
 import { fitsInstagram } from './autopost-media';
 import { bufferState, bufferToken, usableChannels, type BufferState } from './promote-buffer';
 import { AUTOPOST_NETWORK_LIMITS, isImageFirstNetwork } from '../shared/autopost-networks';
-import { releaseTemplateVars, renderTemplate, templateProblems } from '../shared/autopost-templates';
+import { releaseTemplateVars, renderTemplate, templateProblems, withCredit } from '../shared/autopost-templates';
+import { fitCredit, imageCredit } from './autopost-channel-post';
+import { canUseImageCredits } from './image-credits-access';
 import { isCampaignStep } from '../shared/campaign-steps';
 import { BANDCAMP_FRIDAY_DATES } from '../shared/bandcamp-friday';
 import { Sentry, withSentry } from '../lib/sentry';
@@ -107,6 +109,7 @@ function releaseShown(r: AutopostRelease) {
     datePrecision: r.datePrecision,
     status: r.status,
     artworkUrl: r.artworkUrl,
+    artworkCredit: r.artworkCredit,
     onBandcamp: r.sources.some(s => s.platform === 'bandcamp'),
     template: toTemplateRelease(r),
   };
@@ -177,10 +180,15 @@ function validatePosts(
       const broken = templateProblems(text);
       if (broken.length) found.push(...broken);
       else {
+        // Checked with the credit of the image it's saved with, as the sweep sends it: the
+        // credit is dropped before it takes a post over a network's length (fitCredit).
+        const credit = imageCredit(imageKey, { cover: ctx.release.artworkCredit, photo: ctx.artist.photoCredit, uploads: ctx.uploads });
         for (const imageFirst of [false, true]) {
-          const filled = renderTemplate(text, releaseTemplateVars(templateRelease, ctx.artist, { postDate: isDate(date) ? date : ctx.today, instagram: imageFirst }));
-          if (filled === null) { found.push('Uses a fact Unstream doesn’t have for this release'); break; }
+          const vars = releaseTemplateVars(templateRelease, ctx.artist, { postDate: isDate(date) ? date : ctx.today, instagram: imageFirst });
+          const fill = (c: string | null) => renderTemplate(text, withCredit(vars, c));
+          if (fill(credit) === null) { found.push('Uses a fact Unstream doesn’t have for this release'); break; }
           for (const service of ctx.services.filter(s => isImageFirstNetwork(s) === imageFirst)) {
+            const filled = fitCredit(service, credit, fill)!;
             if (filled.length > AUTOPOST_NETWORK_LIMITS[service]) found.push(`Too long for ${service} (${filled.length} of ${AUTOPOST_NETWORK_LIMITS[service]})`);
           }
         }
@@ -232,7 +240,7 @@ async function pageState(
 
   return {
     available: true,
-    artist: { name: artist.name, slug: artist.slug, photoUrl: artist.photoUrl },
+    artist: { name: artist.name, slug: artist.slug, photoUrl: artist.photoUrl, photoCredit: artist.photoCredit },
     today,
     // The connection and the organization, shared with autopost; the channels are each campaign's.
     buffer,
@@ -243,7 +251,7 @@ async function pageState(
     autopostOn: Boolean(settings?.enabled),
     pausedReason: settings?.pausedReason ?? null,
     releases: sorted.map(releaseShown),
-    uploads: uploads.map(u => ({ id: u.id, url: u.url, instagramOk: fitsInstagram(u) })),
+    uploads: uploads.map(u => ({ id: u.id, url: u.url, instagramOk: fitsInstagram(u), credit: u.credit })),
     bandcampFridays: BANDCAMP_FRIDAY_DATES,
     campaigns: campaigns.map(c => ({
       id: c.id,
@@ -314,6 +322,7 @@ async function handleRequest({ method, user, query, body }: SignedInRequest): Pr
         onBandcamp: release.sources.some(s => s.platform === 'bandcamp'),
         bandcampFridays: BANDCAMP_FRIDAY_DATES,
         images: { hasCover: Boolean(release.artworkUrl), hasPhoto: Boolean(artist.photoUrl), uploadIds: uploads.map(u => u.id) },
+        credits: await canUseImageCredits(user.email),
       });
       const history = await getAutopostHistory(artist.id, now);
       const autopost = autopostAround({ artist, settings, releases, history, uploads, campaigns }, { releaseId, dates: posts.map(p => p.date), campaignId: null }, now);

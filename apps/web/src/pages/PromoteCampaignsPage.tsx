@@ -274,9 +274,13 @@ export function PromoteCampaignsPage() {
   // The networks this campaign posts to, so the editor can check each post's length against them.
   const draftServices = [...new Set((draft?.channelIds ?? []).flatMap(id => serviceOf.get(id) ?? []))];
   const images: ImageChoice[] = [
-    ...(draftRelease?.artworkUrl ? [{ key: 'cover', url: draftRelease.artworkUrl, label: 'Cover art', instagramOk: true }] : []),
-    ...(loaded.artist.photoUrl ? [{ key: 'photo', url: loaded.artist.photoUrl, label: 'Your photo', instagramOk: true }] : []),
-    ...loaded.uploads.map((u, i) => ({ key: `upload:${u.id}`, url: u.url, label: `Upload ${i + 1}`, instagramOk: u.instagramOk })),
+    ...(draftRelease?.artworkUrl
+      ? [{ key: 'cover', url: draftRelease.artworkUrl, label: 'Cover art', instagramOk: true, credit: draftRelease.artworkCredit ?? null }]
+      : []),
+    ...(loaded.artist.photoUrl
+      ? [{ key: 'photo', url: loaded.artist.photoUrl, label: 'Your photo', instagramOk: true, credit: loaded.artist.photoCredit ?? null }]
+      : []),
+    ...loaded.uploads.map((u, i) => ({ key: `upload:${u.id}`, url: u.url, label: `Upload ${i + 1}`, instagramOk: u.instagramOk, credit: u.credit ?? null })),
   ];
 
   return (

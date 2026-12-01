@@ -90,6 +90,10 @@ export type PromotePage =
     recommendedPerWeek: number;
     takesTips: boolean;
     previewRelease: TemplateRelease | null;
+    /** Whether this account has image credits (the `imageCredits` flag). */
+    imageCredits?: boolean;
+    /** What the template preview fills {credit} with; null without image credits. */
+    previewCredits?: { cover: string | null; photo: string | null } | null;
     buffer: PromoteBuffer;
     today: string;
     comingUp: ScheduledPost[];
@@ -163,9 +167,21 @@ export interface PromoteAsset {
   height: number;
   /** Inside Instagram's 4:5 to 1.91:1 shape range. */
   instagramOk: boolean;
+  /** Who made it, as the artist wrote it: {credit} in posts that use it. */
+  credit: string | null;
+  /** Sent to Buffer as the image's alt text. */
+  altText: string | null;
 }
 
-export type PromoteAssets = { available: false } | { available: true; max: number; assets: PromoteAsset[] };
+export type PromoteAssets =
+  | { available: false }
+  | {
+    available: true;
+    max: number;
+    /** Whether this account has image credits (the `imageCredits` flag): credit and alt text per image. */
+    imageCredits?: boolean;
+    assets: PromoteAsset[];
+  };
 
 const assetsUrl = (slug: string) => `/api/artist-promote/assets?artist=${encodeURIComponent(slug)}`;
 
@@ -176,6 +192,11 @@ export function getPromoteAssets(token: string, slug: string): Promise<PromoteAs
 /** Upload one image, already resized and encoded by the browser, as base64. */
 export function uploadPromoteAsset(token: string, slug: string, base64: string): Promise<PromoteAssets> {
   return call(token, assetsUrl(slug), { method: 'POST', body: { data: base64 } });
+}
+
+/** An upload's credit and alt text; an empty string clears one. */
+export function savePromoteAssetDetails(token: string, slug: string, id: string, details: { credit: string; altText: string }): Promise<PromoteAssets> {
+  return call(token, `${assetsUrl(slug)}&id=${encodeURIComponent(id)}`, { method: 'PUT', body: details });
 }
 
 export function removePromoteAsset(token: string, slug: string, id: string): Promise<PromoteAssets> {
@@ -195,6 +216,8 @@ export interface CampaignRelease {
   datePrecision: string;
   status: 'announced' | 'released';
   artworkUrl: string | null;
+  /** The cover's credit, as its posts print {credit}. */
+  artworkCredit?: string | null;
   onBandcamp: boolean;
   /** The release as the template language reads it, for previews. */
   template: TemplateRelease;
@@ -236,7 +259,7 @@ export type CampaignsPage =
   | { available: false }
   | {
     available: true;
-    artist: { name: string; slug: string; photoUrl: string | null };
+    artist: { name: string; slug: string; photoUrl: string | null; photoCredit?: string | null };
     /** The artist's own date today, YYYY-MM-DD. */
     today: string;
     /** The Buffer connection and organization, shared with autopost; channels are per campaign. */
@@ -246,7 +269,7 @@ export type CampaignsPage =
     autopostOn: boolean;
     pausedReason: string | null;
     releases: CampaignRelease[];
-    uploads: { id: string; url: string; instagramOk: boolean }[];
+    uploads: { id: string; url: string; instagramOk: boolean; credit?: string | null }[];
     bandcampFridays: string[];
     campaigns: SavedCampaign[];
   };

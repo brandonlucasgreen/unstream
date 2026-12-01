@@ -5,6 +5,7 @@
 // and images always propose the same campaign, and tests pin every rule.
 
 import { addDays, daysBetween } from './autopost-plan';
+import { withoutCreditLine } from '../shared/autopost-templates';
 import {
   AFTER_RELEASE_STEPS,
   CAMPAIGN_STEPS,
@@ -29,6 +30,8 @@ export interface ProposalInput {
   onBandcamp: boolean;
   bandcampFridays: string[];
   images: { hasCover: boolean; hasPhoto: boolean; uploadIds: string[] };
+  /** Whether the artist has image credits: without, drafts leave out their credit line. */
+  credits: boolean;
 }
 
 export interface ProposedPost {
@@ -96,9 +99,10 @@ export function proposeCampaign(input: ProposalInput): ProposedPost[] {
 /** Pre-order wording only before release day while one is open; "no longer new" wording once it isn't. */
 function draftFor(step: Step, date: string, input: ProposalInput): string {
   const draft = CAMPAIGN_STEPS[step].draft;
-  if (input.preorderOpen && date < input.releaseDate) return draft.preorder;
-  if (draft.older && daysBetween(input.releaseDate, date) >= OLDER_AFTER_DAYS) return draft.older;
-  return draft.out;
+  const text = input.preorderOpen && date < input.releaseDate
+    ? draft.preorder
+    : draft.older && daysBetween(input.releaseDate, date) >= OLDER_AFTER_DAYS ? draft.older : draft.out;
+  return input.credits ? text : withoutCreditLine(text);
 }
 
 function earliestDay(input: ProposalInput): string {

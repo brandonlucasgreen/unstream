@@ -7,6 +7,7 @@ import { useReportArtistName } from '../hooks/useReportArtistName';
 import { PlatformIcon } from '../components/PlatformIcon';
 import { PLATFORMS } from '../../../../api/shared/platform-registry';
 import { formatReleaseDate, releaseTypeLabel } from '../../../../api/shared/release-display';
+import { MAX_CREDIT_LENGTH } from '../../../../api/shared/image-credit';
 import { sources } from '../services/sources';
 import { applyPendingOrder } from '../utils/releaseOrder';
 import type { SourceId } from '../types';
@@ -53,8 +54,24 @@ interface OwnerRelease {
   flaggedAgainst: { id: string; title: string } | null;
   /** Position in the artist's manual order, or null if this one has never been placed. */
   displayOrder: number | null;
+  /** The artist's line about it, {note} in Promote's posts. */
+  note: string | null;
+  /** Who made the cover, as the artist wrote it: {credit} in posts, and under it on its page. */
+  artworkCredit: string | null;
   sources: { platform: string; url: string }[];
 }
+
+/** What a save sends: only what changed. */
+interface ReleasePatch {
+  title?: string;
+  releaseDate?: string | null;
+  artworkUrl?: string | null;
+  note?: string | null;
+  artworkCredit?: string | null;
+}
+
+/** `releases.note`'s limit. */
+const MAX_NOTE_LENGTH = 280;
 
 interface CatalogState {
   last_catalogued_at: string | null;
@@ -84,6 +101,8 @@ export function ArtistReleasesPage() {
   const { slug } = useParams<{ slug: string }>();
   const { session } = useAuth();
   const [releases, setReleases] = useState<OwnerRelease[]>([]);
+  // Whether this account has artwork credits: the `imageCredits` flag, answered by the server.
+  const [imageCredits, setImageCredits] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   // Set when the releases themselves couldn't be loaded, as opposed to an action failing
@@ -104,12 +123,13 @@ export function ArtistReleasesPage() {
     setError(null);
 
     try {
-      const data = await apiRequest<{ releases?: OwnerRelease[]; catalog?: CatalogInfo | null; artistName?: string }>(
+      const data = await apiRequest<{ releases?: OwnerRelease[]; catalog?: CatalogInfo | null; artistName?: string; imageCredits?: boolean }>(
         session.access_token,
         `/api/artist-releases?slug=${encodeURIComponent(slug)}`,
         { failureMessage: status => `Failed to fetch (${status})` },
       );
       setReleases(data.releases || []);
+      setImageCredits(data.imageCredits === true);
       setCatalog(data.catalog ?? null);
       setArtistName(data.artistName);
       setLoadFailed(false);
@@ -255,6 +275,7 @@ export function ArtistReleasesPage() {
                 <ReleaseCard
                   key={release.id}
                   release={release}
+                  imageCredits={imageCredits}
                   editing={editingId === release.id}
                   actionLoading={actionLoading}
                   showReorder={ordered.length > 1}
@@ -515,6 +536,7 @@ function PlatformBadges({ items }: { items: { platform: string; url: string }[] 
 
 function ReleaseCard({
   release,
+  imageCredits,
   editing,
   actionLoading,
   showReorder,
@@ -530,6 +552,7 @@ function ReleaseCard({
   onAddLink,
 }: {
   release: OwnerRelease;
+  imageCredits: boolean;
   editing: boolean;
   actionLoading: string | null;
   showReorder: boolean;
@@ -541,7 +564,7 @@ function ReleaseCard({
   onHide: () => void;
   onDismiss: () => void;
   onMerge: (keepId: string, dropId: string) => void;
-  onUpdate: (patch: { title?: string; releaseDate?: string | null; artworkUrl?: string | null }) => void;
+  onUpdate: (patch: ReleasePatch) => void;
   onAddLink: (platform: string, url: string) => Promise<boolean>;
 }) {
   const busy = (key: string) => actionLoading === key;
@@ -603,6 +626,9 @@ function ReleaseCard({
           </div>
           {meta && <p className="text-xs text-text-muted">{meta}</p>}
           <PlatformBadges items={release.sources} />
+          {imageCredits && release.artworkCredit && (
+            <p className="mt-1 text-xs text-text-muted truncate" title={release.artworkCredit}>{release.artworkCredit}</p>
+          )}
         </div>
       </div>
 
@@ -653,6 +679,7 @@ function ReleaseCard({
       {editing && (
         <EditReleaseForm
           release={release}
+          imageCredits={imageCredits}
           busy={busy(`update-${release.id}`)}
           linkBusy={busy(`addlink-${release.id}`)}
           onSave={onUpdate}
@@ -665,20 +692,24 @@ function ReleaseCard({
 
 function EditReleaseForm({
   release,
+  imageCredits,
   busy,
   linkBusy,
   onSave,
   onAddLink,
 }: {
   release: OwnerRelease;
+  imageCredits: boolean;
   busy: boolean;
   linkBusy: boolean;
-  onSave: (patch: { title?: string; releaseDate?: string | null; artworkUrl?: string | null }) => void;
+  onSave: (patch: ReleasePatch) => void;
   onAddLink: (platform: string, url: string) => Promise<boolean>;
 }) {
   const [title, setTitle] = useState(release.title);
   const [releaseDate, setReleaseDate] = useState(release.releaseDate ?? '');
   const [artworkUrl, setArtworkUrl] = useState(release.artworkUrl ?? '');
+  const [note, setNote] = useState(release.note ?? '');
+  const [artworkCredit, setArtworkCredit] = useState(release.artworkCredit ?? '');
   const [linkPlatform, setLinkPlatform] = useState<string>(PLATFORM_OPTIONS[0]?.id ?? '');
   const [linkUrl, setLinkUrl] = useState('');
   const [linkStatus, setLinkStatus] = useState<{ ok: boolean; message: string } | null>(null);
@@ -730,12 +761,47 @@ function EditReleaseForm({
           placeholder="https://..."
           className="w-full px-3 py-2 rounded-lg bg-bg-secondary border border-border/50 text-text-primary text-sm focus:outline-none focus:ring-2 focus:ring-accent-primary/50"
         />
+        {imageCredits && (
+          <>
+            <label htmlFor={`edit-credit-${release.id}`} className="block text-xs font-medium text-text-muted">Artwork credit</label>
+            <input
+              id={`edit-credit-${release.id}`}
+              type="text"
+              value={artworkCredit}
+              maxLength={MAX_CREDIT_LENGTH}
+              onChange={e => setArtworkCredit(e.target.value)}
+              placeholder="Cover art by Jane Doe"
+              aria-describedby={`edit-credit-hint-${release.id}`}
+              className="w-full px-3 py-2 rounded-lg bg-bg-secondary border border-border/50 text-text-primary text-sm focus:outline-none focus:ring-2 focus:ring-accent-primary/50"
+            />
+            <p id={`edit-credit-hint-${release.id}`} className="text-xs text-text-muted">
+              Who made the cover, written how they’d like it. Shown under the cover on its release page, and in your Promote posts
+              as <code>{'{credit}'}</code>.
+            </p>
+          </>
+        )}
+        <label htmlFor={`edit-note-${release.id}`} className="block text-xs font-medium text-text-muted">A line about it</label>
+        <textarea
+          id={`edit-note-${release.id}`}
+          value={note}
+          maxLength={MAX_NOTE_LENGTH}
+          rows={2}
+          onChange={e => setNote(e.target.value)}
+          placeholder="Recorded in a week in my parents’ basement."
+          aria-describedby={`edit-note-hint-${release.id}`}
+          className="w-full px-3 py-2 rounded-lg bg-bg-secondary border border-border/50 text-text-primary text-sm focus:outline-none focus:ring-2 focus:ring-accent-primary/50"
+        />
+        <p id={`edit-note-hint-${release.id}`} className="text-xs text-text-muted">
+          Optional. Used in your Promote posts as <code>{'{note}'}</code>: where it was made, what it’s about.
+        </p>
         <button
           onClick={() =>
             onSave({
               title: title.trim() !== release.title ? title.trim() : undefined,
               releaseDate: releaseDate !== (release.releaseDate ?? '') ? releaseDate || null : undefined,
               artworkUrl: artworkUrl !== (release.artworkUrl ?? '') ? artworkUrl || null : undefined,
+              note: note.trim() !== (release.note ?? '') ? note.trim() || null : undefined,
+              artworkCredit: imageCredits && artworkCredit.trim() !== (release.artworkCredit ?? '') ? artworkCredit.trim() || null : undefined,
             })
           }
           disabled={busy}

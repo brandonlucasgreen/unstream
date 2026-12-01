@@ -38,8 +38,13 @@ import { FLAGS_HASH_KEY as SHARED_FLAGS_HASH_KEY, flagIsOn } from '../shared/tip
  * `releaseAutopost` gates release autopost and release campaigns end to end
  * (docs/specs/release-autopost-spec.md): every endpoint, the Promote tab, and the sweep that
  * posts. Off, only the admin account can reach any of it (`canUseReleaseAutopost`).
+ *
+ * `imageCredits` gates image credits and upload alt text (migration 20261201120000): the fields
+ * on the Asset library, Manage Releases and the Edit page, the endpoints that write them, and
+ * {credit} and alt text in what the sweep sends. Off, only the admin account gets them
+ * (`canUseImageCredits`).
  */
-export const FEATURE_FLAGS = ['tipsArtists', 'tipsFans', 'curatorPosts', 'releaseAutopost'] as const;
+export const FEATURE_FLAGS = ['tipsArtists', 'tipsFans', 'curatorPosts', 'releaseAutopost', 'imageCredits'] as const;
 
 export type FeatureFlag = (typeof FEATURE_FLAGS)[number];
 

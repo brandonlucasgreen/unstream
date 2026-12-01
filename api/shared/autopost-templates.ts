@@ -37,8 +37,34 @@ export const AUTOPOST_KINDS: readonly AutopostKind[] = [
 ];
 
 export const TEMPLATE_VARIABLES = [
-  'name', 'title', 'type', 'date', 'year', 'age', 'where', 'price', 'link', 'note',
+  'name', 'title', 'type', 'date', 'year', 'age', 'where', 'price', 'link', 'note', 'credit',
 ] as const;
+
+/**
+ * Put at the end of every default template: the image's credit on a line of its own, dropped
+ * when the image has none (or the post goes out without one). {credit} is a fact about the
+ * image, not the release, so the functions below never fill it: whoever picks the image adds it
+ * (`withCredit`).
+ */
+export const CREDIT_LINE = '[\n\n{credit}]';
+
+/** The facts with the credit of the image the post goes out with, or with none. */
+export function withCredit(vars: TemplateVars, credit: string | null | undefined): TemplateVars {
+  return { ...vars, credit: credit?.trim() || null };
+}
+
+/**
+ * A default template or campaign draft without its credit line, for an account the
+ * `imageCredits` flag keeps out: it would print nothing for them, but they'd see it in the editor.
+ */
+export function withoutCreditLine(template: string): string {
+  return template.endsWith(CREDIT_LINE) ? template.slice(0, -CREDIT_LINE.length) : template;
+}
+
+/** Whether a template prints the image's credit anywhere. */
+export function usesCredit(template: string): boolean {
+  return /\{\s*credit\s*\}/.test(template);
+}
 
 export type TemplateVariable = typeof TEMPLATE_VARIABLES[number];
 export type TemplateVars = Partial<Record<TemplateVariable, string | null>>;
@@ -284,32 +310,32 @@ export function supportTemplateVars(artist: TemplateArtist, options: { takesTips
  */
 export const DEFAULT_TEMPLATES: Record<AutopostKind, string[]> = {
   bandcamp_friday: [
-    'It’s Bandcamp Friday: Bandcamp waives its revenue share today, so more of what you pay comes to me. {title}[ ({type})] is there: {link}',
-    'Bandcamp Friday today. If you’ve been meaning to pick up {title}, today more of it comes to me: {link}',
+    'It’s Bandcamp Friday: Bandcamp waives its revenue share today, so more of what you pay comes to me. {title}[ ({type})] is there: {link}' + CREDIT_LINE,
+    'Bandcamp Friday today. If you’ve been meaning to pick up {title}, today more of it comes to me: {link}' + CREDIT_LINE,
   ],
   release_day: [
-    '{title}[, my new {type},] is out today! [{note} ]Find it on {where}: {link}',
-    'My new release {title} is out today on {where}. {link}',
+    '{title}[, my new {type},] is out today! [{note} ]Find it on {where}: {link}' + CREDIT_LINE,
+    'My new release {title} is out today on {where}. {link}' + CREDIT_LINE,
   ],
   preorder: [
-    '{title}[, my new {type},] comes out {date}. [{note} ]Pre-order it on {where}: {link}',
-    'Coming soon: {title}. You can pre-order it now on {where}: {link}',
+    '{title}[, my new {type},] comes out {date}. [{note} ]Pre-order it on {where}: {link}' + CREDIT_LINE,
+    'Coming soon: {title}. You can pre-order it now on {where}: {link}' + CREDIT_LINE,
   ],
   out_now: [
-    '{title}[, my new {type},] is out now. [{note} ]Find it on {where}: {link}',
-    'New from me: {title}, out now on {where}. {link}',
+    '{title}[, my new {type},] is out now. [{note} ]Find it on {where}: {link}' + CREDIT_LINE,
+    'New from me: {title}, out now on {where}. {link}' + CREDIT_LINE,
   ],
   still_new: [
-    '{title} came out {date}. [{note} ]If you haven’t heard it yet, it’s on {where}: {link}',
-    'In case you missed it: my new release {title} is on {where}. {link}',
+    '{title} came out {date}. [{note} ]If you haven’t heard it yet, it’s on {where}: {link}' + CREDIT_LINE,
+    'In case you missed it: my new release {title} is on {where}. {link}' + CREDIT_LINE,
   ],
   catalogue: [
-    'From the archives: {title}[ ({year})]. [{note} ]It’s on {where}: {link}',
-    '{title}[ came out {age}]. [{note} ]Listen and buy it on {where}: {link}',
-    'From the archives: {title}, on {where}. {link}',
+    'From the archives: {title}[ ({year})]. [{note} ]It’s on {where}: {link}' + CREDIT_LINE,
+    '{title}[ came out {age}]. [{note} ]Listen and buy it on {where}: {link}' + CREDIT_LINE,
+    'From the archives: {title}, on {where}. {link}' + CREDIT_LINE,
   ],
   support: [
-    'If you want to support me directly, here’s how, and how much reaches me each way: {link}',
-    'The best ways to support my music: {link}',
+    'If you want to support me directly, here’s how, and how much reaches me each way: {link}' + CREDIT_LINE,
+    'The best ways to support my music: {link}' + CREDIT_LINE,
   ],
 };

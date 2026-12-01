@@ -41,7 +41,7 @@ Where the suites live and what CI runs is in the root `CLAUDE.md`, "Testing". Fo
 
 ## Feature flags: the server decides, everywhere
 
-Flags (`FEATURE_FLAGS` in `api/functions/feature-flags.ts`, switched at `/admin/flags`) are read only on the server, from Redis, and fail closed. Each one has a gate function the endpoints share (`canUseReleaseAutopost`, `canUseCuratorPosts`, `canSetUpTips` + `tipsArtists`) that lets the admin in always and everyone else once the flag is on.
+Flags (`FEATURE_FLAGS` in `api/functions/feature-flags.ts`, switched at `/admin/flags`) are read only on the server, from Redis, and fail closed. Each one has a gate function the endpoints share (`canUseReleaseAutopost`, `canUseCuratorPosts`, `canSetUpTips` + `tipsArtists`, `canUseImageCredits`) that lets the admin in always and everyone else once the flag is on.
 
 **No browser surface of a flagged feature may decide visibility with `isAdmin`.** Every entry point (a button, a nav item, a link, a page) asks the server, which answers with that same gate function, typically a cheap `?summary=1` returning `{ available }` (`/api/tips/settings?summary=1`, `/api/artist-promote?summary=1`). `isAdmin` in the browser is only for tools with no flag that will never open to anyone else (`/admin/*`, merge selection, the catalogue button). The admin still sees the feature with the flag off, because the gate function lets them in, so you lose nothing by asking.
 

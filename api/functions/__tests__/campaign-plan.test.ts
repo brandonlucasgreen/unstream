@@ -4,7 +4,7 @@
 import { describe, it, expect } from 'vitest';
 import { MIN_DAYS_APART, proposeCampaign, type ProposalInput } from '../campaign-plan';
 import { daysBetween } from '../autopost-plan';
-import { renderTemplate, templateProblems } from '../../shared/autopost-templates';
+import { CREDIT_LINE, renderTemplate, templateProblems } from '../../shared/autopost-templates';
 import { CAMPAIGN_STEPS } from '../../shared/campaign-steps';
 
 const input = (over: Partial<ProposalInput> = {}): ProposalInput => ({
@@ -16,6 +16,7 @@ const input = (over: Partial<ProposalInput> = {}): ProposalInput => ({
   onBandcamp: true,
   bandcampFridays: ['2026-12-04', '2027-01-01'],
   images: { hasCover: true, hasPhoto: true, uploadIds: [] },
+  credits: true,
   ...over,
 });
 
@@ -103,6 +104,11 @@ describe('the timeline', () => {
 });
 
 describe('the drafts', () => {
+  it('end with the image’s credit line, left out while the imageCredits flag keeps the artist out', () => {
+    for (const p of proposeCampaign(input())) expect(p.text.endsWith(CREDIT_LINE), p.text).toBe(true);
+    for (const p of proposeCampaign(input({ credits: false }))) expect(p.text).not.toContain('{credit}');
+  });
+
   it('ask for pre-orders only before release day, while a pre-order is open', () => {
     const posts = proposeCampaign(input());
     expect(posts.find(p => p.step === 'announce')!.text).toMatch(/pre-order/i);

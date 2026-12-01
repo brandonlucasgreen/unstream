@@ -29,6 +29,10 @@ const FLAG_COPY: Record<string, { title: string; caption: string }> = {
     title: 'Release autopost',
     caption: 'verified artists can schedule posts about their releases to Buffer; off, only the admin can',
   },
+  imageCredits: {
+    title: 'Image credits',
+    caption: 'artists can credit whoever made their cover, photo and uploads, and give uploads alt text; off, only the admin can',
+  },
 };
 
 export function AdminFlagsPage() {

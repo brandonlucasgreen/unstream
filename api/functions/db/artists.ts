@@ -35,6 +35,8 @@ interface ArtistProfile {
   // False when the artist turned bios off — search then shows none, not a third party's.
   showBio: boolean;
   customImageUrl?: string;
+  /** Who took the artist's photo, as they wrote it. */
+  imageCredit?: string;
   websiteUrl?: string;
   featuredEmbed?: string;
   verified: boolean;
@@ -96,6 +98,7 @@ interface LinkRow {
 export interface ArtistProfileRow {
   bio: string | null;
   custom_image_url: string | null;
+  image_credit: string | null;
   featured_embed: string | null;
   verified_at: string | null;
   link_dividers: number[] | null;
@@ -140,7 +143,7 @@ export async function getArtistProfileBySlug(slug: string): Promise<ArtistProfil
     const { data, error } = await client
       .from('artists')
       .select(
-        '*, artist_profiles ( bio, custom_image_url, featured_embed, verified_at, link_dividers, section_order ),' +
+        '*, artist_profiles ( bio, custom_image_url, image_credit, featured_embed, verified_at, link_dividers, section_order ),' +
         ' artist_links ( * )'
       )
       .eq('slug', slug)
@@ -322,7 +325,7 @@ export async function getArtistBySlug(
       row.match_confidence === 'claimed'
         ? client
             .from('artist_profiles')
-            .select('bio, show_bio, custom_image_url, website_url, featured_embed, verified_at, link_dividers, section_order')
+            .select('bio, show_bio, custom_image_url, image_credit, website_url, featured_embed, verified_at, link_dividers, section_order')
             .eq('artist_id', row.id)
             .single()
         : Promise.resolve({ data: null }),
@@ -341,6 +344,8 @@ interface ProfileRow {
   bio: string | null;
   show_bio: boolean | null;
   custom_image_url: string | null;
+  // Read only for a single artist (the edit page); the batched search lookup leaves it out.
+  image_credit?: string | null;
   website_url: string | null;
   featured_embed: string | null;
   verified_at: string | null;
@@ -367,6 +372,7 @@ function artistRowToResult(row: ArtistRow, links: LinkRow[], profileData: Profil
       // `!== false`: absent (a pre-migration read) means the default, on.
       showBio: profileData.show_bio !== false,
       customImageUrl: profileData.custom_image_url || undefined,
+      imageCredit: profileData.image_credit || undefined,
       websiteUrl: profileData.website_url || undefined,
       featuredEmbed: profileData.featured_embed || undefined,
       verified: !!profileData.verified_at,

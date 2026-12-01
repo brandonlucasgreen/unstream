@@ -2,7 +2,7 @@
 // (docs/specs/release-autopost-spec.md, "Networks", "Links" and "Pictures").
 
 import { describe, it, expect } from 'vitest';
-import { buildChannelPost, imageAltText, variantsFor, type ChannelPostInput } from '../autopost-channel-post';
+import { buildCampaignChannelPost, buildChannelPost, imageAltText, imageCredit, variantsFor, type ChannelPostInput } from '../autopost-channel-post';
 import { DEFAULT_TEMPLATES } from '../../shared/autopost-templates';
 
 const input = (over: Partial<ChannelPostInput> = {}): ChannelPostInput => ({
@@ -19,7 +19,7 @@ const input = (over: Partial<ChannelPostInput> = {}): ChannelPostInput => ({
   },
   templates: null,
   takesTips: false,
-  image: { url: 'https://cards.unstream.stream/autopost/abc.jpg', width: 1200, height: 1200, altText: 'Cover art for Ruined Castle by Kid Lightbulbs' },
+  image: { url: 'https://cards.unstream.stream/autopost/abc.jpg', width: 1200, height: 1200, altText: 'Cover art for Ruined Castle by Kid Lightbulbs', credit: null },
   imageFitsInstagram: true,
   tagId: 'tag1',
   ...over,
@@ -114,3 +114,47 @@ describe('imageAltText', () => {
     expect(imageAltText('photo', 'Kid Lightbulbs', null)).toBe('Photo of Kid Lightbulbs');
   });
 });
+
+describe('image credits', () => {
+  const credited = (credit: string | null) => ({ ...input().image!, credit });
+
+  it('credits the image the post goes out with, on its own line', () => {
+    const post = buildChannelPost(input({ image: credited('Cover art by Jane Doe') }));
+    expect(post.ok && post.text).toBe(
+      'From the archives: Ruined Castle, on Bandcamp. https://unstream.stream/a/kid-lightbulbs/ruined-castle\n\nCover art by Jane Doe',
+    );
+  });
+
+  it('credits nobody when the image couldn’t be copied', () => {
+    const post = buildChannelPost(input({ image: null }));
+    expect(post.ok && post.text).not.toContain('Jane');
+  });
+
+  it('drops the credit rather than lose the post to a network’s length', () => {
+    const long = 'Cover art by ' + 'Jane Doe and friends, '.repeat(9);
+    const post = buildChannelPost(input({ image: credited(long.trim()) }));
+    expect(post.ok).toBe(true);
+    expect(post.ok && post.text).not.toContain('Cover art by');
+  });
+
+  it('does the same for a campaign post', () => {
+    const base = input();
+    const campaign = (credit: string | null) => buildCampaignChannelPost({
+      at: base.slot.at, date: base.slot.date, text: '{title} is out.[\n\n{credit}]', channel: base.channel, artist: base.artist,
+      release: base.release!, image: credited(credit), imageFitsInstagram: true, tagId: 'tag1',
+    });
+    expect(campaign('Photo by Alex').ok && (campaign('Photo by Alex') as { text: string }).text).toBe('Ruined Castle is out.\n\nPhoto by Alex');
+    expect(campaign(null).ok && (campaign(null) as { text: string }).text).toBe('Ruined Castle is out.');
+  });
+
+  it('finds the credit for each kind of image', () => {
+    const credits = { cover: 'Art by A', photo: 'Photo by B', uploads: [{ id: 'u1', credit: 'Photo by C' }, { id: 'u2', credit: null }] };
+    expect(imageCredit('cover', credits)).toBe('Art by A');
+    expect(imageCredit('cover:r1', credits)).toBe('Art by A');
+    expect(imageCredit('photo', credits)).toBe('Photo by B');
+    expect(imageCredit('upload:u1', credits)).toBe('Photo by C');
+    expect(imageCredit('upload:u2', credits)).toBeNull();
+    expect(imageCredit(null, credits)).toBeNull();
+  });
+});
+

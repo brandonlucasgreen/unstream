@@ -89,6 +89,10 @@ export interface OwnerReleaseItem {
   flaggedAgainst: { id: string; title: string } | null;
   /** Position in the artist's manual order, or null if they haven't arranged this one. */
   displayOrder: number | null;
+  /** The artist's line about it, {note} in Promote's posts. */
+  note: string | null;
+  /** Who made the cover, as the artist wrote it. */
+  artworkCredit: string | null;
   sources: { platform: string; url: string }[];
 }
 
@@ -109,7 +113,8 @@ export async function getArtistReleasesForOwner(artistId: string): Promise<Owner
       .from('releases')
       .select(
         'id, title, slug, release_type, release_date, date_precision, artwork_url, is_hidden,' +
-        ' needs_review, flagged_against_release_id, display_order, release_sources ( platform, url )'
+        ' needs_review, flagged_against_release_id, display_order, note, artwork_credit,' +
+        ' release_sources ( platform, url )'
       )
       .eq('artist_id', artistId)
       .order('display_order', { ascending: true, nullsFirst: false })
@@ -133,6 +138,8 @@ export async function getArtistReleasesForOwner(artistId: string): Promise<Owner
       needs_review: boolean;
       flagged_against_release_id: string | null;
       display_order: number | null;
+      note: string | null;
+      artwork_credit: string | null;
       release_sources: { platform: string; url: string }[] | null;
     };
 
@@ -157,6 +164,8 @@ export async function getArtistReleasesForOwner(artistId: string): Promise<Owner
           ? { id: r.flagged_against_release_id, title: titleById.get(r.flagged_against_release_id)! }
           : null,
       displayOrder: r.display_order,
+      note: r.note,
+      artworkCredit: r.artwork_credit,
       sources: (r.release_sources || []).map(s => ({ platform: s.platform, url: s.url })),
     }));
   } catch (error) {
@@ -211,6 +220,10 @@ export interface ReleaseFieldPatch {
   /** null clears the date entirely; omit the key to leave it untouched. */
   releaseDate?: string | null;
   artworkUrl?: string | null;
+  /** The artist's line about the release ({note}); null clears it. */
+  note?: string | null;
+  /** Who made the cover; null clears it. */
+  artworkCredit?: string | null;
 }
 
 /**
@@ -263,6 +276,16 @@ export async function updateArtistReleaseFields(
   if (patch.artworkUrl !== undefined) {
     update.artwork_url = patch.artworkUrl;
     curated.add('artwork_url');
+  }
+  // Ingest never writes either of these, but they're the artist's words, so they're marked as
+  // theirs like every other field here (the release-autopost migration's note on `note`).
+  if (patch.note !== undefined) {
+    update.note = patch.note;
+    curated.add('note');
+  }
+  if (patch.artworkCredit !== undefined) {
+    update.artwork_credit = patch.artworkCredit;
+    curated.add('artwork_credit');
   }
 
   if (Object.keys(update).length === 0) return true;

@@ -7,10 +7,12 @@ const mocks = vi.hoisted(() => ({
   resolveAccountRequest: vi.fn(),
   sessionMissingSecondFactor: vi.fn(),
   canUseReleaseAutopost: vi.fn(),
+  canUseImageCredits: vi.fn(),
   getAutopostArtist: vi.fn(),
   listAssets: vi.fn(),
   addAsset: vi.fn(),
   removeAsset: vi.fn(),
+  updateAssetDetails: vi.fn(),
   storeImageBytes: vi.fn(),
 }));
 
@@ -24,9 +26,11 @@ vi.mock('../middleware', async importOriginal => ({
   sessionMissingSecondFactor: mocks.sessionMissingSecondFactor,
 }));
 vi.mock('../release-autopost-access', () => ({ canUseReleaseAutopost: mocks.canUseReleaseAutopost }));
+vi.mock('../image-credits-access', () => ({ canUseImageCredits: mocks.canUseImageCredits }));
 vi.mock('../release-autopost-db', () => ({ getAutopostArtist: mocks.getAutopostArtist }));
 vi.mock('../promote-assets-db', () => ({
-  listAssets: mocks.listAssets, addAsset: mocks.addAsset, removeAsset: mocks.removeAsset, MAX_ASSETS: 12,
+  listAssets: mocks.listAssets, addAsset: mocks.addAsset, removeAsset: mocks.removeAsset,
+  updateAssetDetails: mocks.updateAssetDetails, MAX_ASSETS: 12,
 }));
 vi.mock('../autopost-media', async importOriginal => ({
   ...(await importOriginal<typeof import('../autopost-media')>()),
@@ -60,6 +64,7 @@ describe('/api/artist-promote/assets', () => {
     mocks.resolveAccountRequest.mockResolvedValue({ key: 'user:user-1', user: { userId: 'user-1', email: 'a@example.com' } });
     mocks.sessionMissingSecondFactor.mockResolvedValue(false);
     mocks.canUseReleaseAutopost.mockResolvedValue(true);
+    mocks.canUseImageCredits.mockResolvedValue(true);
     mocks.getAutopostArtist.mockResolvedValue({ id: 'artist-1', slug: 'kid-lightbulbs', name: 'K', photoUrl: null, verifiedOwnerId: 'user-1' });
     mocks.listAssets.mockResolvedValue([]);
     mocks.storeImageBytes.mockResolvedValue({ key: 'promote/artist-1/h.jpg', url: 'https://cards.unstream.stream/promote/artist-1/h.jpg', contentType: 'image/jpeg', width: 2048, height: 1024 });
@@ -98,6 +103,48 @@ describe('/api/artist-promote/assets', () => {
     mocks.removeAsset.mockResolvedValue(false);
     expect((await call('DELETE', { id: 'x' })).statusCode).toBe(404);
     expect(mocks.removeAsset).toHaveBeenCalledWith(expect.anything(), 'artist-1', 'x', expect.any(Date));
+  });
+
+  describe('credit and alt text', () => {
+    const ID = '0b8f3c2e-5d1a-4c7b-9e2f-1a2b3c4d5e6f';
+
+    it('saves them tidied to one line, without needing the bucket', async () => {
+      delete process.env.SOCIAL_CARDS_BUCKET;
+      mocks.updateAssetDetails.mockResolvedValue(true);
+      mocks.listAssets.mockResolvedValue([{ ...asset(ID), credit: 'Photo by Jane Doe', altText: 'The band on a roof' }]);
+      const res = await call('PUT', { id: ID }, { credit: '  Photo by\nJane Doe ', altText: 'The band on a roof' });
+      expect(res.statusCode).toBe(200);
+      expect(mocks.updateAssetDetails).toHaveBeenCalledWith('artist-1', ID, { credit: 'Photo by Jane Doe', altText: 'The band on a roof' });
+      expect(JSON.parse(res.body).assets[0]).toMatchObject({ credit: 'Photo by Jane Doe', altText: 'The band on a roof' });
+    });
+
+    it('clears one sent empty and leaves one not sent alone', async () => {
+      mocks.updateAssetDetails.mockResolvedValue(true);
+      await call('PUT', { id: ID }, { credit: '' });
+      expect(mocks.updateAssetDetails).toHaveBeenCalledWith('artist-1', ID, { credit: null, altText: undefined });
+    });
+
+    it('refuses a credit too long to be one line, or that isn’t text', async () => {
+      expect((await call('PUT', { id: ID }, { credit: 'x'.repeat(121) })).statusCode).toBe(400);
+      expect((await call('PUT', { id: ID }, { altText: 42 })).statusCode).toBe(400);
+      expect(mocks.updateAssetDetails).not.toHaveBeenCalled();
+    });
+
+    it('are neither offered nor saved while the imageCredits flag keeps this account out', async () => {
+      mocks.canUseImageCredits.mockResolvedValue(false);
+      mocks.listAssets.mockResolvedValue([{ ...asset(ID), credit: 'Photo by Jane Doe', altText: 'A roof' }]);
+      const body = JSON.parse((await call('GET')).body);
+      expect(body.imageCredits).toBe(false);
+      expect(body.assets[0]).toMatchObject({ credit: null, altText: null });
+      expect((await call('PUT', { id: ID }, { credit: 'A' })).statusCode).toBe(403);
+      expect(mocks.updateAssetDetails).not.toHaveBeenCalled();
+    });
+
+    it('only on the artist’s own images, by a real id', async () => {
+      expect((await call('PUT', { id: 'x' }, { credit: 'A' })).statusCode).toBe(400);
+      mocks.updateAssetDetails.mockResolvedValue(false);
+      expect((await call('PUT', { id: ID }, { credit: 'A' })).statusCode).toBe(404);
+    });
   });
 
   it('says uploads aren’t available when the bucket isn’t configured', async () => {

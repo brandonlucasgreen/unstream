@@ -15,6 +15,11 @@ export interface ArtistNav {
   artists: Array<{ name: string; slug: string }>;
   tips: boolean;
   promote: boolean;
+  /**
+   * Not a menu item: whether this account has image credits (the `imageCredits` flag), read by
+   * the Edit page to offer a photo credit.
+   */
+  imageCredits: boolean;
 }
 
 const STORAGE_KEY = 'unstream:artist-nav';
@@ -26,7 +31,10 @@ function readStored(userId: string): ArtistNav | null {
     const raw = sessionStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
     const stored = JSON.parse(raw) as { userId?: string; nav?: ArtistNav };
-    return stored.userId === userId && stored.nav && Array.isArray(stored.nav.artists) ? stored.nav : null;
+    // An answer stored before `imageCredits` existed is asked again rather than read as "no".
+    return stored.userId === userId && stored.nav && Array.isArray(stored.nav.artists) && typeof stored.nav.imageCredits === 'boolean'
+      ? stored.nav
+      : null;
   } catch {
     return null;
   }

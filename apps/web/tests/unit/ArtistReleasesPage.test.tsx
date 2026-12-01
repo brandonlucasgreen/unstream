@@ -55,12 +55,12 @@ function renderPage() {
   );
 }
 
-function setupFetchMock(releases: unknown[], catalog?: unknown) {
+function setupFetchMock(releases: unknown[], catalog?: unknown, imageCredits = false) {
   mockFetch.mockReset();
   mockFetch.mockImplementation((url: string, init?: RequestInit) => {
     if (!init || init.method === undefined) {
       // GET
-      return Promise.resolve({ ok: true, json: async () => ({ releases, catalog }) });
+      return Promise.resolve({ ok: true, json: async () => ({ releases, catalog, imageCredits }) });
     }
     return Promise.resolve({ ok: true, json: async () => ({ success: true }) });
   });
@@ -205,6 +205,28 @@ describe('ArtistReleasesPage', () => {
 
     await waitFor(() => expect(screen.getByText(/Couldn't add that link/)).toBeTruthy());
     expect(urlInput.value).toBe('https://subvert.fm/a/b');
+  });
+
+  // Behind the imageCredits flag: the field follows the server's answer, never isAdmin.
+  it('offers the artwork credit to a non-admin once the server says yes, and only then', async () => {
+    setupFetchMock([releaseItem({ artworkCredit: 'Cover art by Jane Doe' })]);
+    renderPage();
+    fireEvent.click(await screen.findByText('Edit / add link'));
+    expect(screen.queryByLabelText('Artwork credit')).toBeNull();
+    expect(screen.queryByText('Cover art by Jane Doe')).toBeNull();
+    cleanup();
+
+    setupFetchMock([releaseItem({ artworkCredit: 'Cover art by Jane Doe' })], undefined, true);
+    renderPage();
+    fireEvent.click(await screen.findByText('Edit / add link'));
+    const field = screen.getByLabelText('Artwork credit') as HTMLInputElement;
+    expect(field.value).toBe('Cover art by Jane Doe');
+    fireEvent.change(field, { target: { value: 'Art by Sam Lee' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes to Ruined Castle' }));
+    await waitFor(() => {
+      const save = mockFetch.mock.calls.find(c => c[1]?.method === 'POST');
+      expect(JSON.parse(save![1].body)).toMatchObject({ action: 'update', artworkCredit: 'Art by Sam Lee' });
+    });
   });
 
   it('shows an empty state when there is nothing catalogued', async () => {
