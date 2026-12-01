@@ -1,0 +1,11 @@
+# Known / accepted QA findings. One key per line, exactly as printed in [brackets] after a
+# FINDING. A listed finding is still printed (as KNOWN) but no longer fails its pass.
+# Add a comment saying why it's accepted, and remove the line once the underlying issue is
+# fixed, so a regression gets caught again.
+#
+# Only a human decides what goes in this file. An agent may propose an entry in a PR, saying
+# why, but never adds one to get its own PR through.
+
+# Even's public search-only Algolia key, committed on purpose (see comments in both files).
+security:secret:algolia-api-key:apps/web/server/search/even.ts
+security:secret:algolia-api-key:api/functions/search-sources.ts
