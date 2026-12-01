@@ -1,7 +1,10 @@
 // Pure utility functions and types extracted from search-sources.ts
 // No HTTP, cache, or database dependencies.
 
-import { bandcampSubdomainOf, bandcampSubdomainConflicts, nameMatchIsSameArtist } from '../shared/bandcamp-identity';
+import {
+  bandcampSubdomainOf, bandcampSubdomainConflicts, sameArtistByEvidence, cardEvidence, musicBrainzEvidence,
+  type EvidenceMusicBrainz,
+} from '../shared/bandcamp-identity';
 import { makeBio, pickBio, type ArtistBio } from '../shared/artist-bio';
 import { normalizeAccents, foldToAscii, artistSlug } from '../shared/artist-slug';
 import type { CommonsPhoto } from '../search/commons-photo';
@@ -56,6 +59,9 @@ export interface PlatformResult {
   allReleaseTitles?: string[];
   // Bandcamp only: the artist's sidebar bio from the page the probe already read.
   bio?: string;
+  // Bandcamp only: the links in that sidebar (their site, socials). Never shown; evidence that
+  // a same-name MusicBrainz artist listing the same site is them (sameArtistByEvidence).
+  bandLinks?: string[];
 }
 
 export interface AggregatedResult {
@@ -70,6 +76,7 @@ export interface AggregatedResult {
     displayName?: string;
     latestRelease?: LatestRelease;
     allReleaseTitles?: string[]; // For disambiguation - all release titles (normalized)
+    bandLinks?: string[]; // Bandcamp sidebar links: identity evidence only, never rendered
   }[];
   // Match confidence: 'verified' means we know who this is — releases match across
   // platforms, a curated platform lists them, or MusicBrainz identified them (see
@@ -712,7 +719,7 @@ export function recordSlugs(results: AggregatedResult[]): Map<AggregatedResult, 
 }
 
 // Moved to api/shared so the web client's MusicBrainz merge applies the same identity rule.
-export { bandcampSubdomainOf, bandcampSubdomainConflicts, nameMatchIsSameArtist };
+export { bandcampSubdomainOf, bandcampSubdomainConflicts, sameArtistByEvidence, cardEvidence, musicBrainzEvidence };
 
 /**
  * The artist's own Bandcamp account among links found on their official site or Linktree,
@@ -816,7 +823,7 @@ export function aggregateResults(allResults: PlatformResult[], query?: string): 
       const existingPlatform = existing.platforms.find(p => p.sourceId === result.sourceId);
 
       if (!existingPlatform) {
-        existing.platforms.push({ sourceId: result.sourceId, url: result.url, allReleaseTitles: result.allReleaseTitles });
+        existing.platforms.push({ sourceId: result.sourceId, url: result.url, allReleaseTitles: result.allReleaseTitles, bandLinks: result.bandLinks });
       } else {
         // Same platform type — split if different URL (different artist on same platform)
         const existingPlatformId = extractPlatformIdentifier(existingPlatform.url, existingPlatform.sourceId);
@@ -829,7 +836,7 @@ export function aggregateResults(allResults: PlatformResult[], query?: string): 
               artist: result.artist,
               type: result.type,
               imageUrl: result.imageUrl,
-              platforms: [{ sourceId: result.sourceId, url: result.url, allReleaseTitles: result.allReleaseTitles }],
+              platforms: [{ sourceId: result.sourceId, url: result.url, allReleaseTitles: result.allReleaseTitles, bandLinks: result.bandLinks }],
             });
             console.log(`[Aggregation] Created separate entry for "${result.name}" - different ${result.sourceId} profile: ${platformId}`);
           }
@@ -843,7 +850,7 @@ export function aggregateResults(allResults: PlatformResult[], query?: string): 
         artist: result.artist,
         type: result.type,
         imageUrl: result.imageUrl,
-        platforms: [{ sourceId: result.sourceId, url: result.url, allReleaseTitles: result.allReleaseTitles }],
+        platforms: [{ sourceId: result.sourceId, url: result.url, allReleaseTitles: result.allReleaseTitles, bandLinks: result.bandLinks }],
       });
     }
   }
@@ -868,7 +875,7 @@ export function attachAmpwallAndSearchLinks(
   ampwallMatches: Map<string, string>,
   // artistName is null when MusicBrainz had no match — the Bandcamp relation
   // below is only trusted when it belongs to a named artist.
-  mbData?: { artistName: string | null; bandcampUrl?: string | null; homonyms?: unknown[] } | null,
+  mbData?: (EvidenceMusicBrainz & { artistName: string | null }) | null,
 ): void {
   const usedPlatformUrls = new Set<string>();
 
@@ -905,12 +912,12 @@ export function attachAmpwallAndSearchLinks(
     // got a 404 every time (#407). Saying nothing is the honest answer when the probe came back
     // absent, and it is what the probe's verdict already means.
     if (!result.platforms.some(p => p.sourceId === 'bandcamp')) {
-      // Not when MusicBrainz knows several artists by this name: the name alone doesn't say
-      // this card is the one MB matched (nameMatchIsSameArtist). That artist gets
-      // their Bandcamp on a card of their own instead.
+      // Only onto a card shown to be the artist MB matched — a shared link or release title,
+      // never the name alone (sameArtistByEvidence). Otherwise that artist gets their
+      // Bandcamp on a card of their own instead.
       const mbBandcampUrl = mbData?.bandcampUrl && mbData.artistName &&
         normalizeForComparison(mbData.artistName) === normalizedName &&
-        !mbData.homonyms?.length
+        sameArtistByEvidence(mbData.artistName, cardEvidence(result), musicBrainzEvidence(mbData))
         ? mbData.bandcampUrl
         : undefined;
 
@@ -1118,17 +1125,16 @@ export function mergeStoredArtistsIntoResults(
     if (seenIds.has(artist.id)) continue;
     seenIds.add(artist.id);
 
-    // A live result with the same name on a different Bandcamp account is a different
-    // artist (Honeycrush in Brooklyn vs Honey Crush in Orlando), so it neither covers this
-    // one nor inherits their page. Without a Bandcamp link on both sides there is no
-    // evidence either way, and the name decides as before — unless the live results hold
-    // several artists by this name (the three Paracosms), when only the same account does.
+    // A live result with the same name is this artist only when the two share a link or a
+    // release title (sameArtistByEvidence); the name alone never decides. Otherwise it neither
+    // covers this one nor inherits their page — Honeycrush in Brooklyn vs Honey Crush in
+    // Orlando, the three Paracosms.
     const storedSubdomain = bandcampSubdomainOf(artist.platforms.find(p => p.sourceId === 'bandcamp')?.url);
     const storedNorm = normalizeForComparison(artist.name);
     const storedSlug = artist.claimedSlug ?? artist.knownSlug;
     const nameIsShared = results.filter(r => r.type === 'artist' && normalizeForComparison(r.name) === storedNorm).length > 1;
     const isSameArtist = (r: AggregatedResult) =>
-      nameMatchIsSameArtist(storedSubdomain, nameIsShared, r.platforms.find(p => p.sourceId === 'bandcamp')?.url) ||
+      sameArtistByEvidence(artist.name, cardEvidence(artist), cardEvidence(r)) ||
       // A row with no Bandcamp to match on, saved at the address a same-name card is given
       // (`paracosm-orlando`), is that card's artist: the address was derived from the card.
       (nameIsShared && !storedSubdomain && !!storedSlug && storedSlug === sameNameRecordSlug(r));

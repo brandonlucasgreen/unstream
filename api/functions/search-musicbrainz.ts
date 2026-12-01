@@ -32,6 +32,8 @@ function unavailableResult(query: string): MusicBrainzSearchResponse {
     commonsPhoto: null,
     homonyms: [],
     imageUrl: null,
+    releaseTitles: [],
+    relationUrls: [],
   };
 }
 
@@ -61,6 +63,8 @@ function stripSuppressedLinks(
     socialLinks: result.socialLinks.filter(s => !suppressed(s.url)),
     discoveredPlatforms: result.discoveredPlatforms.filter(p => !suppressed(p.url)),
     platformUrls: result.platformUrls.filter(u => !suppressed(u)),
+    // A suppressed link isn't this artist's, so it can't be evidence that a card is them either.
+    relationUrls: result.relationUrls.filter(u => !suppressed(u)),
     // A suppressed link says that page isn't this artist — so neither is its bio, nor its photo.
     bio: result.bio && suppressed(result.bio.sourceUrl) ? null : result.bio,
     imageUrl: result.platformUrls.some(u => bandcampSubdomainOf(u) !== null && suppressed(u)) ? null : result.imageUrl,
@@ -73,6 +77,7 @@ function stripSuppressedLinks(
       imageUrl: homonym.bandcampUrl && suppressed(homonym.bandcampUrl) ? null : homonym.imageUrl,
       socialLinks: homonym.socialLinks.filter(s => !suppressed(s.url)),
       platformUrls: homonym.platformUrls.filter(u => !suppressed(u)),
+      relationUrls: (homonym.relationUrls ?? []).filter(u => !suppressed(u)),
     })),
   };
 }

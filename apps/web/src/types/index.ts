@@ -72,6 +72,11 @@ export interface PlatformLink {
   url: string;
   displayName?: string;
   latestRelease?: LatestRelease;
+  // Release titles this platform's page lists (normalized), sent by the search for comparing
+  // same-name artists (sameArtistByEvidence).
+  allReleaseTitles?: string[];
+  // A Bandcamp platform's sidebar links, sent for the same comparison. Never rendered.
+  bandLinks?: string[];
 }
 
 export interface ArtistLocation {
@@ -181,9 +186,13 @@ export interface MusicBrainzData {
   // The Bandcamp account MusicBrainz lists for this artist, even if retired. A result on a
   // different subdomain is a same-name stranger and must not be enriched.
   bandcampSubdomain?: string | null;
-  // Other artists MusicBrainz lists under exactly this name. When there are any, only a card
-  // on `bandcampSubdomain` is this artist — see nameMatchIsSameArtist.
+  // Other artists MusicBrainz lists under exactly this name; each with links gets a card.
   homonyms?: MusicBrainzHomonym[];
+  // The artist's release-group titles. With the links above, what a same-name card must share
+  // to be this artist (sameArtistByEvidence). Absent from older deploys' responses.
+  releaseTitles?: string[];
+  // Every URL MusicBrainz relates to the artist: more evidence for the same comparison.
+  relationUrls?: string[];
   // The artist's photo from their Bandcamp page (the one in platformUrls). Only for a card with
   // no photo of its own, on that same account.
   imageUrl?: string | null;
@@ -202,5 +211,8 @@ export interface MusicBrainzHomonym {
   platformUrls: string[];
   location?: ArtistLocation;
   imageUrl?: string | null;
+  // Absent from older deploys' responses.
+  releaseTitles?: string[];
+  relationUrls?: string[];
 }
 

@@ -20,7 +20,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   bandcampSubdomainOf,
   bandcampSubdomainConflicts,
-  nameMatchIsSameArtist,
+  sameArtistByEvidence,
+  cardEvidence,
+  musicBrainzEvidence,
   isBandcampSearchLink,
   pickArtistBandcampUrl,
 } from '../search-utils';
@@ -71,23 +73,68 @@ describe('bandcampSubdomainConflicts', () => {
   });
 });
 
-// Paracosm: MusicBrainz lists a Los Angeles artist (xparacosm), an Orlando band (no Bandcamp)
-// and a Sofia band, and the probe finds paracosm.bandcamp.com (Sofia). With the name shared,
-// "no Bandcamp on one side" stops meaning "no evidence, let the name decide".
-describe('nameMatchIsSameArtist', () => {
-  it('lets the name decide when only one artist goes by it, as before', () => {
-    expect(nameMatchIsSameArtist(null, false, 'https://paracosm.bandcamp.com/')).toBe(true);
-    expect(nameMatchIsSameArtist('paracosm', false, undefined)).toBe(true);
-    expect(nameMatchIsSameArtist('honeyyycrush', false, 'https://honeycrush.bandcamp.com/')).toBe(false);
+// Same-name artists are one artist only on evidence: a shared link or a shared release title
+// (Brandon, 2026-11-30). The name alone never decides — Honeycrush (Brooklyn) vs Honey Crush
+// (Orlando), and the three Paracosms (Los Angeles at xparacosm, Orlando with no Bandcamp, Sofia
+// at paracosm.bandcamp.com).
+describe('sameArtistByEvidence', () => {
+  const card = (urls: string[], releaseTitles: string[] = []) => ({ urls, releaseTitles });
+
+  it('never merges on the name alone', () => {
+    expect(sameArtistByEvidence('Paracosm', card(['https://paracosm.bandcamp.com/']), card(['https://paracosm-orlando.example/']))).toBe(false);
+    expect(sameArtistByEvidence('Paracosm', card([]), card([]))).toBe(false);
   });
 
-  it('needs the same account on both sides when the name is shared', () => {
-    // Orlando, who has no Bandcamp, is not the Sofia card.
-    expect(nameMatchIsSameArtist(null, true, 'https://paracosm.bandcamp.com/')).toBe(false);
-    // Los Angeles is neither the Sofia card nor a card with no Bandcamp at all.
-    expect(nameMatchIsSameArtist('xparacosm', true, 'https://paracosm.bandcamp.com/')).toBe(false);
-    expect(nameMatchIsSameArtist('xparacosm', true, undefined)).toBe(false);
-    expect(nameMatchIsSameArtist('XParacosm', true, 'https://xparacosm.bandcamp.com/music')).toBe(true);
+  it('accepts the same Bandcamp account, whatever the path or casing', () => {
+    expect(sameArtistByEvidence('Paracosm', card(['https://XParacosm.bandcamp.com/music']), card(['https://xparacosm.bandcamp.com/']))).toBe(true);
+  });
+
+  it('accepts any other shared link, compared without www, protocol or trailing slash', () => {
+    expect(sameArtistByEvidence('Boy Harsher', card(['https://www.boyharsher.com/']), card(['http://boyharsher.com']))).toBe(true);
+    expect(sameArtistByEvidence('Mitski', card(['https://open.qobuz.com/artist/2380061']), card(['https://open.qobuz.com/artist/2380061/']))).toBe(true);
+  });
+
+  it('accepts a shared release title', () => {
+    expect(sameArtistByEvidence('Hop Along', card([], ['paintedshut']), card([], ['Painted Shut', 'Bark Your Head Off, Dog']))).toBe(true);
+  });
+
+  it('vetoes two different Bandcamp accounts even when something else is shared', () => {
+    expect(sameArtistByEvidence('Honeycrush',
+      card(['https://honeycrush.bandcamp.com/'], ['Sweet Tooth']),
+      card(['https://honeyyycrush.bandcamp.com/'], ['Sweet Tooth']))).toBe(false);
+  });
+
+  it("doesn't count search links, which carry the very name being compared", () => {
+    const searchLinks = [
+      'https://ampwall.com/explore?searchStyle=search&query=Paracosm',
+      'https://www.subvert.fm/discover?q=Paracosm&type=artist',
+      'https://duckduckgo.com/?q=site:ko-fi.com+Paracosm',
+      'https://buymeacoffee.com/explore-creators',
+      'https://bandcamp.com/search?q=Paracosm',
+    ];
+    expect(sameArtistByEvidence('Paracosm', card(searchLinks), card(searchLinks))).toBe(false);
+  });
+
+  it("doesn't count titles two strangers could share: generic, numeric, or the artist's own name", () => {
+    for (const title of ['Demo', 'Live', 'Singles', 'EP', '2019', 'Paracosm', 'Self-Titled']) {
+      expect(sameArtistByEvidence('Paracosm', card([], [title]), card([], [title]))).toBe(false);
+    }
+  });
+});
+
+describe('cardEvidence and musicBrainzEvidence', () => {
+  it("read a card's links and every platform's titles", () => {
+    expect(cardEvidence({
+      platforms: [
+        { url: 'https://a.bandcamp.com/', allReleaseTitles: ['one', 'two'], latestRelease: { title: 'Three' } },
+        { url: 'https://mirlo.space/a' },
+      ],
+    })).toEqual({ urls: ['https://a.bandcamp.com/', 'https://mirlo.space/a'], releaseTitles: ['one', 'two', 'Three', undefined] });
+  });
+
+  it("count MusicBrainz's claimed Bandcamp account even when the link was dropped as retired", () => {
+    const mb = musicBrainzEvidence({ bandcampUrl: null, bandcampSubdomain: 'honeyyycrush', releaseTitles: ['Sweet Tooth'] });
+    expect(sameArtistByEvidence('Honeycrush', cardEvidence({ platforms: [{ url: 'https://honeycrush.bandcamp.com/', allReleaseTitles: ['sweettooth'] }] }), mb)).toBe(false);
   });
 });
 

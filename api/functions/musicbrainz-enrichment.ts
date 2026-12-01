@@ -57,8 +57,7 @@ const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
  * Another artist MusicBrainz lists under exactly the matched artist's name. Only their
  * own links are read (one url-rels lookup each), not the bios and site scraping the
  * matched artist gets: enough to give them a card of their own, and to know the name is
- * shared — which is what stops a name match from passing for an identity match
- * (nameMatchIsSameArtist).
+ * shared, and to compare them with a card (sameArtistByEvidence) by link or release title.
  */
 export interface MusicBrainzHomonym {
   mbid: string;
@@ -75,6 +74,10 @@ export interface MusicBrainzHomonym {
   location: ArtistLocation | undefined;
   /** Their photo from that Bandcamp page; null without a live Bandcamp. */
   imageUrl: string | null;
+  /** Their release-group titles, as MusicBrainz writes them. Absent from older cache entries. */
+  releaseTitles?: string[];
+  /** Every URL MusicBrainz relates to them, any type: evidence only. Absent from older entries. */
+  relationUrls?: string[];
 }
 
 // MusicBrainz enriched result interface with full enrichment data
@@ -134,6 +137,18 @@ export interface EnrichedMusicBrainzResult {
    * Absent from cache entries written before it existed, so read it with `?? []`.
    */
   homonyms: MusicBrainzHomonym[];
+  /**
+   * The matched artist's release-group titles, as MusicBrainz writes them (at most 25: the
+   * lookup caps linked entities). Evidence that a same-name card is this artist
+   * (sameArtistByEvidence). Absent from cache entries written before it existed: `?? []`.
+   */
+  releaseTitles: string[];
+  /**
+   * Every URL MusicBrainz relates to the artist, whatever its type — all five of Lultrills'
+   * official homepages, not just the first one officialUrl keeps. Evidence only, never shown:
+   * the site a Bandcamp sidebar links is often one of the later ones. `?? []` for older entries.
+   */
+  relationUrls: string[];
   /** The MB search itself failed (network / non-2xx). We know nothing. */
   searchFailed: boolean;
   /**
@@ -208,6 +223,16 @@ type MusicBrainzSearchHit = {
 };
 
 type MusicBrainzRelation = { type: string; url?: { resource: string } };
+
+type MusicBrainzReleaseGroup = { title?: string; 'first-release-date'?: string };
+
+function relationUrlsOf(relations: MusicBrainzRelation[] | undefined): string[] {
+  return [...new Set((relations ?? []).map(r => r.url?.resource).filter((u): u is string => !!u))];
+}
+
+function releaseGroupTitles(groups: MusicBrainzReleaseGroup[] | undefined): string[] {
+  return [...new Set((groups ?? []).map(g => g.title?.trim()).filter((t): t is string => !!t))];
+}
 
 interface ArtistRelations {
   officialUrl: string | null;
@@ -305,6 +330,8 @@ async function lookupHomonyms(hits: MusicBrainzSearchHit[]): Promise<{ homonyms:
       platformUrls: [],
       location: parseMusicBrainzArea(hit.area, hit['begin-area'], hit.country),
       imageUrl: null,
+      releaseTitles: [],
+      relationUrls: [],
     };
     homonyms.push(homonym);
     if (lookups >= MAX_HOMONYM_LOOKUPS || !PERFORMER_TYPES.has(hit.type ?? '')) continue;
@@ -313,7 +340,8 @@ async function lookupHomonyms(hits: MusicBrainzSearchHit[]): Promise<{ homonyms:
     await delay(1100);
     try {
       const response = await globalThis.fetch(
-        `https://musicbrainz.org/ws/2/artist/${hit.id}?inc=url-rels&fmt=json`,
+        // Release groups ride along at no extra request: their titles are evidence too.
+        `https://musicbrainz.org/ws/2/artist/${hit.id}?inc=url-rels+release-groups&fmt=json`,
         { headers: MUSICBRAINZ_HEADERS },
       );
       if (!response.ok) {
@@ -321,8 +349,10 @@ async function lookupHomonyms(hits: MusicBrainzSearchHit[]): Promise<{ homonyms:
         complete = false;
         continue;
       }
-      const data = await response.json() as { relations?: MusicBrainzRelation[] };
+      const data = await response.json() as { relations?: MusicBrainzRelation[]; 'release-groups'?: MusicBrainzReleaseGroup[] };
       const relations = readArtistRelations(data.relations || []);
+      homonym.releaseTitles = releaseGroupTitles(data['release-groups']);
+      homonym.relationUrls = relationUrlsOf(data.relations);
 
       homonym.officialUrl = relations.officialUrl;
       homonym.platformUrls = relations.platformUrls;
@@ -390,6 +420,8 @@ export function homonymAsEnrichment(homonym: MusicBrainzHomonym, query: string):
     location: homonym.location,
     suggestedNames: [],
     homonyms: [],
+    releaseTitles: homonym.releaseTitles ?? [],
+    relationUrls: homonym.relationUrls ?? [],
     searchFailed: false,
     enrichmentComplete: true,
   };
@@ -420,6 +452,8 @@ async function fetchMusicBrainzEnrichment(query: string): Promise<EnrichedMusicB
     location: undefined,
     suggestedNames: [],
     homonyms: [],
+    releaseTitles: [],
+    relationUrls: [],
     searchFailed: false,
     enrichmentComplete: true,
   };
@@ -509,6 +543,8 @@ async function fetchMusicBrainzEnrichment(query: string): Promise<EnrichedMusicB
 
     let mbLocation: ArtistLocation | undefined;
     let hasPre2005Release = false;
+    let releaseTitles: string[] = [];
+    let relationUrls: string[] = [];
 
     if (artistResponse.ok) {
       const artistData = await artistResponse.json() as {
@@ -517,8 +553,10 @@ async function fetchMusicBrainzEnrichment(query: string): Promise<EnrichedMusicB
         area?: MusicBrainzArea;
         'begin-area'?: MusicBrainzArea;
         // Present because of inc=release-groups; feeds the pre-2005 check below.
-        'release-groups'?: { 'first-release-date'?: string }[];
+        'release-groups'?: MusicBrainzReleaseGroup[];
       };
+      releaseTitles = releaseGroupTitles(artistData['release-groups']);
+      relationUrls = relationUrlsOf(artistData.relations);
 
       // Hoopla/Freegal eligibility: any release group first issued before 2005.
       for (const rg of artistData['release-groups'] || []) {
@@ -656,6 +694,8 @@ async function fetchMusicBrainzEnrichment(query: string): Promise<EnrichedMusicB
       location,
       suggestedNames: collectMbSuggestions(artists, query, artist.name),
       homonyms: homonymLookup.homonyms,
+      releaseTitles,
+      relationUrls,
       searchFailed: false,
       // A homonym whose links didn't arrive could be the very artist the fan is after, so a
       // failed lookup leaves enrichment pending like a failed lookup of the matched artist.
@@ -710,12 +750,18 @@ export interface MusicBrainzSearchResponse {
    */
   imageUrl: string | null;
   /**
-   * Other artists MusicBrainz lists under exactly this name. When there are any, a name match
-   * is not evidence that a card is `artistName`: a client merges this enrichment only into a
-   * card on the same Bandcamp account (nameMatchIsSameArtist), and gives each homonym
-   * with links a card of their own. Added after the shipped app builds, which ignore it.
+   * Other artists MusicBrainz lists under exactly this name; each with links gets a card of
+   * their own. Added after the shipped app builds, which ignore it.
    */
   homonyms: MusicBrainzHomonym[];
+  /**
+   * The artist's release-group titles. A client merges this enrichment into a same-name card
+   * only when the two share a link or a release title (sameArtistByEvidence); a name match
+   * alone is never evidence. Added after the shipped app builds, which ignore it.
+   */
+  releaseTitles: string[];
+  /** Every URL MusicBrainz relates to the artist: more evidence for the same comparison. */
+  relationUrls: string[];
 }
 
 function isSubvertUrl(url: string): boolean {
@@ -768,7 +814,12 @@ export function toMusicBrainzResponse(enrichment: EnrichedMusicBrainzResult): Mu
     // `?? null`: cache entries written before photos existed lack the field.
     commonsPhoto: enrichment.commonsPhoto ?? null,
     // `?? []` / `?? null`: cache entries written before these existed lack the fields.
-    homonyms: (enrichment.homonyms ?? []).map(h => ({ ...h, imageUrl: h.imageUrl ?? null })),
+    homonyms: (enrichment.homonyms ?? []).map(h => ({
+      ...h, imageUrl: h.imageUrl ?? null, releaseTitles: h.releaseTitles ?? [], relationUrls: h.relationUrls ?? [],
+    })),
+    // `?? []`: cache entries written before these were kept lack them.
+    releaseTitles: enrichment.releaseTitles ?? [],
+    relationUrls: enrichment.relationUrls ?? [],
     imageUrl: enrichment.bandcampImageUrl ?? null,
   };
 }

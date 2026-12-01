@@ -64,13 +64,17 @@ struct MusicBrainzResponse: Codable {
     let bio: ArtistBio?
     /// The Bandcamp subdomain MusicBrainz lists for this artist, even when that account is
     /// retired. A result on a different subdomain is a same-name stranger and must not be
-    /// enriched — see `UnstreamAPI.bandcampSubdomainConflicts`. Optional: older deploys don't send it.
+    /// enriched — see `UnstreamAPI.sameArtistByEvidence`. Optional: older deploys don't send it.
     let bandcampSubdomain: String?
-    /// Other artists MusicBrainz lists under exactly this name. When there are any, only a card
-    /// on `bandcampSubdomain` is this artist — see `UnstreamAPI.nameMatchIsSameArtist`. The
-    /// server gives them their own cards; here they only mark the name as shared.
-    /// Optional: older deploys don't send it.
+    /// Other artists MusicBrainz lists under exactly this name. The server gives them their own
+    /// cards. Optional: older deploys don't send it.
     let homonyms: [MusicBrainzHomonym]?
+    // What a same-name result must share with this artist to take their data — a link or a
+    // release title (`UnstreamAPI.sameArtistByEvidence`). Optional: older deploys don't send them.
+    var platformUrls: [String]? = nil
+    var wikipediaUrl: String? = nil
+    var releaseTitles: [String]? = nil
+    var relationUrls: [String]? = nil
 }
 
 struct MusicBrainzHomonym: Codable {
@@ -132,6 +136,10 @@ struct PlatformResult: Codable, Identifiable {
     let url: String?
     let latestRelease: LatestRelease?
     var customDisplayName: String? = nil
+    /// Release titles this platform's page lists, and a Bandcamp sidebar's links: evidence for
+    /// comparing same-name artists (`UnstreamAPI.sameArtistByEvidence`), never shown.
+    var allReleaseTitles: [String]? = nil
+    var bandLinks: [String]? = nil
 
     var id: String { sourceId }
 
@@ -140,6 +148,8 @@ struct PlatformResult: Codable, Identifiable {
         case url
         case latestRelease
         case customDisplayName = "displayName"
+        case allReleaseTitles
+        case bandLinks
     }
 
     var displayName: String {

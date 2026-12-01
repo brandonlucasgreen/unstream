@@ -212,8 +212,24 @@ describe('attachAmpwallAndSearchLinks', () => {
     expect(results[0].platforms.every(p => !p.url.includes('bandcamp.com/search'))).toBe(true);
   });
 
-  it('still adds a real Bandcamp URL from MusicBrainz when the name matches', () => {
-    // Removing the fallback must not cost us the genuine URLs. This is the branch that survives.
+  it('still adds a real Bandcamp URL from MusicBrainz to a card shown to be that artist', () => {
+    // Removing the fallback must not cost us the genuine URLs. This is the branch that survives,
+    // for a card that shares a link or release title with MusicBrainz's artist.
+    const results = [makeResult('Warren Harrison', [
+      { sourceId: 'mirlo', url: 'https://mirlo.space/warrenharrison', allReleaseTitles: ['nightswimming'] },
+    ])];
+
+    attachAmpwallAndSearchLinks(results, new Map(), {
+      artistName: 'Warren Harrison',
+      bandcampUrl: 'https://warrenharrison.bandcamp.com',
+      releaseTitles: ['Night Swimming'],
+    });
+
+    expect(results[0].platforms.find(p => p.sourceId === 'bandcamp')?.url)
+      .toBe('https://warrenharrison.bandcamp.com');
+  });
+
+  it("doesn't add MusicBrainz's Bandcamp to a card that only shares the name", () => {
     const results = [makeResult('Warren Harrison', [
       { sourceId: 'subvert', url: 'https://www.subvert.fm/discover?q=x&type=artist' },
     ])];
@@ -221,10 +237,9 @@ describe('attachAmpwallAndSearchLinks', () => {
     attachAmpwallAndSearchLinks(results, new Map(), {
       artistName: 'Warren Harrison',
       bandcampUrl: 'https://warrenharrison.bandcamp.com',
-    } as Parameters<typeof attachAmpwallAndSearchLinks>[2]);
+    });
 
-    expect(results[0].platforms.find(p => p.sourceId === 'bandcamp')?.url)
-      .toBe('https://warrenharrison.bandcamp.com');
+    expect(results[0].platforms.some(p => p.sourceId === 'bandcamp')).toBe(false);
   });
 
   it('leaves a Bandcamp link that a platform search already found', () => {

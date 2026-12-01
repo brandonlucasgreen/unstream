@@ -70,6 +70,7 @@ describe('the probe and accounts behind a custom domain', () => {
       releaseTitles: ['intothetrees', 'theedgeofallweknoworiginalsoundtrack'],
       imageUrl: 'https://f4.bcbits.com/img/0013313374_23.jpg',
       bio: '',
+      bandLinks: [],
     });
     expect(requested()).not.toContain('https://music.zoekeating.com/music');
     expect(requested().filter(url => url.endsWith('/music'))).toHaveLength(1);

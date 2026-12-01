@@ -355,6 +355,26 @@ export function parseBandcampBio(html: string): string {
 }
 
 /**
+ * The links the artist lists in their Bandcamp sidebar (`<ol id="band-links">`): their own site,
+ * Instagram, Facebook and so on. Never shown on a card — they are evidence that a same-name
+ * MusicBrainz artist, who often lists the same site, is this account's artist
+ * (sameArtistByEvidence). Artist, /music and release pages all carry the sidebar, so it's free.
+ *
+ * Only absolute http(s) URLs, at most 10. Returns [] when the sidebar lists none, never null:
+ * the probe cache stores [] for "checked, nothing there" and keeps NULL for "never checked".
+ */
+export function parseBandcampBandLinks(html: string): string[] {
+  const links: string[] = [];
+  for (const anchor of parse(html).querySelectorAll('#band-links a')) {
+    const href = anchor.getAttribute('href')?.trim();
+    if (!href || !/^https?:\/\//i.test(href) || links.includes(href)) continue;
+    links.push(href);
+    if (links.length >= 10) break;
+  }
+  return links;
+}
+
+/**
  * Parse Bandcamp /music page HTML to extract release titles.
  *
  * Falls back to the sidebar discography for the single-release layout, for the

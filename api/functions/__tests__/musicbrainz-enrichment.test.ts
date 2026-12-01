@@ -223,6 +223,8 @@ function enrichment(overrides: Partial<EnrichedMusicBrainzResult> = {}): Enriche
     location: undefined,
     suggestedNames: [],
     homonyms: [],
+    releaseTitles: [],
+    relationUrls: [],
     searchFailed: false,
     enrichmentComplete: true,
     ...overrides,
