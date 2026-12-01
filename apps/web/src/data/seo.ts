@@ -89,7 +89,7 @@ export const PAGES: PageMeta[] = [
     path: '/press',
     name: 'Press kit',
     description:
-      'Boilerplate, facts, screenshots, and logos for Unstream — a free, open-source tool that shows music fans where to buy directly from artists, and how much of their money reaches them.',
+      'Boilerplate, facts, screenshots, and logos for Unstream — the free, open-source tool that shows where music money goes.',
   },
   {
     path: '/contact',
