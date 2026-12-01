@@ -42,17 +42,6 @@ export function ContactPage() {
     }
   }, []);
 
-  useEffect(() => {
-    document.title = 'Contact — Unstream';
-    const metaDesc = document.querySelector('meta[name="description"]');
-    if (metaDesc) {
-      metaDesc.setAttribute(
-        'content',
-        'Get in touch with Unstream — ask a question, report a missing artist, suggest a feature, or subscribe to the newsletter.'
-      );
-    }
-  }, []);
-
   return (
     <div className="min-h-screen flex flex-col">
       <Header />

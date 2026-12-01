@@ -190,23 +190,9 @@
   path = "/tip/*"
   function = "tip-page-meta"
 
-# Link previews for the hand-written static pages. Their titles are set client-side, so without
-# this an unfurl of /press — the URL that goes in every press pitch — shows the homepage's card.
-[[edge_functions]]
-  path = "/press"
-  function = "static-page-meta"
-
-[[edge_functions]]
-  path = "/contact"
-  function = "static-page-meta"
-
-[[edge_functions]]
-  path = "/platforms"
-  function = "static-page-meta"
-
-[[edge_functions]]
-  path = "/for-artists"
-  function = "static-page-meta"
+# Pages without a :param (/press, /faq, ...) need no edge function for their titles and link
+# previews: the build writes each one a copy of index.html with its own <head>, which Netlify
+# serves ahead of the SPA catch-all below (apps/web/page-shells.ts).
 
 [[redirects]]
   from = "/api/artist-directory"

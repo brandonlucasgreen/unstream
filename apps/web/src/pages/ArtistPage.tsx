@@ -12,7 +12,7 @@ import { AdminCatalogButton } from '../components/AdminCatalogButton';
 import { analytics } from '../services/analytics';
 import { useAuth } from '../contexts/AuthContext';
 import type { ArtistPagePayload } from '../types/artist-page';
-import { DEFAULT_PAGE_TITLE } from '../data/seo';
+import { pageTitle } from '../data/seo';
 
 // Opens only when a signed-out visitor presses Save; this page is in the entry chunk.
 const LoginInterstitial = lazy(() =>
@@ -81,7 +81,7 @@ export function ArtistPage() {
 
   useEffect(() => {
     if (payload?.artist.name) {
-      document.title = `${payload.artist.name} on Bandcamp & alternative platforms | Unstream`;
+      document.title = pageTitle(`${payload.artist.name} on Bandcamp & alternative platforms`);
       const metaDesc = document.querySelector('meta[name="description"]');
       if (metaDesc) {
         const desc = payload.profile?.bio
@@ -90,7 +90,6 @@ export function ArtistPage() {
         metaDesc.setAttribute('content', desc);
       }
     }
-    return () => { document.title = DEFAULT_PAGE_TITLE; };
   }, [payload?.artist.name, payload?.profile?.bio]);
 
   // Auth-aware save wiring.

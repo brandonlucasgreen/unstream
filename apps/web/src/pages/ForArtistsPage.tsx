@@ -1,9 +1,8 @@
-import { useEffect, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Header } from '../components/Header';
 import { Footer } from '../components/Footer';
 import { ClaimSearch, CLAIM_SEARCH_INPUT_ID } from '../components/ClaimSearch';
-import { DEFAULT_PAGE_TITLE } from '../data/seo';
 
 /**
  * Unstream for artists: what an independent artist gets from claiming their page, with the
@@ -15,10 +14,6 @@ import { DEFAULT_PAGE_TITLE } from '../data/seo';
  * while it's new. Tips are open to artists (`tipsArtists`).
  * There is no public iPhone app, so "mid-stream" names the Mac app and the extensions.
  */
-
-const PAGE_TITLE = 'Unstream for artists';
-const PAGE_DESCRIPTION =
-  'The best free promo & patronage toolkit for independent musicians. Claim your page, take tips, and send fans to wherever you earn the most.';
 
 type Accent = 'primary' | 'secondary' | 'tertiary';
 
@@ -131,17 +126,6 @@ const INSTEAD_OF: { insteadOf: string; unstream: string; cost: string }[] = [
 ];
 
 export function ForArtistsPage() {
-  useEffect(() => {
-    document.title = PAGE_TITLE;
-    const descTag = document.querySelector('meta[name="description"]');
-    const previousDescription = descTag?.getAttribute('content') ?? '';
-    descTag?.setAttribute('content', PAGE_DESCRIPTION);
-    return () => {
-      document.title = DEFAULT_PAGE_TITLE;
-      descTag?.setAttribute('content', previousDescription);
-    };
-  }, []);
-
   function focusSearch() {
     const input = document.getElementById(CLAIM_SEARCH_INPUT_ID);
     input?.scrollIntoView({ behavior: 'smooth', block: 'center' });

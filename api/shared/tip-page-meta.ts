@@ -1,6 +1,5 @@
 // The share card for /tip/{slug}: "Leave {artist} a tip on Unstream" (UNC ticket UNS-225) and the
-// artist photo, served to social crawlers by api/edge/tip-page-meta.ts the same way static-page-meta
-// serves /press. Nothing here is trusted input — the name, slug and image URL all come from the
+// artist photo, served to social crawlers by api/edge/tip-page-meta.ts. Nothing here is trusted input — the name, slug and image URL all come from the
 // database — so the builder does its own escaping and every value that reaches an attribute goes
 // through escapeHtml first.
 //
@@ -35,7 +34,7 @@ export interface TipPageMetaInput {
 /**
  * The whole OG-only document a social crawler gets for /tip/{slug}: the tip share text as title,
  * the page's own support line as description, and the artist photo when there is one — the same
- * card shape as static-page-meta.ts, plus the image tags artist-page-static.ts sets.
+ * card shape as og-metadata.ts, plus the image tags artist-page-static.ts sets.
  */
 export function buildTipPageMetaHtml({ slug, artistName, imageUrl }: TipPageMetaInput): string {
   const title = escapeHtml(tipShareTitle(artistName));

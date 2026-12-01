@@ -5,6 +5,7 @@ import { VitePWA } from 'vite-plugin-pwa'
 import { sentryVitePlugin } from '@sentry/vite-plugin'
 import { handleApiRequest } from './server/api'
 import { navigateFallbackDenylist } from './pwa-navigate-denylist'
+import { pageShells, SHELL_PAGES, shellFileName } from './page-shells'
 import { cpSync, existsSync } from 'fs'
 import { resolve, dirname } from 'path'
 import { fileURLToPath } from 'url'
@@ -74,6 +75,7 @@ export default defineConfig({
     react(),
     tailwindcss(),
     emitBuildId(),
+    pageShells(),
     VitePWA({
       registerType: 'autoUpdate',
       // The generated registerSW.js calls navigator.serviceWorker.register()
@@ -116,6 +118,10 @@ export default defineConfig({
         clientsClaim: true,
         // What each entry is for, and why missing one fails silently: pwa-navigate-denylist.ts.
         navigateFallbackDenylist,
+        // The per-page copies of index.html (page-shells.ts) are for whatever reads the HTML as
+        // served. An installed worker answers navigations with index.html and the SPA titles the
+        // page, so precaching ~40 near-identical files would only make every install heavier.
+        globIgnores: SHELL_PAGES.map(page => shellFileName(page.path)),
         // No runtimeCaching, deliberately. A NetworkFirst rule used to match every
         // /api/ GET with a 5-minute `api-cache` bucket. It earned nothing, and it
         // stored other people's account data on disk to do it:

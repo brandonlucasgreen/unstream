@@ -1,19 +1,8 @@
-import { useEffect } from 'react';
 import { Header } from '../components/Header';
 import { Footer } from '../components/Footer';
 import { analytics } from '../services/analytics';
-import { DEFAULT_PAGE_TITLE } from '../data/seo';
 
 export function ExtensionPage() {
-  useEffect(() => {
-    document.title = 'Browser Extension — Detect & support artists while you listen | Unstream';
-    const metaDesc = document.querySelector('meta[name="description"]');
-    if (metaDesc) {
-      metaDesc.setAttribute('content', 'Free browser extension that detects what music is playing and shows you how to support artists on Bandcamp, Mirlo, and other platforms. Available for Chrome and Firefox.');
-    }
-    return () => { document.title = DEFAULT_PAGE_TITLE; };
-  }, []);
-
   return (
     <div className="min-h-screen">
 

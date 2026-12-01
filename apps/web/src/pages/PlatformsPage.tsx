@@ -1,10 +1,8 @@
-import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Header } from '../components/Header';
 import { Footer } from '../components/Footer';
 import { NewsletterSignup } from '../components/NewsletterSignup';
 import { PlatformIcon } from '../components/PlatformIcon';
-import { DEFAULT_PAGE_TITLE } from '../data/seo';
 import { LIGHTBULBS_ON_HEADING, LIGHTBULBS_ON_BLURB } from '../data/newsletter';
 import type { Source } from '../types';
 import { supportPlatformGroups } from './PlatformsPageUtils';
@@ -18,22 +16,7 @@ import { supportPlatformGroups } from './PlatformsPageUtils';
  * there adds it here and a changed payout figure can't disagree with the result cards.
  * Which groups it lists, and why, is in PlatformsPageUtils.ts.
  */
-const PAGE_TITLE = 'Platforms - Unstream';
-const PAGE_DESCRIPTION =
-  'Every platform Unstream searches, from Bandcamp to your local library, with how much of each sale reaches the artist.';
-
 export function PlatformsPage() {
-  useEffect(() => {
-    document.title = PAGE_TITLE;
-    const descTag = document.querySelector('meta[name="description"]');
-    const previousDescription = descTag?.getAttribute('content') ?? '';
-    descTag?.setAttribute('content', PAGE_DESCRIPTION);
-    return () => {
-      document.title = DEFAULT_PAGE_TITLE;
-      descTag?.setAttribute('content', previousDescription);
-    };
-  }, []);
-
   const groups = supportPlatformGroups();
 
   return (

@@ -8,7 +8,8 @@ import { render, cleanup, fireEvent, screen, waitFor } from '@testing-library/re
 import { MemoryRouter, Routes, Route, Link, useNavigate } from 'react-router-dom';
 import { RouteOrientation } from 'src/components/RouteOrientation';
 import { SkipLink } from 'src/components/SkipLink';
-import { titleForPath } from 'src/data/routeTitles';
+import { descriptionForPath, titleForPath } from 'src/data/routeTitles';
+import { DEFAULT_PAGE_DESCRIPTION, DEFAULT_PAGE_TITLE } from 'src/data/seo';
 
 function Home() {
   return (
@@ -16,6 +17,7 @@ function Home() {
       <Link to="/faq">To FAQ</Link>
       <Link to="/settings">To settings</Link>
       <Link to="/faq#install">To FAQ anchor</Link>
+      <Link to="/press">To press</Link>
     </main>
   );
 }
@@ -41,6 +43,7 @@ function renderApp() {
         <Route path="/" element={<Home />} />
         <Route path="/faq" element={<Faq />} />
         <Route path="/settings" element={<main><p>No heading here</p></main>} />
+        <Route path="/press" element={<Faq />} />
       </Routes>
     </MemoryRouter>
   );
@@ -88,6 +91,30 @@ describe('RouteOrientation', () => {
 
     await new Promise(r => setTimeout(r, 50));
     expect(document.activeElement).not.toBe(screen.getByRole('heading'));
+  });
+});
+
+describe('route descriptions', () => {
+  it("sets the page's description and puts the default back when leaving", async () => {
+    const meta = document.createElement('meta');
+    meta.name = 'description';
+    document.head.appendChild(meta);
+    const description = () => meta.getAttribute('content');
+
+    renderApp();
+    expect(description()).toBe(DEFAULT_PAGE_DESCRIPTION);
+
+    fireEvent.click(screen.getByText('To press'));
+    await waitFor(() => expect(document.title).toBe('Press kit | Unstream'));
+    expect(description()).toBe(descriptionForPath('/press'));
+    expect(description()).not.toBe(DEFAULT_PAGE_DESCRIPTION);
+
+    // A page that set something more specific (an artist's bio) needs no cleanup of its own.
+    meta.setAttribute('content', 'Some artist bio');
+    fireEvent.click(screen.getByText('Back'));
+    await waitFor(() => expect(document.title).toBe(DEFAULT_PAGE_TITLE));
+    expect(description()).toBe(DEFAULT_PAGE_DESCRIPTION);
+    meta.remove();
   });
 });
 

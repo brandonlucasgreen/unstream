@@ -7,7 +7,7 @@ Read this with the root `CLAUDE.md`, which holds the rules for every change (sec
 
 ## What is where
 
-- **`api/edge/`** — `og-metadata`, `artist-page-static`, `release-page`, `noscript-search`, `u-handle`, `static-page-meta`. **`api/search/`** — `bandcamp-probe.ts`, `enrichment.ts` and `commons-photo.ts`, imported by the functions (the search endpoints themselves live in `api/functions/`). **`api/shared/`** — code both Node and Deno (or Node and the web client) import, e.g. `platform-registry.ts`, `bandcamp-identity.ts`, `artist-bio.ts`, `crawler-detection.ts`, `release-display.ts`, `desktop-release.ts`. **`api/lib/`** — `resend.ts`, `sentry.ts`, `reserved-handles.ts`, `excluded-artists.ts`, `non-artist-names.ts`.
+- **`api/edge/`** — `og-metadata`, `artist-page-static`, `release-page`, `noscript-search`, `u-handle`, `tip-page-meta`. **`api/search/`** — `bandcamp-probe.ts`, `enrichment.ts` and `commons-photo.ts`, imported by the functions (the search endpoints themselves live in `api/functions/`). **`api/shared/`** — code both Node and Deno (or Node and the web client) import, e.g. `platform-registry.ts`, `bandcamp-identity.ts`, `artist-bio.ts`, `crawler-detection.ts`, `release-display.ts`, `desktop-release.ts`. **`api/lib/`** — `resend.ts`, `sentry.ts`, `reserved-handles.ts`, `excluded-artists.ts`, `non-artist-names.ts`.
 
 Shared files with a rule written up somewhere else:
 
