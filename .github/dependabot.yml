@@ -1,0 +1,44 @@
+# Dependabot: weekly dependency PRs for unstream.
+#
+# Grouped by risk so the daily review job can merge the boring ones and leave
+# the interesting ones alone: patch + minor bumps arrive as one grouped PR per
+# ecosystem, majors arrive separately so a breaking change is never buried
+# inside a group.
+#
+# Security updates are not governed by the schedule below. They open as soon as
+# an advisory lands, provided Dependabot alerts are enabled in Settings ->
+# Advanced Security.
+version: 2
+
+updates:
+  # Root package.json / package-lock.json. This covers both apps/web and
+  # api/functions: apps/web has no lockfile of its own and api/functions has no
+  # package.json, so everything resolves through the root tree.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: deps
+    groups:
+      minor-and-patch:
+        applies-to: version-updates
+        patterns: ['*']
+        update-types: ['minor', 'patch']
+
+  # Workflow actions. A stale action is third-party code running with access to
+  # the checkout, so this is supply chain upkeep, not housekeeping.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: ci
+    groups:
+      actions:
+        applies-to: version-updates
+        patterns: ['*']
