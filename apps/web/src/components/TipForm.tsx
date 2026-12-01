@@ -168,7 +168,7 @@ export function TipForm({ data, hydrated = true, initialGoalId = '' }: { data: T
         type="button"
         onClick={pay}
         disabled={!hydrated || !amountValid || submitting}
-        className="w-full min-h-11 rounded-lg bg-accent-primary text-accent-foreground font-medium hover:bg-accent-primary/90 disabled:opacity-50"
+        className="btn btn-primary w-full min-h-11"
       >
         {submitting ? 'Opening Stripe…' : hydrated && breakdown ? `Pay ${formatUsd(breakdown.grossCents)} with Stripe` : 'Pay with Stripe'}
       </button>

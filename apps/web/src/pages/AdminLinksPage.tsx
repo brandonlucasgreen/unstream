@@ -84,7 +84,7 @@ function AdminLinksContent() {
         </div>
 
         {error && (
-          <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/30 text-error text-sm">
+          <div className="notice notice-error">
             {error}
           </div>
         )}
@@ -118,7 +118,7 @@ function AdminLinksContent() {
                   <button
                     onClick={() => handleRestore(s.id)}
                     disabled={restoringId === s.id}
-                    className="px-3 py-1.5 rounded-lg bg-surface-secondary border border-border text-sm text-text-primary hover:bg-bg-tertiary transition-colors disabled:opacity-50 flex-shrink-0"
+                    className="px-3 py-1.5 rounded-lg bg-surface-secondary border border-border text-sm text-text-primary hover:bg-bg-hover transition-colors disabled:opacity-50 flex-shrink-0"
                   >
                     {restoringId === s.id ? 'Restoring...' : 'Restore'}
                   </button>

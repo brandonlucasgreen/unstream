@@ -339,7 +339,7 @@ export function PressPage() {
 
       <main className="flex-1 px-4 py-12 sm:py-16">
         <div className="max-w-3xl mx-auto">
-          <h1 className="font-display text-3xl md:text-4xl font-extrabold text-text-primary mb-4">
+          <h1 className="page-title mb-4">
             Press kit
           </h1>
           <p className="text-lg text-text-secondary mb-12">

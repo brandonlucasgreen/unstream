@@ -25,7 +25,7 @@ export function ResultCardSocial({ platforms, claimedSlug, onRemoveLink }: Resul
             href={platform.url}
             target="_blank"
             rel="noopener noreferrer"
-            className="w-8 h-8 flex items-center justify-center rounded-full bg-bg-secondary hover:bg-bg-tertiary transition-colors"
+            className="w-8 h-8 flex items-center justify-center rounded-full bg-bg-secondary hover:bg-bg-hover transition-colors"
             title={platform.displayName ?? getSource(platform.sourceId).name}
             onClick={(e) => {
               e.stopPropagation();

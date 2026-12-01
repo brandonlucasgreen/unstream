@@ -70,13 +70,13 @@ export function ResetPasswordPage() {
           </div>
 
           {error && (
-            <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-error text-sm">
+            <div className="notice notice-error">
               {error}
             </div>
           )}
 
           {success ? (
-            <div className="text-center space-y-4 p-6 rounded-lg bg-bg-secondary border border-border">
+            <div className="panel text-center space-y-4">
               <p className="font-medium">Password updated</p>
               <p className="text-sm text-text-muted">
                 Taking you to your account...
@@ -97,7 +97,7 @@ export function ResetPasswordPage() {
                   onChange={e => setNewPassword(e.target.value)}
                   placeholder="At least 8 characters"
                   autoFocus
-                  className="w-full px-3 py-2 rounded-lg bg-bg-secondary border border-border text-text-primary placeholder-text-muted focus:outline-none focus:border-accent-primary"
+                  className="field"
                 />
               </div>
               <div>
@@ -112,19 +112,19 @@ export function ResetPasswordPage() {
                   value={confirmPassword}
                   onChange={e => setConfirmPassword(e.target.value)}
                   placeholder="Re-enter your password"
-                  className="w-full px-3 py-2 rounded-lg bg-bg-secondary border border-border text-text-primary placeholder-text-muted focus:outline-none focus:border-accent-primary"
+                  className="field"
                 />
               </div>
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full py-2 rounded-lg bg-accent-primary text-accent-foreground font-medium hover:bg-accent-primary/90 transition-colors disabled:opacity-50"
+                className="btn btn-primary w-full"
               >
                 {loading ? 'Updating...' : 'Set new password'}
               </button>
             </form>
           ) : (
-            <div className="text-center space-y-4 p-6 rounded-lg bg-bg-secondary border border-border">
+            <div className="panel text-center space-y-4">
               <p className="font-medium">Invalid or expired link</p>
               <p className="text-sm text-text-muted">
                 This password reset link is no longer valid. Please request a new one from the login page.

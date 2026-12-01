@@ -204,7 +204,7 @@ export function ArtistReleasesPage() {
       </p>
 
       {error && (
-        <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/30 text-error text-sm">
+        <div className="notice notice-error">
           {error}
         </div>
       )}
@@ -742,7 +742,7 @@ function EditReleaseForm({
           type="text"
           value={title}
           onChange={e => setTitle(e.target.value)}
-          className="w-full px-3 py-2 rounded-lg bg-bg-secondary border border-border/50 text-text-primary text-sm focus:outline-none focus:ring-2 focus:ring-accent-primary/50"
+          className="field"
         />
         <label htmlFor={`edit-date-${release.id}`} className="block text-xs font-medium text-text-muted">Release date</label>
         <input
@@ -750,7 +750,7 @@ function EditReleaseForm({
           type="date"
           value={releaseDate}
           onChange={e => setReleaseDate(e.target.value)}
-          className="w-full px-3 py-2 rounded-lg bg-bg-secondary border border-border/50 text-text-primary text-sm focus:outline-none focus:ring-2 focus:ring-accent-primary/50"
+          className="field"
         />
         <label htmlFor={`edit-artwork-${release.id}`} className="block text-xs font-medium text-text-muted">Artwork URL</label>
         <input
@@ -759,7 +759,7 @@ function EditReleaseForm({
           value={artworkUrl}
           onChange={e => setArtworkUrl(e.target.value)}
           placeholder="https://..."
-          className="w-full px-3 py-2 rounded-lg bg-bg-secondary border border-border/50 text-text-primary text-sm focus:outline-none focus:ring-2 focus:ring-accent-primary/50"
+          className="field"
         />
         {imageCredits && (
           <>
@@ -772,7 +772,7 @@ function EditReleaseForm({
               onChange={e => setArtworkCredit(e.target.value)}
               placeholder="Cover art by Jane Doe"
               aria-describedby={`edit-credit-hint-${release.id}`}
-              className="w-full px-3 py-2 rounded-lg bg-bg-secondary border border-border/50 text-text-primary text-sm focus:outline-none focus:ring-2 focus:ring-accent-primary/50"
+              className="field"
             />
             <p id={`edit-credit-hint-${release.id}`} className="text-xs text-text-muted">
               Who made the cover, written how they’d like it. Shown under the cover on its release page, and in your Promote posts
@@ -789,7 +789,7 @@ function EditReleaseForm({
           onChange={e => setNote(e.target.value)}
           placeholder="Recorded in a week in my parents’ basement."
           aria-describedby={`edit-note-hint-${release.id}`}
-          className="w-full px-3 py-2 rounded-lg bg-bg-secondary border border-border/50 text-text-primary text-sm focus:outline-none focus:ring-2 focus:ring-accent-primary/50"
+          className="field"
         />
         <p id={`edit-note-hint-${release.id}`} className="text-xs text-text-muted">
           Optional. Used in your Promote posts as <code>{'{note}'}</code>: where it was made, what it’s about.
@@ -881,7 +881,7 @@ function AddReleaseForm({
         value={title}
         onChange={e => setTitle(e.target.value)}
         placeholder="Release title"
-        className="w-full px-3 py-2 rounded-lg bg-bg-secondary border border-border/50 text-text-primary text-sm focus:outline-none focus:ring-2 focus:ring-accent-primary/50"
+        className="field"
       />
 
       <div className="flex flex-wrap gap-2">

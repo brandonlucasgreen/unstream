@@ -106,7 +106,7 @@ export function PasswordChangeForm({ accessToken, hasPassword }: PasswordChangeF
             required
             value={currentPassword}
             onChange={e => { setCurrentPassword(e.target.value); setError(null); setSuccess(null); }}
-            className="w-full px-3 py-2 rounded-lg bg-bg-secondary border border-border text-text-primary placeholder-text-muted focus:outline-none focus:border-accent-primary"
+            className="field"
           />
         </div>
       )}
@@ -123,7 +123,7 @@ export function PasswordChangeForm({ accessToken, hasPassword }: PasswordChangeF
           value={newPassword}
           onChange={e => { setNewPassword(e.target.value); setError(null); setSuccess(null); }}
           placeholder="At least 8 characters"
-          className="w-full px-3 py-2 rounded-lg bg-bg-secondary border border-border text-text-primary placeholder-text-muted focus:outline-none focus:border-accent-primary"
+          className="field"
         />
         <p className="text-xs text-text-muted mt-1">Use at least 8 characters.</p>
       </div>
@@ -139,7 +139,7 @@ export function PasswordChangeForm({ accessToken, hasPassword }: PasswordChangeF
           minLength={8}
           value={confirmPassword}
           onChange={e => { setConfirmPassword(e.target.value); setError(null); setSuccess(null); }}
-          className="w-full px-3 py-2 rounded-lg bg-bg-secondary border border-border text-text-primary placeholder-text-muted focus:outline-none focus:border-accent-primary"
+          className="field"
         />
       </div>
 
@@ -154,7 +154,7 @@ export function PasswordChangeForm({ accessToken, hasPassword }: PasswordChangeF
       <button
         type="submit"
         disabled={loading}
-        className="px-4 py-2 rounded-lg bg-accent-primary text-accent-foreground text-sm font-medium hover:bg-accent-primary/90 transition-colors disabled:opacity-50"
+        className="btn btn-primary"
       >
         {loading ? (hasPassword ? 'Updating...' : 'Saving...') : (hasPassword ? 'Update password' : 'Set password')}
       </button>

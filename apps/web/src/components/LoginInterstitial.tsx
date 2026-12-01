@@ -109,13 +109,13 @@ export function LoginInterstitial({ artistId, artistName, artistImageUrl, onClos
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="your@email.com"
-                  className="w-full px-3 py-2 rounded-lg border border-border bg-bg text-text-primary placeholder-text-muted focus:outline-none focus:ring-2 focus:ring-accent-primary/50"
+                  className="field"
                   autoFocus
                 />
                 <button
                   type="submit"
                   disabled={loading}
-                  className="w-full py-2 px-4 rounded-lg bg-accent-primary text-accent-foreground font-medium hover:opacity-90 transition-opacity disabled:opacity-50"
+                  className="btn btn-primary w-full"
                 >
                   {loading ? 'Sending...' : 'Send login link'}
                 </button>
@@ -134,7 +134,7 @@ export function LoginInterstitial({ artistId, artistName, artistImageUrl, onClos
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="your@email.com"
-                  className="w-full px-3 py-2 rounded-lg border border-border bg-bg text-text-primary placeholder-text-muted focus:outline-none focus:ring-2 focus:ring-accent-primary/50"
+                  className="field"
                   autoFocus
                 />
                 <input
@@ -142,12 +142,12 @@ export function LoginInterstitial({ artistId, artistName, artistImageUrl, onClos
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Password"
-                  className="w-full px-3 py-2 rounded-lg border border-border bg-bg text-text-primary placeholder-text-muted focus:outline-none focus:ring-2 focus:ring-accent-primary/50"
+                  className="field"
                 />
                 <button
                   type="submit"
                   disabled={loading}
-                  className="w-full py-2 px-4 rounded-lg bg-accent-primary text-accent-foreground font-medium hover:opacity-90 transition-opacity disabled:opacity-50"
+                  className="btn btn-primary w-full"
                 >
                   {loading ? 'Signing in...' : 'Sign in'}
                 </button>

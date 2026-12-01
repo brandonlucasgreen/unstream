@@ -176,7 +176,7 @@ export function TwoFactorSection() {
             type="button"
             onClick={handleVerifyEnrollment}
             disabled={busy}
-            className="px-4 py-2 rounded-lg bg-accent-primary text-accent-foreground text-sm font-medium hover:bg-accent-primary/90 transition-colors disabled:opacity-50"
+            className="btn btn-primary"
           >
             {busy ? 'Verifying…' : 'Verify and turn on'}
           </button>
@@ -256,7 +256,7 @@ export function TwoFactorSection() {
           type="button"
           onClick={handleAddTotp}
           disabled={busy}
-          className="px-4 py-2 rounded-lg bg-accent-primary text-accent-foreground text-sm font-medium hover:bg-accent-primary/90 transition-colors disabled:opacity-50"
+          className="btn btn-primary"
         >
           {busy ? 'Adding…' : 'Add authenticator app'}
         </button>

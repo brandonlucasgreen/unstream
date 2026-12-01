@@ -32,7 +32,7 @@ export function ClaimVerifyStep({ verifyUrl, loading, onVerify, onRequestManualR
       <button
         onClick={onVerify}
         disabled={loading}
-        className="w-full py-2 rounded-lg bg-accent-primary text-accent-foreground font-medium hover:bg-accent-primary/90 transition-colors disabled:opacity-50"
+        className="btn btn-primary w-full"
       >
         {loading ? 'Checking your website...' : 'Verify my website'}
       </button>

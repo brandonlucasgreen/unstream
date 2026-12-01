@@ -124,7 +124,7 @@ export function AdminRemoveLinkDialog({ artistName, platform, onClose, onRemoved
         </div>
 
         {error && (
-          <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/30 text-error text-sm">
+          <div className="notice notice-error">
             {error}
           </div>
         )}

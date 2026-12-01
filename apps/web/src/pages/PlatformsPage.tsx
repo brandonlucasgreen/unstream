@@ -42,7 +42,7 @@ export function PlatformsPage() {
 
       <div className="pt-6 pb-8 px-4">
         <div className="max-w-4xl mx-auto text-center">
-          <h1 className="font-display text-3xl md:text-4xl font-extrabold text-text-primary mb-2">Where Unstream looks</h1>
+          <h1 className="page-title mb-2">Where Unstream looks</h1>
           <p className="text-text-secondary text-lg max-w-2xl mx-auto">
             The places Unstream searches when you look up an artist, and how much of your money each one passes on.
           </p>

@@ -161,7 +161,7 @@ export function SettingsPage() {
           <h1 className="text-2xl font-bold">Settings</h1>
 
           {error && (
-            <div className="p-4 rounded-lg bg-red-500/10 border border-red-500/20 text-error text-sm">
+            <div className="notice notice-error p-4">
               {error}
             </div>
           )}
@@ -201,7 +201,7 @@ export function SettingsPage() {
 
           {/* Profile section */}
           {settings && (
-          <section className="p-6 rounded-lg bg-bg-secondary border border-border space-y-4">
+          <section className="panel space-y-4">
             <h2 className="text-lg font-semibold">Profile</h2>
             <UsernameField
               currentUsername={settings.username}
@@ -217,14 +217,14 @@ export function SettingsPage() {
           )}
 
           {/* Public profile section */}
-          <section className="p-6 rounded-lg bg-bg-secondary border border-border space-y-4">
+          <section className="panel space-y-4">
             <h2 className="text-lg font-semibold">Public profile</h2>
             <SharingControls />
           </section>
 
           {/* Bandcamp collection section. Labelled Beta (Brandon, 2026-11-06): it rides on
               Bandcamp's own Subsonic beta, which fails some collections outright. */}
-          <section className="p-6 rounded-lg bg-bg-secondary border border-border space-y-4">
+          <section className="panel space-y-4">
             <h2 className="text-lg font-semibold">
               Bandcamp collection
               <span className="ml-2 align-middle inline-block rounded-full bg-fill-primary text-accent-foreground text-[0.7rem] font-bold uppercase tracking-wide px-2 py-0.5">
@@ -247,7 +247,7 @@ export function SettingsPage() {
 
           {/* Notifications section. The id is the anchor every notification email's opt-out
               footer links to (see subscriptionFooter in api/functions/notifications.ts). */}
-          <section id="notifications" className="scroll-mt-24 p-6 rounded-lg bg-bg-secondary border border-border space-y-4">
+          <section id="notifications" className="panel scroll-mt-24 space-y-4">
             <h2 className="text-lg font-semibold">Notifications</h2>
             <p className="text-sm text-text-muted">
               Emails about the artists you've saved.
@@ -258,7 +258,7 @@ export function SettingsPage() {
           {/* Email section (UNS-212). Sits directly above the password fields, per the
               issue. Pending-change display lives inside the form so it refreshes in place. */}
           {settings && (
-          <section id="email-change" className="scroll-mt-24 p-6 rounded-lg bg-bg-secondary border border-border space-y-4">
+          <section id="email-change" className="panel scroll-mt-24 space-y-4">
             <h2 className="text-lg font-semibold">Email</h2>
             <EmailChangeForm
               accessToken={session!.access_token}
@@ -271,7 +271,7 @@ export function SettingsPage() {
 
           {/* Password section */}
           {settings && (
-          <section className="p-6 rounded-lg bg-bg-secondary border border-border space-y-4">
+          <section className="panel space-y-4">
             <h2 className="text-lg font-semibold">Password</h2>
             <PasswordChangeForm
               accessToken={session!.access_token}
@@ -282,7 +282,7 @@ export function SettingsPage() {
 
           {/* Passkeys: a way to sign in instead of a password, not a second step
               (docs/specs/passkey-sign-in-spec.md). */}
-          <section id="passkeys" className="scroll-mt-24 p-6 rounded-lg bg-bg-secondary border border-border space-y-4">
+          <section id="passkeys" className="panel scroll-mt-24 space-y-4">
             <h2 className="text-lg font-semibold">Passkeys</h2>
             <PasskeysSection />
           </section>
@@ -290,7 +290,7 @@ export function SettingsPage() {
           {/* Two-step verification. The id anchors the security nudge banner on
               /my-collection, which links here to encourage setup (see
               docs/specs/two-factor-auth-spec.md). */}
-          <section id="two-step" className="scroll-mt-24 p-6 rounded-lg bg-bg-secondary border border-border space-y-4">
+          <section id="two-step" className="panel scroll-mt-24 space-y-4">
             <h2 className="text-lg font-semibold">Two-step verification</h2>
             <TwoFactorSection />
           </section>

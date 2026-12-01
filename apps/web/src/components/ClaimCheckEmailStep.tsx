@@ -14,7 +14,7 @@ export function ClaimCheckEmailStep({
   onUseDifferentEmail,
 }: ClaimCheckEmailStepProps) {
   return (
-    <div className="text-center space-y-4 p-6 rounded-lg bg-bg-secondary border border-border">
+    <div className="panel text-center space-y-4">
       <div className="text-3xl">📧</div>
       <p className="font-medium">Check your email</p>
       <p className="text-sm text-text-muted">

@@ -94,7 +94,7 @@ export function FormSkeleton({ sections = 2, fields = 3 }: { sections?: number; 
     <div className="space-y-8">
       <Skeleton className="h-7 w-40" />
       {Array.from({ length: sections }, (_, i) => (
-        <section key={i} className="p-6 rounded-lg bg-bg-secondary border border-border space-y-4">
+        <section key={i} className="panel space-y-4">
           <Skeleton className="h-5 w-32" />
           {Array.from({ length: fields }, (_, j) => (
             <div key={j} className="space-y-2">

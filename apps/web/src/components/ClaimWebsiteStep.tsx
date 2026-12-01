@@ -19,7 +19,7 @@ export function ClaimWebsiteStep({ websiteUrl, setWebsiteUrl, loading, onSubmit 
           value={websiteUrl}
           onChange={e => setWebsiteUrl(e.target.value)}
           placeholder="https://linktr.ee/yourname"
-          className="w-full px-3 py-2 rounded-lg bg-bg-secondary border border-border text-text-primary placeholder-text-muted focus:outline-none focus:border-accent-primary"
+          className="field"
         />
         <p className="text-xs text-text-muted mt-1">
           This can be your personal website, Linktree, Carrd, or any page you control.
@@ -28,7 +28,7 @@ export function ClaimWebsiteStep({ websiteUrl, setWebsiteUrl, loading, onSubmit 
       <button
         type="submit"
         disabled={loading}
-        className="w-full py-2 rounded-lg bg-accent-primary text-accent-foreground font-medium hover:bg-accent-primary/90 transition-colors disabled:opacity-50"
+        className="btn btn-primary w-full"
       >
         {loading ? 'Setting up...' : 'Continue'}
       </button>

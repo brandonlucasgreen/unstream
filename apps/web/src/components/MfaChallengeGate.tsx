@@ -81,7 +81,7 @@ export function MfaChallengeGate({ session, onSignOut }: MfaChallengeGateProps) 
         </div>
 
         {error && (
-          <div role="alert" className="p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-error text-sm">
+          <div role="alert" className="notice notice-error">
             {error}
           </div>
         )}
@@ -119,7 +119,7 @@ export function MfaChallengeGate({ session, onSignOut }: MfaChallengeGateProps) 
             <button
               type="submit"
               disabled={busy}
-              className="w-full py-2 rounded-lg bg-accent-primary text-accent-foreground font-medium hover:bg-accent-primary/90 transition-colors disabled:opacity-50"
+              className="btn btn-primary w-full"
             >
               {busy ? 'Verifying…' : 'Verify'}
             </button>

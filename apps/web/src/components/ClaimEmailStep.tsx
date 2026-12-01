@@ -24,14 +24,14 @@ export function ClaimEmailStep({ email, setEmail, loading, subscribe, setSubscri
           value={email}
           onChange={e => setEmail(e.target.value)}
           placeholder="artist@example.com"
-          className="w-full px-3 py-2 rounded-lg bg-bg-secondary border border-border text-text-primary placeholder-text-muted focus:outline-none focus:border-accent-primary"
+          className="field"
         />
       </div>
       <NewsletterCheckbox checked={subscribe} onChange={setSubscribe} />
       <button
         type="submit"
         disabled={loading}
-        className="w-full py-2 rounded-lg bg-accent-primary text-accent-foreground font-medium hover:bg-accent-primary/90 transition-colors disabled:opacity-50"
+        className="btn btn-primary w-full"
       >
         {loading ? 'Sending...' : 'Send sign-in link'}
       </button>
