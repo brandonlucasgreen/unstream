@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, cleanup, waitFor, act } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 // The post-claim card asks who is signed in (for its Promote link); nobody is, here.
 vi.mock('src/contexts/AuthContext', () => ({ useAuth: () => ({ user: null, session: null }) }));
@@ -326,14 +326,16 @@ describe('RichArtistProfile', () => {
     expect(screen.queryByText(/You're verified!/)).toBeNull();
   });
 
-  it('shows the "put it in your bio" card with the page address when justClaimed is true', () => {
+  it('shows the "put it in your bio" card with the page address when justClaimed is true', async () => {
     render(<MemoryRouter><RichArtistProfile payload={basePayload} slug="kid-lightbulbs" justClaimed /></MemoryRouter>);
-    expect(screen.getByRole('heading', { name: 'Put it in your bio' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Put it in your bio' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'unstream.stream/a/kid-lightbulbs' })).toBeTruthy();
   });
 
-  it('does not show the "put it in your bio" card to an ordinary visit', () => {
+  it('does not show the "put it in your bio" card to an ordinary visit', async () => {
     render(<MemoryRouter><RichArtistProfile payload={basePayload} slug="kid-lightbulbs" /></MemoryRouter>);
+    // The card is lazy-loaded: let its module settle first, so a broken gate would have rendered it.
+    await act(async () => { await import('src/components/ShareYourPageCard'); });
     expect(screen.queryByText('Put it in your bio')).toBeNull();
   });
 
@@ -523,5 +525,8 @@ describe('RichArtistProfile footer for visiting musicians', () => {
     expect(screen.getByText(/Free page for independent musicians\./)).toBeTruthy();
     const link = screen.getByRole('link', { name: 'Get yours' });
     expect(link.getAttribute('href')).toBe('/for-artists');
+    // Underlined at rest: it sits in muted text, and colour alone doesn't set it apart (axe
+    // link-in-text-block, WCAG 1.4.1; the link and the text around it measure 1.1:1).
+    expect(link.className.split(' ')).toContain('underline');
   });
 });

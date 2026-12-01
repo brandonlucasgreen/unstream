@@ -1,10 +1,10 @@
 // Audit 2026-10-25 #2: "No results found" is reserved for a search where everything answered.
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { searchOutcome, platformFailureMessageKey, partialMessageKey } from '../../src/services/searchOutcome';
+import { searchOutcome, platformFailureMessage, partialMessage, SEARCH_INCOMPLETE } from '../../src/services/searchOutcome';
 import { SearchRequestError } from '../../src/services/sources';
 
 const base = { isLoading: false, isEnriching: false, resultCount: 0, failure: null };
-const enrichmentFailure = { stage: 'enrichment' as const, messageKey: 'error.searchIncomplete' };
+const enrichmentFailure = { stage: 'enrichment' as const, message: SEARCH_INCOMPLETE };
 
 describe('searchOutcome', () => {
   it('is empty only when everything answered with nothing', () => {
@@ -32,15 +32,15 @@ describe('failure messages', () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it('tells a rate-limited fan to wait', () => {
-    expect(platformFailureMessageKey(new SearchRequestError('x', 429))).toBe('error.searchRateLimited');
+    expect(platformFailureMessage(new SearchRequestError('x', 429))).toMatch(/Wait a minute/);
   });
 
   it('tells an offline fan to reconnect', () => {
     vi.stubGlobal('navigator', { onLine: false });
-    expect(platformFailureMessageKey(new SearchRequestError('x'))).toBe('error.searchOffline');
+    expect(platformFailureMessage(new SearchRequestError('x'))).toMatch(/offline/);
   });
 
   it('labels stored-only cards after a platform failure', () => {
-    expect(partialMessageKey({ stage: 'platforms', messageKey: 'error.searchFailed' })).toBe('error.searchPartialStored');
+    expect(partialMessage({ stage: 'platforms', message: platformFailureMessage(new Error('x')) })).toMatch(/already knows/);
   });
 });

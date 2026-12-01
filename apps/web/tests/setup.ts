@@ -1,11 +1,3 @@
-// Initialise i18next for every test file.
-//
-// Components now render copy through t(); without this the global i18next
-// instance is uninitialised and useTranslation returns raw keys ("nav.signOut"),
-// so every assertion that looks for English text fails. Importing the real
-// bootstrap also means the tests exercise the same resources the app ships.
-import '../src/i18n';
-
 // Node 25+ defines its own `localStorage` and `sessionStorage` globals, which read as undefined
 // unless Node is started with --localstorage-file. Vitest's jsdom environment doesn't overwrite a
 // global that already exists, so on those Node versions every jsdom test that touches storage

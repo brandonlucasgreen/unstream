@@ -8,7 +8,6 @@ import { SECTION_HEADINGS, resolveLinkGroups } from './ArtistLinkSectionsUtils';
 import { TipButton, TipLink } from './TipButton';
 import { GoalProgress } from './GoalProgress';
 import { ReleasesSection } from './ReleasesSection';
-import { ShareYourPageCard } from './ShareYourPageCard';
 import { getLocationText } from '../utils/artistLocation';
 
 interface RichArtistProfileProps {
@@ -25,6 +24,12 @@ interface RichArtistProfileProps {
 // viewing an artist page needs.
 const EmbedWidgetPanel = lazy(() =>
   import('./EmbedWidgetPanel').then((module) => ({ default: module.EmbedWidgetPanel })),
+);
+
+// Loaded only on the visit right after a claim (`?claimed`): it carries the QR code library, and
+// the artist page is in the entry chunk every visitor downloads.
+const ShareYourPageCard = lazy(() =>
+  import('./ShareYourPageCard').then((module) => ({ default: module.ShareYourPageCard })),
 );
 
 export function RichArtistProfile({ payload, slug, justClaimed, onSave, onUnsave, isSaved = false, disabledSave = false }: RichArtistProfileProps) {
@@ -86,7 +91,9 @@ export function RichArtistProfile({ payload, slug, justClaimed, onSave, onUnsave
               ✕
             </button>
           </div>
-          <ShareYourPageCard slug={slug} artistName={artist.name} />
+          <Suspense fallback={null}>
+            <ShareYourPageCard slug={slug} artistName={artist.name} />
+          </Suspense>
         </div>
       )}
 
@@ -310,7 +317,7 @@ export function RichArtistProfile({ payload, slug, justClaimed, onSave, onUnsave
         <Link
           to="/for-artists"
           onClick={() => analytics.trackClaimedPageFooterClick()}
-          className="text-link hover:underline"
+          className="text-link underline hover:no-underline"
         >
           Get yours
         </Link>

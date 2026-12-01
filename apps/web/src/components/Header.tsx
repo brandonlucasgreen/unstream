@@ -1,6 +1,5 @@
 import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { useTranslation } from 'react-i18next';
 import { MobileNav, type NavEntry, type NavGroup } from './MobileNav';
 import { isNavGroup } from './MobileNavUtils';
 import { NavDropdown } from './NavDropdown';
@@ -43,7 +42,6 @@ function UnstreamLogo() {
 
 export function Header() {
   const navigate = useNavigate();
-  const { t } = useTranslation();
   const { session, user, isAdmin, signOut } = useAuth();
   const [pendingVerifyCount, setPendingVerifyCount] = useState(0);
   const [pendingReleaseReviewCount, setPendingReleaseReviewCount] = useState(0);
@@ -130,27 +128,27 @@ export function Header() {
   // The group carries the pending-verification emphasis so a queue waiting for
   // review is still visible without opening the menu.
   const adminGroup: NavGroup = {
-    label: t('nav.admin.label'),
+    label: 'Admin',
     emphasis: pendingVerifyCount > 0 || pendingReleaseReviewCount > 0 || pendingTipsCount > 0,
     items: [
       {
         to: '/admin/verify',
-        label: pendingVerifyCount > 0 ? t('nav.admin.verifyCount', { count: pendingVerifyCount }) : t('nav.admin.verify'),
+        label: pendingVerifyCount > 0 ? `Verify (${pendingVerifyCount})` : 'Verify',
         emphasis: pendingVerifyCount > 0,
       },
       {
         to: '/admin/tips',
-        label: pendingTipsCount > 0 ? t('nav.admin.tipsCount', { count: pendingTipsCount }) : t('nav.admin.tips'),
+        label: pendingTipsCount > 0 ? `Tips review (${pendingTipsCount})` : 'Tips review',
         emphasis: pendingTipsCount > 0,
       },
       {
         to: '/admin/release-review',
-        label: pendingReleaseReviewCount > 0 ? t('nav.admin.releaseReviewCount', { count: pendingReleaseReviewCount }) : t('nav.admin.releaseReview'),
+        label: pendingReleaseReviewCount > 0 ? `Release review (${pendingReleaseReviewCount})` : 'Release review',
         emphasis: pendingReleaseReviewCount > 0,
       },
-      { to: '/admin/links', label: t('nav.admin.removedLinks') },
-      { to: '/admin/analytics', label: t('nav.admin.analytics') },
-      { to: '/admin/flags', label: t('nav.admin.featureFlags') },
+      { to: '/admin/links', label: 'Removed links' },
+      { to: '/admin/analytics', label: 'Analytics' },
+      { to: '/admin/flags', label: 'Feature flags' },
     ],
   };
 
@@ -161,27 +159,27 @@ export function Header() {
   // stays, as the sign-in landing for an account with several artists. This group is where
   // further account pages go rather than another top-level nav item each.
   const accountGroup: NavGroup = {
-    label: t('nav.account.label'),
+    label: 'Account',
     items: [
-      { to: '/my-collection', label: t('nav.account.collection') },
-      { to: '/my-saved-artists', label: t('nav.account.savedArtists') },
+      { to: '/my-collection', label: 'My Collection' },
+      { to: '/my-saved-artists', label: 'My Saved Artists' },
       // Admin-only because the server only lets the admin in while the curatorPosts flag is off
       // (canUseCuratorPosts). Switching the flag on for everyone has to show this to everyone too.
-      ...(isAdmin ? [{ to: '/curator/new', label: t('nav.account.curatorPosts') }] : []),
-      { to: '/settings', label: t('nav.account.settings') },
+      ...(isAdmin ? [{ to: '/curator/new', label: 'Curator Posts' }] : []),
+      { to: '/settings', label: 'Settings' },
     ],
   };
 
   // Each artist's own pages, in a menu of their own rather than behind My Artists: one named after
   // the artist, or "Your artists" with a section per artist (services/artistNav.ts).
   const artistGroup = buildArtistMenu(artistNav, {
-    yourArtists: t('nav.artist.yourArtists'),
-    analytics: t('nav.artist.analytics'),
-    viewPage: t('nav.artist.viewPage'),
-    editPage: t('nav.artist.editPage'),
-    releases: t('nav.artist.releases'),
-    tips: t('nav.artist.tips'),
-    promote: t('nav.artist.promote'),
+    yourArtists: 'Your artists',
+    analytics: 'Analytics',
+    viewPage: 'View page',
+    editPage: 'Edit page',
+    releases: 'Releases',
+    tips: 'Tips',
+    promote: 'Promote',
   });
 
   // Shared by the inline desktop nav and the mobile hamburger menu, so new
@@ -193,12 +191,12 @@ export function Header() {
         accountGroup,
       ]
     : [
-        { to: '/for-artists', label: t('nav.forArtists') },
-        { to: '/platforms', label: t('nav.platforms') },
-        { to: '/faq', label: t('nav.faq') },
-        { to: '/press', label: t('nav.pressKit') },
-        { to: '/contact', label: t('nav.contact') },
-        { to: '/login', label: t('nav.login'), button: true },
+        { to: '/for-artists', label: 'For artists' },
+        { to: '/platforms', label: 'Platforms' },
+        { to: '/faq', label: 'FAQ' },
+        { to: '/press', label: 'Press kit' },
+        { to: '/contact', label: 'Contact' },
+        { to: '/login', label: 'Login', button: true },
       ];
 
   // The sticky header keeps a solid background rather than a blurred one: a
@@ -234,7 +232,7 @@ export function Header() {
             type="button"
             onClick={() => setMobileSearchOpen(open => !open)}
             className="xl:hidden p-2 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-secondary transition-colors"
-            aria-label={t('search.ariaLabel')}
+            aria-label="Search artists"
             aria-expanded={mobileSearchOpen}
             aria-controls="header-search-row"
           >
@@ -281,7 +279,7 @@ export function Header() {
                 onClick={handleSignOut}
                 className="text-text-muted hover:text-text-primary transition-colors"
               >
-                {t('nav.signOut')}
+                Sign out
               </button>
             )}
           </nav>

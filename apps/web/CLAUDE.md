@@ -99,6 +99,12 @@ The guides section was retired on 2026-09-27: SEO pieces that drew no traffic an
 
 Unstream has no newsletter of its own. Updates go out in Brandon's newsletter, Lightbulbs On (Buttondown), and every signup names it (`apps/web/src/data/newsletter.ts`). Signups go through `newsletter-subscribe.ts` (double opt-in), from the inline forms, an unticked checkbox on the claim flow, and a one-time prompt on `/settings`, above Notifications (it was on the signed-in home until the Account split; the `unstream` source tag stayed put so the Buttondown cohort reads continuously). **Not on `/login`**: it is sign-up and sign-in at once, and telling them apart before auth would leak which emails have accounts. The source becomes a Buttondown tag: the inline forms tag their page (`changelog`, `contact`, `platforms`), the claim checkbox `artist`, the one-time account prompt `unstream`.
 
+### Translations: removed (2026-11-29)
+
+The SPA was partway into i18next (#593): about 100 strings in seven components went through `t()`, read from `api/shared/locales/en/*.json`, with a lint rule and an audit script (`audit:strings`) pushing new copy the same way. English was the only language, and no other is planned for a year or two (Brandon), while `i18next` and `react-i18next` were 19 KB gz of the entry chunk, the largest piece after React, keeping the initial load over its 170 KB budget. So the strings went back inline, and the dictionaries, the bootstrap, the lint rule and the audit script went. All of it is in git history.
+
+When a second language is real, start from that history, and from what the dictionaries' README had already decided: keys named for where the string lives (`nav.*`, `footer.*`), not the URL; plain-string values with `escapeValue` on, so a translator can't ship markup; i18next plurals only once a language with different plural rules arrives; long-form content in `src/data/` stays English. Load the dictionaries per language rather than bundling them all.
+
 ### Unknown paths
 
 `main.tsx`'s last route is `path="*"` → `NotFoundPage`, imported **eagerly** while every other page is lazy: the catch-all exists for navigations that have already gone wrong, and a superseded build's chunks are deleted. It sets `noindex`, because the SPA shell answers 200 for every unmatched path. Before it, an unknown path rendered an empty `#root` — a white page that reads as a crash, and the shape a stale service worker takes when it meets a route newer than its build.

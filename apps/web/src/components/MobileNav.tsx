@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useTranslation } from 'react-i18next';
 import { Dialog } from './Dialog';
 import { isNavGroup, startsSection } from './MobileNavUtils';
 
@@ -58,7 +57,6 @@ export function MobileNav({
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
-  const { t } = useTranslation();
 
   // Widening past `sm` while open would leave a modal drawer over a desktop header that no longer
   // shows the hamburger to close it; close it instead.
@@ -77,7 +75,7 @@ export function MobileNav({
         type="button"
         onClick={() => setOpen(true)}
         className="-mr-2 p-2 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-secondary transition-colors md:hidden"
-        aria-label={t('nav.openMenu')}
+        aria-label="Open menu"
         aria-expanded={open}
         aria-controls={open ? 'mobile-nav' : undefined}
       >
@@ -97,10 +95,10 @@ export function MobileNav({
         {close => (
         <nav
           id="mobile-nav"
-          aria-label={t('nav.mainMenu')}
+          aria-label="Main menu"
           className="flex h-full flex-col"
         >
-          <h2 id="mobile-nav-title" className="sr-only">{t('nav.mainMenu')}</h2>
+          <h2 id="mobile-nav-title" className="sr-only">Main menu</h2>
           {/* Close button sits where the hamburger was, so the drawer reads as
               opening out of the header rather than landing on top of it. */}
           <div className="flex shrink-0 items-center justify-end p-4">
@@ -109,7 +107,7 @@ export function MobileNav({
               type="button"
               onClick={close}
               className="-mr-2 p-2 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-secondary transition-colors"
-              aria-label={t('nav.closeMenu')}
+              aria-label="Close menu"
             >
               <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -189,7 +187,7 @@ export function MobileNav({
               }}
               className="mt-auto shrink-0 border-t border-border px-6 py-4 text-left text-base text-text-muted hover:bg-bg-hover hover:text-text-primary transition-colors"
             >
-              {t('nav.signOut')}
+              Sign out
             </button>
           )}
         </nav>

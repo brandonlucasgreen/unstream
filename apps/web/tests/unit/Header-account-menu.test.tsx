@@ -16,7 +16,6 @@ vi.mock('src/contexts/AuthContext', () => ({
   useAuth: () => ({ session: { access_token: 't' }, user: { email: 'x@example.com' }, isAdmin: auth.isAdmin, signOut: vi.fn() }),
 }));
 
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 
 vi.mock('src/components/HeaderSearch', () => ({ HeaderSearch: () => null }));
 vi.mock('src/components/NavDropdown', () => ({ NavDropdown: () => null }));
@@ -47,7 +46,7 @@ describe('Header account menu', () => {
     renderHeader();
     const links = accountLinks();
     expect(links.slice(links.indexOf('/my-collection'))).toEqual(['/my-collection', '/my-saved-artists', '/curator/new', '/settings']);
-    expect(screen.getByText('nav.account.curatorPosts')).toBeTruthy();
+    expect(screen.getByText('Curator Posts')).toBeTruthy();
   });
 
   it('leaves it out for everyone else', () => {

@@ -1,6 +1,5 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { Link, useSearchParams, useNavigate } from 'react-router-dom';
-import { useTranslation } from 'react-i18next';
 import * as Sentry from '@sentry/react';
 import { SearchBar } from './components/SearchBar';
 import { ResultCard } from './components/ResultCard';
@@ -11,7 +10,7 @@ import { SearchResultsSkeleton } from './components/LoadingSkeletons';
 import type { SearchResult } from './types';
 import { HOMEPAGE_SOURCE_CATEGORIES, sources, sourceCategories, searchPlatforms, fetchStoredArtists, resolveArtistUrl, fetchMusicBrainzData, mergeWithMusicBrainzData, buildMusicBrainzFallbackResult, SearchRequestError } from './services/sources';
 import { analytics } from './services/analytics';
-import { searchOutcome, platformFailureMessageKey, partialMessageKey, type SearchFailure } from './services/searchOutcome';
+import { searchOutcome, platformFailureMessage, partialMessage, SEARCH_INCOMPLETE, type SearchFailure } from './services/searchOutcome';
 import { resolveAccountHome } from './services/accountHome';
 import { useAuth } from './contexts/AuthContext';
 import { DownloadGrid } from './components/DownloadGrid';
@@ -25,7 +24,6 @@ import './index.css';
 
 function App() {
   const lightTheme = usePrefersLightTheme();
-  const { t } = useTranslation();
   const { isAdmin, session, loadSavedArtists } = useAuth();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -110,12 +108,12 @@ function App() {
           // Trigger search with resolved artist name
           handleSearch(result.artistName);
         } else {
-          setError(t('error.resolveLinkNotFound'));
+          setError('Could not find artist from that link. Try searching manually.');
           setSearchParams({}, { replace: true });
         }
         setIsResolving(false);
       }).catch(() => {
-        setError(t('error.resolveLinkFailed'));
+        setError('Failed to resolve link. Try searching manually.');
         setSearchParams({}, { replace: true });
         setIsResolving(false);
       });
@@ -206,7 +204,7 @@ function App() {
       // replacing artists we know exist with "No results".
       setResults(prev => (response.results.length === 0 && prev.length > 0 ? prev : response.results));
       if (response.partial) {
-        setSearchFailure({ stage: 'some-queries', messageKey: 'error.searchIncomplete' });
+        setSearchFailure({ stage: 'some-queries', message: SEARCH_INCOMPLETE });
       }
       setIsLoading(false);
       analytics.trackSearchResults(response.results.length > 0, response.results.length);
@@ -239,7 +237,7 @@ function App() {
           // Phase 1's cards still stand; what's lost is anything MusicBrainz would have added,
           // and with no cards, the right to say this artist isn't here.
           if (currentSearchRef.current === searchId) {
-            setSearchFailure({ stage: 'enrichment', messageKey: 'error.searchIncomplete' });
+            setSearchFailure({ stage: 'enrichment', message: SEARCH_INCOMPLETE });
           }
         } finally {
           if (currentSearchRef.current === searchId) {
@@ -254,7 +252,7 @@ function App() {
       // fullResultsArrived stays false on purpose: a stored-artists preview that lands after a
       // fast failure (an instant 429, say) is all the fan will get, so it must still show.
       if (currentSearchRef.current === searchId) {
-        setSearchFailure({ stage: 'platforms', messageKey: platformFailureMessageKey(err) });
+        setSearchFailure({ stage: 'platforms', message: platformFailureMessage(err) });
         setIsLoading(false);
       }
       console.error(err);
@@ -321,15 +319,15 @@ function App() {
   // emptiness and failure were all silent before; only the first skeleton had status semantics.
   const query = searchParams.get('q') ?? '';
   const searchStatus = !hasSearched || error ? ''
-    : outcome === 'loading' ? t('status.searchingPlatforms')
-    : outcome === 'failed' && searchFailure ? t(searchFailure.messageKey)
-    : outcome === 'empty' ? `${t('artist:results.emptyTitle')}: ${query}`
+    : outcome === 'loading' ? 'Searching platforms...'
+    : outcome === 'failed' && searchFailure ? searchFailure.message
+    : outcome === 'empty' ? `No results found: ${query}`
     : [
         results.length === 1
-          ? t('artist:results.foundOne', { count: results.length })
-          : t('artist:results.foundMany', { count: results.length }),
-        outcome === 'partial' && searchFailure ? t(partialMessageKey(searchFailure)) : '',
-        isLoading || isEnriching ? t('status.loadingMoreSources') : '',
+          ? `Found ${results.length} result`
+          : `Found ${results.length} results`,
+        outcome === 'partial' && searchFailure ? partialMessage(searchFailure) : '',
+        isLoading || isEnriching ? 'Loading more sources...' : '',
       ].filter(Boolean).join('. ');
 
   const handleMergeSelected = useCallback(() => {
@@ -355,11 +353,11 @@ function App() {
                 bigger step runs the hero to four lines and shoves the download
                 buttons toward the fold. */}
             <h1 className="font-display text-4xl md:text-6xl font-extrabold tracking-tight mb-4 text-text-primary">
-              {t('artist:hero.title')} <span className="marker-word">{t('artist:hero.titleHighlight')}</span>
+              Directly support the artist you’re listening to <span className="marker-word">right now</span>
             </h1>
             {!isStandalone && (
               <p className="text-text-secondary text-lg md:text-xl max-w-2xl mx-auto">
-                {t('artist:hero.byline')}
+                Unstream helps you tip & buy from the artists you love & discover — ensuring they, not big tech platforms, keep up to 97% of every sale.
               </p>
             )}
           </div>
@@ -386,7 +384,7 @@ function App() {
               {!session && (
                 <p className="text-center">
                   <Link to="/login" className="text-link hover:underline font-medium">
-                    {t('cta.signInToSave')}
+                    Sign in to save artists →
                   </Link>
                 </p>
               )}
@@ -401,7 +399,7 @@ function App() {
               </div>
 
               <p className="text-center text-text-secondary">
-                {t('artist:home.orSearch')}
+                Or search artists anytime at the top of the page 🔎
               </p>
             </>
           )}
@@ -409,7 +407,7 @@ function App() {
           {/* Resolving URL state */}
           {isResolving && (
             <div className="mt-8 flex items-center justify-center py-8">
-              <LoadingLabel>{t('status.resolvingArtist')}</LoadingLabel>
+              <LoadingLabel>Resolving artist from link...</LoadingLabel>
             </div>
           )}
 
@@ -429,7 +427,7 @@ function App() {
                 // Hidden from screen readers: the status region above already says "Searching".
                 <div className="skeleton-fade-in space-y-4" aria-hidden="true">
                   <LoadingLabel>
-                    {isLoading ? t('status.searchingPlatforms') : t('status.loadingMoreSources')}
+                    {isLoading ? 'Searching platforms...' : 'Loading more sources...'}
                   </LoadingLabel>
                   <SearchResultsSkeleton />
                 </div>
@@ -437,35 +435,35 @@ function App() {
                 <div className="space-y-4">
                   <div className="flex items-center justify-between gap-4">
                     {isLoading ? (
-                      <LoadingLabel>{t('status.searchingMorePlatforms')}</LoadingLabel>
+                      <LoadingLabel>Searching more platforms...</LoadingLabel>
                     ) : (
                       <p className="text-text-muted text-sm">
                         {results.length === 1
-                          ? t('artist:results.foundOne', { count: results.length })
-                          : t('artist:results.foundMany', { count: results.length })}
+                          ? `Found ${results.length} result`
+                          : `Found ${results.length} results`}
                       </p>
                     )}
                     <div className="flex items-center gap-4">
-                      {isEnriching && <LoadingLabel>{t('status.loadingMoreSources')}</LoadingLabel>}
+                      {isEnriching && <LoadingLabel>Loading more sources...</LoadingLabel>}
                       {/* In PWA mode the SearchBar's own Reset already does this. */}
                       {!isStandalone && (
                         <button
                           onClick={handleGoHome}
                           className="text-sm text-text-muted hover:text-text-primary transition-colors shrink-0"
                         >
-                          {t('results.clear')}
+                          Clear
                         </button>
                       )}
                     </div>
                   </div>
                   {outcome === 'partial' && searchFailure && (
                     <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl bg-yellow-500/5 border border-yellow-500/20 text-sm text-text-secondary">
-                      <span>{t(partialMessageKey(searchFailure))}</span>
+                      <span>{partialMessage(searchFailure)}</span>
                       <button
                         onClick={handleRetrySearch}
                         className="font-medium text-text-primary underline hover:no-underline"
                       >
-                        {t('action.retry')}
+                        Try again
                       </button>
                     </div>
                   )}
@@ -483,42 +481,42 @@ function App() {
                       searcher meets a dozen platform names at once. */}
                   <p className="pt-2 text-center text-sm">
                     <Link to="/platforms" className="text-link hover:underline">
-                      {t('artist:results.platformsLink')}
+                      Learn more about each platform and what artists earn →
                     </Link>
                   </p>
                 </div>
               ) : outcome === 'failed' && searchFailure ? (
                 <div className="text-center py-16">
-                  <p className="text-text-primary text-lg">{t(searchFailure.messageKey)}</p>
+                  <p className="text-text-primary text-lg">{searchFailure.message}</p>
                   <div className="mt-4 flex items-center justify-center gap-6">
                     <button
                       onClick={handleRetrySearch}
                       className="text-sm font-medium text-text-primary underline hover:no-underline"
                     >
-                      {t('action.retry')}
+                      Try again
                     </button>
                     {!isStandalone && (
                       <button
                         onClick={handleGoHome}
                         className="text-sm text-text-muted hover:text-text-primary transition-colors"
                       >
-                        {t('results.clear')}
+                        Clear
                       </button>
                     )}
                   </div>
                 </div>
               ) : (
                 <div className="text-center py-16">
-                  <p className="text-text-muted text-lg">{t('artist:results.emptyTitle')}</p>
+                  <p className="text-text-muted text-lg">No results found</p>
                   <p className="text-text-muted/70 text-sm mt-2">
-                    {t('artist:results.emptyHint')}
+                    Try a different search term
                   </p>
                   {!isStandalone && (
                     <button
                       onClick={handleGoHome}
                       className="mt-4 text-sm text-text-muted hover:text-text-primary transition-colors"
                     >
-                      {t('results.clear')}
+                      Clear
                     </button>
                   )}
                 </div>
@@ -536,7 +534,7 @@ function App() {
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
                 </svg>
-                {t('artist:admin.merge', { count: selectedForMerge.size })}
+                Merge {selectedForMerge.size} Artists
               </button>
             </div>
           )}
@@ -549,7 +547,7 @@ function App() {
 
               <div className="bg-surface-secondary rounded-2xl p-6 md:p-8 border border-border">
                 <h2 className="font-display text-3xl md:text-4xl font-extrabold text-text-primary mb-6 text-center md:text-left heading-accent">
-                  {t('artist:sources.heading')}
+                  Available sources
                 </h2>
 
                 <div className="grid md:grid-cols-2 gap-6">
@@ -594,7 +592,7 @@ function App() {
           {!isStandalone && (
           <div className="text-center mt-8">
             <a href="/faq" className="text-accent-secondary hover:underline font-medium">
-              {t('artist:faqLink')}
+              Frequently asked questions →
             </a>
           </div>
           )}
@@ -609,10 +607,10 @@ function App() {
         <div className="max-w-4xl mx-auto">
           <div className="bg-surface-secondary rounded-2xl p-6 md:p-8 border border-border">
             <h2 className="font-display text-3xl md:text-4xl font-extrabold text-text-primary mb-3 text-center md:text-left heading-accent">
-              {t('artist:contact.heading')}
+              Get in touch
             </h2>
             <p className="text-text-secondary mb-6 text-center md:text-left">
-              {t('artist:contact.body')}
+              Can't find the artist you want to support? Have a feature idea? Reach out below.
             </p>
             {/* .letterbird-contact is the hook index.css uses to let the embed auto-size. Without
                 it the iframe stays at its default ~150px and the form is cramped — the rule was

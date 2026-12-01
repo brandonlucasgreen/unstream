@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, lazy, Suspense } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import * as Sentry from '@sentry/react';
 import { Header } from '../components/Header';
@@ -8,12 +8,16 @@ import { NotFoundCard } from '../components/NotFoundCard';
 import { LoadErrorCard } from '../components/LoadErrorCard';
 import { RichArtistProfile } from '../components/RichArtistProfile';
 import { UnclaimedQuietCard } from '../components/UnclaimedQuietCard';
-import { LoginInterstitial } from '../components/LoginInterstitial';
 import { AdminCatalogButton } from '../components/AdminCatalogButton';
 import { analytics } from '../services/analytics';
 import { useAuth } from '../contexts/AuthContext';
 import type { ArtistPagePayload } from '../types/artist-page';
 import { DEFAULT_PAGE_TITLE } from '../data/seo';
+
+// Opens only when a signed-out visitor presses Save; this page is in the entry chunk.
+const LoginInterstitial = lazy(() =>
+  import('../components/LoginInterstitial').then((module) => ({ default: module.LoginInterstitial })),
+);
 
 export function ArtistPage() {
   const { slug } = useParams<{ slug: string }>();
@@ -157,12 +161,14 @@ export function ArtistPage() {
       </main>
       <Footer />
       {showLoginInterstitial && artistId && (
-        <LoginInterstitial
-          artistId={artistId}
-          artistName={artistName}
-          artistImageUrl={artistImageUrl || undefined}
-          onClose={() => setShowLoginInterstitial(false)}
-        />
+        <Suspense fallback={null}>
+          <LoginInterstitial
+            artistId={artistId}
+            artistName={artistName}
+            artistImageUrl={artistImageUrl || undefined}
+            onClose={() => setShowLoginInterstitial(false)}
+          />
+        </Suspense>
       )}
     </div>
   );
