@@ -260,6 +260,8 @@ export type CampaignsPage =
   | {
     available: true;
     artist: { name: string; slug: string; photoUrl: string | null; photoCredit?: string | null };
+    /** Whether this account has image credits (the `imageCredits` flag). */
+    imageCredits?: boolean;
     /** The artist's own date today, YYYY-MM-DD. */
     today: string;
     /** The Buffer connection and organization, shared with autopost; channels are per campaign. */

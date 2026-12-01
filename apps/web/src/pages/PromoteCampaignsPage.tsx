@@ -516,6 +516,7 @@ export function PromoteCampaignsPage() {
             services={draftServices}
             images={images}
             artist={loaded.artist}
+            imageCredits={loaded.imageCredits === true}
             problems={problems}
             onChange={next => setDraft({ ...draft, ...next })}
           />

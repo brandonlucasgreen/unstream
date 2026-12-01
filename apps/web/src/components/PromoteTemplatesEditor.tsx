@@ -14,6 +14,7 @@ import {
   type TemplateRelease,
 } from '../../../../api/shared/autopost-templates';
 import { KIND_COPY } from './PromoteTemplatesEditorUtils';
+import { TemplateVariablesTip } from './TemplateVariablesTip';
 
 // "What to say" on the Promote page: each kind of post, switched on or off, with its variants in
 // editable boxes and a live preview against the artist's newest release. The template language is
@@ -92,18 +93,7 @@ export function PromoteTemplatesEditor({ templates, kindsOff, previewRelease, pr
 
   return (
     <div className="space-y-5">
-      <p className="text-xs text-text-muted">
-        Facts in curly brackets are filled in for each post: <code>{'{title}'}</code>, <code>{'{type}'}</code>, <code>{'{date}'}</code>,{' '}
-        <code>{'{year}'}</code>, <code>{'{age}'}</code>, <code>{'{where}'}</code>, <code>{'{price}'}</code>, <code>{'{link}'}</code>,{' '}
-        <code>{'{name}'}</code>{imageCredits ? (
-          <>, <code>{'{note}'}</code> and <code>{'{credit}'}</code>, the credit of the image the post goes out with.</>
-        ) : (
-          <> and <code>{'{note}'}</code>.</>
-        )} Anything in square brackets is left out when a fact inside it is missing, so{' '}
-        <code>{'{title}[, from {year}]'}</code> works for undated releases too{imageCredits ? (
-          <>, and <code>{'[{credit}]'}</code> prints nothing for an image with no credit.</>
-        ) : '.'}
-      </p>
+      <TemplateVariablesTip example={releaseVars} imageCredits={imageCredits} supportPosts />
       {imageCredits && ownWithoutCredit.length > 0 && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-border bg-bg-secondary/40 px-3 py-2 text-xs">
           <span className="text-text-secondary">

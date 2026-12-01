@@ -54,6 +54,19 @@ describe('PromoteTemplatesEditor image credits', () => {
     expect(screen.getAllByText(/No credit set yet, so the credit line is left out/).length).toBeGreaterThan(0);
   });
 
+  it('lists the facts posts can use, with what each says for the newest release, and {credit} only with credits', () => {
+    renderEditor();
+    expect(screen.getByText('Facts your posts can use')).toBeTruthy();
+    expect(screen.getByText('{where}')).toBeTruthy();
+    expect(screen.getByText('Now: Ruined Castle')).toBeTruthy();
+    expect(screen.queryByText('{credit}')).toBeNull();
+    cleanup();
+
+    renderEditor({ imageCredits: true, previewCredits: { cover: 'Cover art by Jane Doe', photo: null } });
+    expect(screen.getAllByText('{credit}').length).toBeGreaterThan(0);
+    expect(screen.getByText('Now: Cover art by Jane Doe')).toBeTruthy();
+  });
+
   it('adds the credit line to all of the artist’s own templates in one click', () => {
     const onChange = renderEditor({
       imageCredits: true,
