@@ -121,6 +121,8 @@ Plain classes in `src/index.css` (`@layer components`), so one recipe works on `
 
 `.btn` brings the focus ring, the disabled state (`disabled:opacity-50`, not-allowed cursor) and the 150ms colour transition. Labels are verbs ("Save changes", "Claim this page"), not "OK" or "Submit". A button that starts work shows its progress in the label ("Saving…") and is disabled until it finishes. Icon-only buttons need an `aria-label`.
 
+**A set of equal choices** (the homepage download grid in `DownloadGrid.tsx`): every option is `btn btn-lg btn-secondary` on `bg-bg-card`, and only the option that fits this visitor is `btn-primary` (their browser's extension, the Mac app on another Mac browser, the first option on a phone). If nothing fits, none is primary. A brand colour goes on the logo only, never the button fill, and the primary button's logo takes its text colour. Four brand-coloured buttons compete with each other and with the headline, which is why this replaced them.
+
 Inline text links are not buttons: `text-link hover:underline`.
 
 ### Fields
