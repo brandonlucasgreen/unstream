@@ -24,6 +24,10 @@ class MediaObserver: ObservableObject {
             object: nil
         )
 
+        // No Apple events to Music from the unit tests' host: they can raise an Automation
+        // prompt that blocks the main thread, and with it the tests (UnitTestHost).
+        guard !UnitTestHost.isActive else { return }
+
         // Delay starting the polling to let the app fully launch first
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
             self?.checkPermissionsAndStart()

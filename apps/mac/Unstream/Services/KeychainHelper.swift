@@ -13,6 +13,7 @@ enum KeychainHelper {
     /// Overwrites any existing value for the same key.
     @discardableResult
     static func save(key: String, value: String) -> Bool {
+        if refusedInUnitTests(key) { return false }
         migrateIfNeeded(key: key)
 
         guard let data = value.data(using: .utf8) else { return false }
@@ -38,6 +39,7 @@ enum KeychainHelper {
     /// Load a string value from the Keychain for the given key.
     /// Returns nil if the key is not found or if an error occurs.
     static func load(key: String) -> String? {
+        if refusedInUnitTests(key) { return nil }
         migrateIfNeeded(key: key)
 
         let query: [String: Any] = [
@@ -64,6 +66,7 @@ enum KeychainHelper {
     /// Delete the value stored under the given key.
     @discardableResult
     static func delete(key: String) -> Bool {
+        if refusedInUnitTests(key) { return false }
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: serviceName,
@@ -75,6 +78,15 @@ enum KeychainHelper {
             print("[KeychainHelper] Delete failed for '\(key)': \(status)")
         }
         return status == errSecSuccess || status == errSecItemNotFound
+    }
+
+    /// The unit tests never touch the real keychain. The test build is unsigned, so reading an
+    /// item the installed app created raises a macOS prompt, and the call blocks the test until
+    /// someone answers it (UnitTestHost). Stopping the run here names the culprit instead.
+    private static func refusedInUnitTests(_ key: String) -> Bool {
+        guard UnitTestHost.isActive else { return false }
+        assertionFailure("[KeychainHelper] A unit test reached the keychain for '\(key)'. Keep keychain access out of the code under test.")
+        return true
     }
 
     // MARK: - Migration from old service name

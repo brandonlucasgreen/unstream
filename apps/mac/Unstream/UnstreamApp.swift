@@ -304,6 +304,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
     func applicationDidFinishLaunching(_ notification: Notification) {
         AppDelegate.shared = self
 
+        // The unit tests' host launch: no menu bar item, Sparkle, welcome window or services.
+        guard !UnitTestHost.isActive else { return }
+
         // Hide from dock — menu bar only (replaces LSUIElement in Info.plist for multiplatform compat)
         NSApp.setActivationPolicy(.accessory)
 
