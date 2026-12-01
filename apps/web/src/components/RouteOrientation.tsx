@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigationType } from 'react-router-dom'
-import { titleForPath } from '../data/routeTitles'
+import { descriptionForPath, titleForPath } from '../data/routeTitles'
+import { DEFAULT_PAGE_DESCRIPTION, DEFAULT_PAGE_TITLE } from '../data/seo'
 
 // Where a screen-reader or keyboard user is after a navigation. A SPA route change only swaps
 // the DOM: focus stays on the link that was clicked (often now gone) and nothing is announced, so
 // the new page is silent until the reader explores. On each forward navigation this:
 //
-// - sets the route's starting title (see data/routeTitles.ts);
+// - sets the route's starting title and description (see data/seo.ts);
 // - moves focus to the new page's <h1>, which reads its heading and puts the next Tab inside
 //   the page rather than back at the top of the header;
 // - when the page has no <h1> to land on, announces the title in a polite live region instead.
@@ -43,8 +44,11 @@ export function RouteOrientation() {
     previousPathname.current = pathname
     if (!pathnameChanged) return
 
-    const title = titleForPath(pathname)
-    if (title) document.title = title
+    // Every path change resets both, so a page never has to restore what it set when it unmounts.
+    document.title = titleForPath(pathname) ?? DEFAULT_PAGE_TITLE
+    document
+      .querySelector('meta[name="description"]')
+      ?.setAttribute('content', descriptionForPath(pathname) ?? DEFAULT_PAGE_DESCRIPTION)
 
     // The first page load is the browser's to announce; focus stays where it puts it.
     if (isFirstRender || navigationType === 'POP' || hash) return

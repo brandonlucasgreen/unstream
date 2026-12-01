@@ -5,7 +5,7 @@ import { Header } from '../components/Header';
 import { Footer } from '../components/Footer';
 import { TipForm } from '../components/TipForm';
 import { getTipPage, TipsApiError, type TipPageData } from '../services/tips';
-import { DEFAULT_PAGE_TITLE } from '../data/seo';
+import { pageTitle } from '../data/seo';
 
 // The page renders BEFORE the API answers: the form itself (amount presets from the bundled
 // constants, the cover-the-fees checkbox, the FAQ note) is static copy and mounts immediately, and
@@ -59,8 +59,7 @@ export function TipPage() {
   }, [slug]);
 
   useEffect(() => {
-    if (data?.artist.name) document.title = `Tip ${data.artist.name} | Unstream`;
-    return () => { document.title = DEFAULT_PAGE_TITLE; };
+    if (data?.artist.name) document.title = pageTitle(`Tip ${data.artist.name}`);
   }, [data?.artist.name]);
 
   return (

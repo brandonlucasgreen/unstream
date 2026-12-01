@@ -8,8 +8,7 @@
 // OG-only document: "Leave {artist} a tip on Unstream" plus the artist photo, built by the shared
 // api/shared/tip-page-meta.ts.
 //
-// Same contract as static-page-meta.ts, which models after og-metadata.ts: social crawlers get
-// the card, indexing crawlers and real browsers fall through to the SPA so the page they see is
+// Same contract as og-metadata.ts: social crawlers get the card, indexing crawlers and real browsers fall through to the SPA so the page they see is
 // the page everyone else sees. The SPA's client-side document.title ("Tip {artist}") keeps
 // matching what the card says.
 

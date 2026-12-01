@@ -6,7 +6,7 @@ Every `.ts` file in this folder is deployed as an edge function and must default
 
 ## Edge functions (SSR/SEO)
 
-Routed in `netlify.toml`: `/` → `og-metadata`; `/a/{artist}/{release}` → `release-page` (a regex entry, which must stay above `/a/*`); `/artist/*` and `/a/*` → `artist-page-static`; `/search` → `noscript-search`; `/u/*` → `u-handle`; `/press`, `/contact`, `/platforms` → `static-page-meta` (link previews only). `/a/*/releases.{ics,xml}` and `/u/*/releases.{ics,xml}` are excluded from the edge routes and go to the `feed-releases` function.
+Routed in `netlify.toml`: `/` → `og-metadata`; `/a/{artist}/{release}` → `release-page` (a regex entry, which must stay above `/a/*`); `/artist/*` and `/a/*` → `artist-page-static`; `/search` → `noscript-search`; `/u/*` → `u-handle`; `/tip/*` → `tip-page-meta` (link previews only). Pages without a `:param` have no edge function: the build gives each its own copy of `index.html` with its title, description and canonical URL (`apps/web/page-shells.ts`, from the table in `apps/web/src/data/seo.ts`); `static-page-meta` did this for four pages until 2026-12-01. `/a/*/releases.{ics,xml}` and `/u/*/releases.{ics,xml}` are excluded from the edge routes and go to the `feed-releases` function.
 
 **Who gets which renderer.** `release-page` is pure SSR for everyone. `artist-page-static` and `u-handle` render only for crawlers (`api/shared/crawler-detection.ts`) and hand real browsers to the SPA before any database query, so a direct load and an in-app click produce the same UI.
 

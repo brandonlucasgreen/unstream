@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Header } from '../components/Header';
 import { Footer } from '../components/Footer';
+import { pageTitle } from '../data/seo';
 
 /**
  * What an unknown path renders. Until this existed the router simply matched nothing, so a URL
@@ -24,7 +25,7 @@ import { Footer } from '../components/Footer';
 export function NotFoundPage() {
   useEffect(() => {
     const previousTitle = document.title;
-    document.title = 'Page not found | Unstream';
+    document.title = pageTitle('Page not found');
 
     const meta = document.createElement('meta');
     meta.name = 'robots';

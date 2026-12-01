@@ -19,7 +19,7 @@ import { Footer } from './components/Footer';
 import { PlatformIcon } from './components/PlatformIcon';
 import { badgeColors } from './utils/colors';
 import { usePrefersLightTheme } from './hooks/usePrefersLightTheme';
-import { DEFAULT_PAGE_TITLE } from './data/seo';
+import { DEFAULT_PAGE_TITLE, pageTitle } from './data/seo';
 import './index.css';
 
 function App() {
@@ -76,7 +76,7 @@ function App() {
   useEffect(() => {
     const query = searchParams.get('q');
     if (query) {
-      document.title = `${query} on Unstream - Find where to support them`;
+      document.title = pageTitle(`Where to support ${query}`);
     } else {
       document.title = DEFAULT_PAGE_TITLE;
     }

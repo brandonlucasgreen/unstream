@@ -322,17 +322,6 @@ function CopyBlock({ label, text }: { label: string; text: string }) {
 }
 
 export function PressPage() {
-  useEffect(() => {
-    document.title = 'Press kit — Unstream';
-    const metaDesc = document.querySelector('meta[name="description"]');
-    if (metaDesc) {
-      metaDesc.setAttribute(
-        'content',
-        'Press kit for Unstream: boilerplate, facts, screenshots, and logos. A free, open-source tool that shows music fans where to buy directly from artists.'
-      );
-    }
-  }, []);
-
   return (
     <div className="min-h-screen flex flex-col">
       <Header />

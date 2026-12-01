@@ -7,7 +7,6 @@ import { Footer } from '../components/Footer';
 import { Skeleton } from '../components/Skeleton';
 import { PageSkeleton } from '../components/PageSkeleton';
 import { StatTilesSkeleton } from '../components/LoadingSkeletons';
-import { DEFAULT_PAGE_TITLE } from '../data/seo';
 import { ApiError, apiRequest } from '../services/api';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -445,11 +444,6 @@ export function AdminAnalyticsPage() {
     usage: null,
     error: null,
   });
-
-  useEffect(() => {
-    document.title = 'Analytics - Unstream Admin';
-    return () => { document.title = DEFAULT_PAGE_TITLE; };
-  }, []);
 
   useEffect(() => {
     if (authLoading) return;

@@ -22,5 +22,5 @@
     "noFallthroughCasesInSwitch": true,
     "noUncheckedSideEffectImports": true
   },
-  "include": ["vite.config.ts", "pwa-navigate-denylist.ts"]
+  "include": ["vite.config.ts", "pwa-navigate-denylist.ts", "page-shells.ts"]
 }

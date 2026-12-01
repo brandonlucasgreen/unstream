@@ -7,7 +7,6 @@ import { Skeleton, SkeletonScreen } from '../components/Skeleton';
 import { ArticleListSkeleton } from '../components/LoadingSkeletons';
 import { NewsletterSignup } from '../components/NewsletterSignup';
 import { LIGHTBULBS_ON_HEADING, LIGHTBULBS_ON_BLURB } from '../data/newsletter';
-import { DEFAULT_PAGE_TITLE } from '../data/seo';
 
 interface ChangelogEntry {
   id: string;
@@ -27,10 +26,6 @@ export function ChangelogPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    document.title = 'Changelog - Unstream';
-    const descTag = document.querySelector('meta[name="description"]');
-    if (descTag) descTag.setAttribute('content', 'What\'s new in Unstream — a running log of shipped features and improvements.');
-
     fetch('/data/shipped-features.json')
       .then(res => res.json())
       .then((data: ChangelogEntry[]) => {
@@ -39,12 +34,6 @@ export function ChangelogPage() {
       })
       .catch((e) => { Sentry.captureException(e, { extra: { context: 'changelog.fetchEntries' } }); setEntries([]) })
       .finally(() => setLoading(false));
-
-    return () => {
-      document.title = DEFAULT_PAGE_TITLE;
-      const descTag = document.querySelector('meta[name="description"]');
-      if (descTag) descTag.setAttribute('content', 'Search any artist and find where to support them directly on alternative platforms like Bandcamp, Mirlo, and more.');
-    };
   }, []);
 
   // Entries arrive after the browser has already resolved the URL's hash, so a link from

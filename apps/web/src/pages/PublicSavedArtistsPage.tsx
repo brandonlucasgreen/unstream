@@ -8,6 +8,7 @@ import { PageSkeleton } from '../components/PageSkeleton';
 import { ArtistRowsSkeleton } from '../components/LoadingSkeletons';
 import { Skeleton } from '../components/Skeleton';
 import { LoadErrorCard } from '../components/LoadErrorCard';
+import { pageTitle } from '../data/seo';
 
 interface SavedArtistPublic {
   slug: string;
@@ -70,7 +71,7 @@ export function PublicSavedArtistsPage() {
 
   // The route's generic "Collection" title, made specific once the owner is known.
   useEffect(() => {
-    if (data?.owner_display_name) document.title = `${data.owner_display_name}'s collection | Unstream`;
+    if (data?.owner_display_name) document.title = pageTitle(`${data.owner_display_name}'s collection`);
   }, [data?.owner_display_name]);
 
   const handleCopy = async () => {
