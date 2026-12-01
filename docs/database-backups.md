@@ -38,7 +38,7 @@ command here was tested against a local Supabase stack built from `supabase/migr
 
 ## Not in the backup
 
-These are configuration rather than data. They only matter if the whole project has to be
+These are configuration, or data that isn't ours. They only matter if the whole project has to be
 recreated:
 
 | What | How it comes back |
@@ -48,6 +48,7 @@ recreated:
 | Auth settings: site URL, redirect URLs, SMTP, email templates | Re-enter them in the new project's Auth settings. They live in the Supabase dashboard, not the database. |
 | Project URL, API keys, JWT secret | A new project gets new ones; scenario B, step 5 swaps them in. |
 | Supabase Storage files | Unstream doesn't use Storage. |
+| `mb_artist_index` rows (the MusicBrainz index; its schema is in the backup) | Run the **MusicBrainz index refresh** workflow by hand: it reloads all ~3M artists from MusicBrainz's newest dump. Until it has finished, turn the `mbIndex` flag off so search reads musicbrainz.org. |
 
 ---
 

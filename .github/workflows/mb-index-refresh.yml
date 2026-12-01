@@ -1,0 +1,117 @@
+name: MusicBrainz index refresh
+
+# Refreshes `mb_artist_index`, our copy of the MusicBrainz data search reads while the `mbIndex`
+# flag is on (supabase/migrations/20261201160000_mb-artist-index.sql), from MusicBrainz's CC0
+# core dump.
+#
+# MusicBrainz publishes a full export on Wednesdays and Saturdays, a couple of hours after
+# midnight UTC. A run streams the newest one (7.8 GB of bzip2 in November 2026), keeps only the
+# tables scripts/mb-index-rows.ts reads, builds one row per artist and writes only the artists
+# whose row changed. The first run loads all ~3M; later runs write a few thousand (5,709 between
+# the 11-25 and 11-28 dumps).
+#
+# Building the rows holds every artist in memory: about 10.6 GB at peak in November 2026, inside
+# the 16 GB a GitHub-hosted runner gives a public repository. If MusicBrainz grows past that, the
+# run fails at the build, before writing anything.
+#
+# A failed run leaves the table as it was, which only means its data is a few days older; search
+# keeps working. It opens (or comments on) a "MusicBrainz index refresh failing" issue all the
+# same, because a refresh failing quietly for weeks would let the index drift from MusicBrainz.
+#
+# Secret: SUPABASE_DB_URL, shared with supabase-migrate.yml and db-backup.yml.
+
+on:
+  schedule:
+    - cron: '30 14 * * 3,6' # Wed and Sat 14:30 UTC, well after the export lands (~02:00 UTC);
+                            # GitHub may run this hours late anyway
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: mb-index-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check configuration
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ]; then
+            echo "::error::Secret SUPABASE_DB_URL is not set"
+            exit 1
+          fi
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # bzip2 on one core is the slow part of reading a 7.8 GB archive; lbzip2 uses all of them.
+      - name: Install lbzip2
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq lbzip2
+
+      - name: Download the newest MusicBrainz dump
+        run: |
+          base=https://data.metabrainz.org/pub/musicbrainz/data/fullexport
+          latest=$(curl -fsS "$base/LATEST")
+          echo "Dump: $latest"
+          # Only the tables scripts/mb-index-rows.ts reads (its COLUMNS map). Streamed, so the
+          # whole archive never sits on the runner's disk; a truncated download fails bzip2's
+          # checksum and stops the run here.
+          curl -fsSL "$base/$latest/mbdump.tar.bz2" | tar -I lbzip2 -xf - -C "$RUNNER_TEMP" \
+            mbdump/artist mbdump/artist_alias mbdump/artist_type \
+            mbdump/area mbdump/area_type mbdump/iso_3166_1 mbdump/iso_3166_2 mbdump/l_area_area \
+            mbdump/link mbdump/link_type mbdump/l_artist_url mbdump/url \
+            mbdump/artist_credit_name mbdump/release mbdump/release_group \
+            mbdump/release_country mbdump/release_unknown_country
+          ls -la "$RUNNER_TEMP/mbdump"
+
+      - name: Refresh the index
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: node --max-old-space-size=12288 --import tsx scripts/mb-index-refresh.ts "$RUNNER_TEMP/mbdump"
+
+      - name: Report failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open \
+            --search '"MusicBrainz index refresh failing" in:title' --json number --jq '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" --body "Failed again: $run_url"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "MusicBrainz index refresh failing" --body "$(cat <<EOF
+          The MusicBrainz index refresh failed: $run_url
+
+          Search still works from the last successful refresh; its MusicBrainz data just stops
+          getting newer. See .github/workflows/mb-index-refresh.yml. This issue closes itself on
+          the next successful refresh.
+          EOF
+          )"
+          fi
+
+      - name: Close the failure issue
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open \
+            --search '"MusicBrainz index refresh failing" in:title' --json number --jq '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            gh issue close "$existing" --repo "$GITHUB_REPOSITORY" \
+              --comment "Refresh succeeded: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          fi

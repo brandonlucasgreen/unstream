@@ -10,6 +10,8 @@
 import { Sentry } from '../lib/sentry';
 import { cacheGetOrFetch, artistCacheKey, type PrefetchedCache } from './cache';
 import { checkSentryDedup } from './ratelimit';
+import { getFeatureFlag } from './feature-flags';
+import { indexedMusicBrainz } from './musicbrainz-index';
 import {
   normalizeForComparison,
   collectMbSuggestions,
@@ -169,13 +171,19 @@ export function musicBrainzEnrichmentCacheKey(query: string): string {
 // The uncached path costs a rate-limit delay plus several fetches — the single slowest
 // leg of a search. Failures and partial enrichments are kept only for the failure TTL
 // (see isCacheableMbResult).
+//
+// The `mbIndex` flag picks where a miss reads MusicBrainz from: our own index of its dump
+// (musicbrainz-index.ts) or musicbrainz.org. It is read only on a miss, so it costs Redis
+// nothing on the cached path, and both sources share this cache entry: switching the flag
+// takes effect query by query as day-old entries expire, which also makes switching it
+// back safe.
 export async function getMusicBrainzEnrichment(
   query: string,
   prefetched?: Promise<PrefetchedCache>,
 ): Promise<{ data: EnrichedMusicBrainzResult; cached: boolean }> {
   return cacheGetOrFetch<EnrichedMusicBrainzResult>(
     musicBrainzEnrichmentCacheKey(query),
-    () => fetchMusicBrainzEnrichment(query),
+    async () => fetchMusicBrainzEnrichment(query, (await getFeatureFlag('mbIndex')) ? indexedMusicBrainz : liveMusicBrainz),
     MB_ENRICHMENT_CACHE_TTL,
     isCacheableMbResult,
     MB_FAILURE_CACHE_TTL,
@@ -211,7 +219,7 @@ const MAX_HOMONYM_LOOKUPS = 2;
 // releases — and a card for one of those is noise. They still mark the name as shared.
 const PERFORMER_TYPES = new Set(['Person', 'Group', 'Orchestra', 'Choir']);
 
-type MusicBrainzSearchHit = {
+export type MusicBrainzSearchHit = {
   id: string;
   name: string;
   score: number;
@@ -222,9 +230,85 @@ type MusicBrainzSearchHit = {
   'begin-area'?: MusicBrainzArea;
 };
 
-type MusicBrainzRelation = { type: string; url?: { resource: string } };
+export type MusicBrainzRelation = { type: string; url?: { resource: string } };
 
 type MusicBrainzReleaseGroup = { title?: string; 'first-release-date'?: string };
+
+/** One artist's details, as a ws/2 lookup with `inc=url-rels+release-groups` gives them. */
+export interface MusicBrainzArtistDetail {
+  relations: MusicBrainzRelation[];
+  country?: string;
+  area?: MusicBrainzArea;
+  'begin-area'?: MusicBrainzArea;
+  releaseTitles: string[];
+  /** The earliest year any of their release groups came out; null when none is dated. */
+  firstReleaseYear: number | null;
+}
+
+/**
+ * Where the enrichment reads MusicBrainz from: musicbrainz.org itself, or a copy of MusicBrainz's
+ * data answering the same two questions without the rate limit (`indexedMusicBrainz`, musicbrainz-index.ts).
+ * Null means the source didn't answer, which is a failure and never "no such artist".
+ */
+export interface MusicBrainzSource {
+  /** The artists matching a query, best first (ws/2's search, at most 5). */
+  search(query: string): Promise<MusicBrainzSearchHit[] | null>;
+  /** One artist's links, area and release groups. */
+  lookup(mbid: string): Promise<MusicBrainzArtistDetail | null>;
+}
+
+function earliestReleaseYear(groups: MusicBrainzReleaseGroup[] | undefined): number | null {
+  const years = (groups ?? [])
+    .map(g => parseInt(g['first-release-date']?.substring(0, 4) ?? '', 10))
+    .filter(y => Number.isFinite(y));
+  return years.length > 0 ? Math.min(...years) : null;
+}
+
+export const liveMusicBrainz: MusicBrainzSource = {
+  async search(query) {
+    // MB is Lucene-backed and its ranked list is the one real search engine in the fan-out: the
+    // top hit drives enrichment, the rest become discovery candidates via collectMbSuggestions.
+    const searchUrl = `https://musicbrainz.org/ws/2/artist/?query=${encodeURIComponent(musicBrainzArtistQuery(query))}&fmt=json&limit=5`;
+    const response = await globalThis.fetch(searchUrl, { headers: MUSICBRAINZ_HEADERS });
+    if (!response.ok) {
+      console.log('MusicBrainz artist search failed:', response.status);
+      return null;
+    }
+    const data = await response.json() as { artists?: MusicBrainzSearchHit[] };
+    return data.artists || [];
+  },
+
+  async lookup(mbid) {
+    // Every lookup follows another MusicBrainz request, so it waits out the 1.1s rate-limit gap.
+    await delay(1100);
+    // URL relations AND release groups in one request. These were two requests with a mandatory
+    // 1.1s gap between them; the release groups carry `first-release-date`, which is all the
+    // pre-2005 check needs, and their titles are identity evidence.
+    const response = await globalThis.fetch(
+      `https://musicbrainz.org/ws/2/artist/${mbid}?inc=url-rels+release-groups&fmt=json`,
+      { headers: MUSICBRAINZ_HEADERS },
+    );
+    if (!response.ok) {
+      console.log(`[MusicBrainz] Lookup failed for ${mbid}: ${response.status}`);
+      return null;
+    }
+    const data = await response.json() as {
+      relations?: MusicBrainzRelation[];
+      country?: string;
+      area?: MusicBrainzArea;
+      'begin-area'?: MusicBrainzArea;
+      'release-groups'?: MusicBrainzReleaseGroup[];
+    };
+    return {
+      relations: data.relations || [],
+      country: data.country,
+      area: data.area,
+      'begin-area': data['begin-area'],
+      releaseTitles: releaseGroupTitles(data['release-groups']),
+      firstReleaseYear: earliestReleaseYear(data['release-groups']),
+    };
+  },
+};
 
 function relationUrlsOf(relations: MusicBrainzRelation[] | undefined): string[] {
   return [...new Set((relations ?? []).map(r => r.url?.resource).filter((u): u is string => !!u))];
@@ -316,7 +400,7 @@ export function sameNameHits<T extends { id: string; name: string; score: number
  * Each same-name artist's own links. `complete` is false when a lookup failed: that artist's
  * links are unknown, not absent, and the enrichment must not be cached as if they were.
  */
-async function lookupHomonyms(hits: MusicBrainzSearchHit[]): Promise<{ homonyms: MusicBrainzHomonym[]; complete: boolean }> {
+async function lookupHomonyms(hits: MusicBrainzSearchHit[], source: MusicBrainzSource): Promise<{ homonyms: MusicBrainzHomonym[]; complete: boolean }> {
   const homonyms: MusicBrainzHomonym[] = [];
   let complete = true;
   let lookups = 0;
@@ -340,22 +424,15 @@ async function lookupHomonyms(hits: MusicBrainzSearchHit[]): Promise<{ homonyms:
     if (lookups >= MAX_HOMONYM_LOOKUPS || !PERFORMER_TYPES.has(hit.type ?? '')) continue;
     lookups++;
 
-    await delay(1100);
     try {
-      const response = await globalThis.fetch(
-        // Release groups ride along at no extra request: their titles are evidence too.
-        `https://musicbrainz.org/ws/2/artist/${hit.id}?inc=url-rels+release-groups&fmt=json`,
-        { headers: MUSICBRAINZ_HEADERS },
-      );
-      if (!response.ok) {
-        console.log(`[MusicBrainz] Homonym lookup failed for ${hit.id}: ${response.status}`);
+      const detail = await source.lookup(hit.id);
+      if (!detail) {
         complete = false;
         continue;
       }
-      const data = await response.json() as { relations?: MusicBrainzRelation[]; 'release-groups'?: MusicBrainzReleaseGroup[] };
-      const relations = readArtistRelations(data.relations || []);
-      homonym.releaseTitles = releaseGroupTitles(data['release-groups']);
-      homonym.relationUrls = relationUrlsOf(data.relations);
+      const relations = readArtistRelations(detail.relations);
+      homonym.releaseTitles = detail.releaseTitles;
+      homonym.relationUrls = relationUrlsOf(detail.relations);
 
       homonym.officialUrl = relations.officialUrl;
       homonym.platformUrls = relations.platformUrls;
@@ -431,7 +508,10 @@ export function homonymAsEnrichment(homonym: MusicBrainzHomonym, query: string):
 }
 
 // Search MusicBrainz with full enrichment - fetches social links, location, Wikipedia, etc.
-async function fetchMusicBrainzEnrichment(query: string): Promise<EnrichedMusicBrainzResult> {
+export async function fetchMusicBrainzEnrichment(
+  query: string,
+  source: MusicBrainzSource = liveMusicBrainz,
+): Promise<EnrichedMusicBrainzResult> {
   const emptyResult: EnrichedMusicBrainzResult = {
     query,
     artistName: null,
@@ -462,20 +542,9 @@ async function fetchMusicBrainzEnrichment(query: string): Promise<EnrichedMusicB
   };
 
   try {
-    // Search for artist. MB is Lucene-backed and its ranked list is the one real
-    // search engine in the fan-out: the top hit drives enrichment (strict gates
-    // below), the rest become discovery candidates via collectMbSuggestions.
-    const searchUrl = `https://musicbrainz.org/ws/2/artist/?query=${encodeURIComponent(musicBrainzArtistQuery(query))}&fmt=json&limit=5`;
-
-    const response = await globalThis.fetch(searchUrl, { headers: MUSICBRAINZ_HEADERS });
-
-    if (!response.ok) {
-      console.log('MusicBrainz artist search failed:', response.status);
-      return { ...emptyResult, searchFailed: true };
-    }
-
-    const data = await response.json() as { artists?: MusicBrainzSearchHit[] };
-    const artists = data.artists || [];
+    // The top hit drives enrichment (strict gates below); the rest become discovery candidates.
+    const artists = await source.search(query);
+    if (artists === null) return { ...emptyResult, searchFailed: true };
 
     if (artists.length === 0) {
       console.log('[MusicBrainz] No results, falling back to Bandcamp/Mirlo location');
@@ -518,21 +587,12 @@ async function fetchMusicBrainzEnrichment(query: string): Promise<EnrichedMusicB
       };
     }
 
-    // Wait 1.1 seconds to respect MusicBrainz rate limit
-    await delay(1100);
-
-    // URL relations AND release groups in one lookup. These were two requests with a
-    // mandatory 1.1s gap between them; the release groups carry `first-release-date`,
-    // which is all the pre-2005 check needs. Phase 2 made the same change first (~1.6s
-    // measured there).
-    const artistUrl = `https://musicbrainz.org/ws/2/artist/${artist.id}?inc=url-rels+release-groups&fmt=json`;
-
-    const artistResponse = await globalThis.fetch(artistUrl, { headers: MUSICBRAINZ_HEADERS });
+    const detail = await source.lookup(artist.id);
 
     // Started now, after the lookup above, so its own 1.1s gaps keep MusicBrainz's rate
     // limit; it then runs alongside the Discogs, Wikipedia and site fetches below, which
     // don't touch MusicBrainz.
-    const homonymsPromise = lookupHomonyms(sameNameHits(artists, artist));
+    const homonymsPromise = lookupHomonyms(sameNameHits(artists, artist), source);
 
     let officialUrl: string | null = null;
     let discogsUrl: string | null = null;
@@ -549,35 +609,16 @@ async function fetchMusicBrainzEnrichment(query: string): Promise<EnrichedMusicB
     let releaseTitles: string[] = [];
     let relationUrls: string[] = [];
 
-    if (artistResponse.ok) {
-      const artistData = await artistResponse.json() as {
-        relations?: { type: string; url?: { resource: string } }[];
-        country?: string;
-        area?: MusicBrainzArea;
-        'begin-area'?: MusicBrainzArea;
-        // Present because of inc=release-groups; feeds the pre-2005 check below.
-        'release-groups'?: MusicBrainzReleaseGroup[];
-      };
-      releaseTitles = releaseGroupTitles(artistData['release-groups']);
-      relationUrls = relationUrlsOf(artistData.relations);
+    if (detail) {
+      releaseTitles = detail.releaseTitles;
+      relationUrls = relationUrlsOf(detail.relations);
 
       // Hoopla/Freegal eligibility: any release group first issued before 2005.
-      for (const rg of artistData['release-groups'] || []) {
-        const firstReleaseDate = rg['first-release-date'];
-        if (!firstReleaseDate) continue;
-        if (parseInt(firstReleaseDate.substring(0, 4), 10) < 2005) {
-          hasPre2005Release = true;
-          break;
-        }
-      }
+      hasPre2005Release = detail.firstReleaseYear !== null && detail.firstReleaseYear < 2005;
 
-      mbLocation = parseMusicBrainzArea(
-        artistData.area,
-        artistData['begin-area'],
-        artistData.country,
-      );
+      mbLocation = parseMusicBrainzArea(detail.area, detail['begin-area'], detail.country);
 
-      const relations = readArtistRelations(artistData.relations || []);
+      const relations = readArtistRelations(detail.relations);
       ({ officialUrl, discogsUrl, bandcampUrl, wikipediaUrl, wikidataUrl, linktreeUrl } = relations);
       socialLinks.push(...relations.socialLinks);
       platformUrls = relations.platformUrls;
@@ -702,7 +743,7 @@ async function fetchMusicBrainzEnrichment(query: string): Promise<EnrichedMusicB
       searchFailed: false,
       // A homonym whose links didn't arrive could be the very artist the fan is after, so a
       // failed lookup leaves enrichment pending like a failed lookup of the matched artist.
-      enrichmentComplete: artistResponse.ok && homonymLookup.complete,
+      enrichmentComplete: detail !== null && homonymLookup.complete,
     };
   } catch (error: unknown) {
     const err = error as { name?: string; message?: string };
