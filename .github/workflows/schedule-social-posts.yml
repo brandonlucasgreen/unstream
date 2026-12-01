@@ -6,14 +6,20 @@ on:
     - cron: '0 14 * * 1'
   workflow_dispatch: # Allow manual trigger from GitHub UI
 
+# Read-only token: the history commit is pushed with the SOCIAL_POSTS_DEPLOY_KEY deploy key
+# instead. `main` requires the CI and QA checks before anything lands, which a push from this
+# workflow can't have, and GitHub won't let GITHUB_TOKEN bypass a ruleset on a personal repo.
+# Deploy keys are the ruleset's one bypass besides the admin, and this is the repo's only one.
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   schedule-posts:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ssh-key: ${{ secrets.SOCIAL_POSTS_DEPLOY_KEY }}
 
       - uses: actions/setup-node@v4
         with:

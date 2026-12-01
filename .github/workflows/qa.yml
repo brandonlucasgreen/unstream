@@ -1,0 +1,130 @@
+name: QA
+
+# Accessibility, performance and security passes on every PR (scripts/qa/). Each job fails when
+# its pass reports a new finding; findings accepted on purpose go in scripts/qa/baseline.txt.
+# These were the weekly passes in the unstream-qa-factory repo, which only reported after the
+# fact; here they judge the PR's own build before it merges. Required by the `main` ruleset
+# alongside CI, so keep the job names stable: renaming one silently drops it from the gate.
+#
+# No `paths` filter, on purpose: a required check whose workflow is skipped stays pending
+# forever and blocks the merge.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+# `npm ci` runs third-party install scripts on every PR, so the jobs get a read-only token.
+permissions:
+  contents: read
+
+# A new push to the PR replaces the run for the old one.
+concurrency:
+  group: qa-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  # axe-core over six pages of the PR's own build, served by `vite preview`. The SPA's /api
+  # reads are answered by production (read-only: the script turns every non-GET into an empty
+  # 204), so search and artist pages render real data. If production's API is down this fails
+  # with load errors; that isn't the PR's fault, so re-run it once the site is back.
+  accessibility:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      # The public Supabase URL and publishable key, as in the production bundle. Without
+      # them the sign-in page renders "Auth not configured" instead of what visitors see.
+      - name: Build the web app
+        env:
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+        run: cd apps/web && npx vite build
+
+      - name: Accessibility pass
+        run: |
+          (cd apps/web && npx vite preview --port 4173 --strictPort > "$RUNNER_TEMP/preview.log" 2>&1 &)
+          for i in $(seq 1 30); do curl -sf -o /dev/null http://localhost:4173/ && break; sleep 1; done
+          QA_BASE_URL=http://localhost:4173 QA_API_ORIGIN=https://unstream.stream npx tsx scripts/qa/a11y-pass.ts
+
+  # Builds the PR's base commit and the PR, then checks the PR's bundle against the budgets
+  # and against the base: "initial load grew" means this PR grew it.
+  performance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Only the base's numbers are used; its own findings aren't this PR's, hence `|| true`.
+      # If the base doesn't build, the PR pass says there's nothing to compare against.
+      - name: Build and measure the base commit
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          git worktree add --detach "$RUNNER_TEMP/base" "$BASE_SHA"
+          (cd "$RUNNER_TEMP/base" && npm ci)
+          UNSTREAM_REPO="$RUNNER_TEMP/base" QA_METRICS_OUT="$RUNNER_TEMP/base-metrics.json" \
+            bash scripts/qa/perf-pass.sh || true
+
+      - name: Performance pass
+        run: |
+          QA_PREV_METRICS="$RUNNER_TEMP/base-metrics.json" QA_METRICS_OUT="$RUNNER_TEMP/metrics.json" \
+            bash scripts/qa/perf-pass.sh
+
+  # Secrets in the PR's commits, new high/critical npm advisories when it changes dependencies,
+  # and the CSP in netlify.toml. No `npm ci`: the audit reads the lockfile alone.
+  security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GITLEAKS_VERSION: 8.30.1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the secret scan reads the PR's commits; the audit reads the base's lockfile
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install gitleaks
+        run: |
+          cd "$RUNNER_TEMP"
+          base="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
+          tarball="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -sSfLO "$base/$tarball"
+          curl -sSfLO "$base/gitleaks_${GITLEAKS_VERSION}_checksums.txt"
+          sha256sum --check --ignore-missing "gitleaks_${GITLEAKS_VERSION}_checksums.txt"
+          tar -xzf "$tarball" gitleaks
+          sudo install gitleaks /usr/local/bin/gitleaks
+          gitleaks version
+
+      - name: Security pass
+        env:
+          QA_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: bash scripts/qa/security-pass.sh

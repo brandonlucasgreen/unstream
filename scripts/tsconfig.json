@@ -25,5 +25,5 @@
   // The same strict settings as api/tsconfig.json. These scripts run unattended: three of them
   // inside every Netlify build (the feeds and the sitemap) and the rest from GitHub Actions or by
   // hand against production data, so a type error here used to surface only when one ran.
-  "include": ["*.ts"]
+  "include": ["*.ts", "qa/*.ts"]
 }
