@@ -47,7 +47,7 @@ jobs:
   migrate:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -77,7 +77,7 @@ jobs:
 
       - name: Setup Supabase CLI
         if: steps.changes.outputs.changed == 'true'
-        uses: supabase/setup-cli@v1
+        uses: supabase/setup-cli@v3
         with:
           # Pinned for the same reason as db-backup.yml: `latest` resolves through an
           # unauthenticated api.github.com call that shares a 60/hour limit with every other
