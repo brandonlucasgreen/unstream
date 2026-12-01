@@ -272,8 +272,11 @@ function CampaignPostCard({
               onClick={() => onChange({ text: post.text.trimEnd() + CREDIT_LINE })}
               className="text-xs text-link hover:underline"
             >
-              Credit whoever made this image ({credit})
+              Add the credit line ({credit})
             </button>
+          )}
+          {image && !credit && preview.text && usesCredit(post.text) && (
+            <p className="text-xs text-text-muted">This image has no credit yet, so the credit line is left out.</p>
           )}
         </>
       )}

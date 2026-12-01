@@ -42,11 +42,13 @@ export const TEMPLATE_VARIABLES = [
 
 /**
  * Put at the end of every default template: the image's credit on a line of its own, dropped
- * when the image has none (or the post goes out without one). {credit} is a fact about the
+ * when the image has none (or the post goes out without one); the blank line before it goes
+ * too, since a filled post is trimmed. Written with the line breaks outside the brackets so it
+ * reads in the editor as what it is, a line holding "[{credit}]". {credit} is a fact about the
  * image, not the release, so the functions below never fill it: whoever picks the image adds it
  * (`withCredit`).
  */
-export const CREDIT_LINE = '[\n\n{credit}]';
+export const CREDIT_LINE = '\n\n[{credit}]';
 
 /** The facts with the credit of the image the post goes out with, or with none. */
 export function withCredit(vars: TemplateVars, credit: string | null | undefined): TemplateVars {
@@ -100,6 +102,11 @@ function parse(template: string): { pieces: Piece[]; problems: string[] } {
       if (end === -1) { problems.push('A "{" is never closed'); break; }
       const name = template.slice(i + 1, end).trim();
       if (!KNOWN.has(name)) problems.push(`Unknown variable {${name}}`);
+      // Most images have no credit, so a {credit} that isn't optional would stop most posts. Every
+      // other fact is about the release, which a template can reasonably require; this one isn't.
+      if (name === 'credit' && !segment) {
+        problems.push('Put {credit} in square brackets, like [{credit}] or [Photo: {credit}], so posts whose image has no credit still go out');
+      }
       flushText();
       (segment ?? pieces).push({ variable: name });
       i = end;

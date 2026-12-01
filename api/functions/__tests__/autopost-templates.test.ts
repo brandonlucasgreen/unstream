@@ -207,6 +207,12 @@ describe('DEFAULT_TEMPLATES', () => {
     expect(renderTemplate(last, withCredit(vars, null))).not.toContain('\n');
   });
 
+  it('only takes {credit} as optional, since most images have no credit', () => {
+    expect(templateProblems('{title} is out. Photo: {credit}')[0]).toMatch(/square brackets/);
+    expect(templateProblems('{title} is out.[ Photo: {credit}]')).toEqual([]);
+    expect(templateProblems('{title} is out.' + CREDIT_LINE)).toEqual([]);
+  });
+
   it('fits Bluesky’s 300 characters for a long title', () => {
     const long = release({ title: 'please please please listen to me i’m begging', note: 'Recorded over one winter in a small apartment.' });
     for (const kind of AUTOPOST_KINDS) {
