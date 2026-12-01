@@ -39,6 +39,7 @@ Only the non-obvious parts; `ls` covers the rest.
 | `api/functions/` — **the live backend** | `api/functions/CLAUDE.md` | `withSentry`, `db.ts`, search flow, the Redis budget, middleware, CORS, SSRF, server-side sign-in checks, claims, admin tools, the v1 API, release ingest, dedup and the sweep, collections, tips |
 | `api/edge/` — Deno edge functions | `api/edge/CLAUDE.md` | Edge routes, who gets which renderer, the caching opt-in, `edgeEnv()`, release-page preview |
 | `apps/web/` — the React SPA and its dev-only shim | `apps/web/CLAUDE.md` | Feature surfaces, account and artist menus, feature flags in the browser, sign-in UI, the widget, `dev:fast` |
+| Any UI, in any client | `apps/web/DESIGN.md` | The design system: principles, tokens, primitives, states, token copies outside the SPA |
 | `apps/mac/` — the Apple app | `apps/mac/CLAUDE.md` | XcodeGen, Sparkle, its copies of shared logic |
 | `apps/extension/` — the MV3 extension | `apps/extension/CLAUDE.md` | Its copies of shared logic, packaging |
 | `scripts/`, `data/` | `scripts/CLAUDE.md` | Build order, which pushes deploy, social posts, the Dispatch archive, no digest |
@@ -51,6 +52,7 @@ Some tasks cross directories. Open these before starting:
 - **A platform** (name, payout, category, icon): `api/CLAUDE.md`, "Platform registry". Its hand-kept copies need the same change.
 - **A merge of two results by artist name**: `api/functions/CLAUDE.md`, "Search flow". The Bandcamp-account check lives in three copies.
 - **A new endpoint**: `api/functions/CLAUDE.md` (the `endpoint()` wrapper, Sentry wrapper, CORS shape, second-factor check, its test).
+- **Any UI change**: `apps/web/DESIGN.md` (primitives, tokens; `design-system.test.ts` enforces them).
 - **A feature flag, or a new way into a flagged feature**: `apps/web/CLAUDE.md`, "Feature flags: the server decides, everywhere".
 
 **Removed on purpose.** Each of these was tried and taken out; read the note before proposing it again: hosting on Cloudflare Workers (below) · the Discord bot, search as a cataloguing trigger, release type as release identity, tips Phase 1 (`api/functions/CLAUDE.md`) · passkeys as a second step, the guides section (`apps/web/CLAUDE.md`) · a weekly digest in this repo, the Dispatch as RSS (`scripts/CLAUDE.md`).

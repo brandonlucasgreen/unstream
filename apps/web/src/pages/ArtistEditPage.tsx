@@ -506,13 +506,13 @@ export function ArtistEditPage() {
   return (
     <div className="space-y-8">
       {form.error && (
-        <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-error text-sm">
+        <div className="notice notice-error">
           {form.error}
         </div>
       )}
 
       {form.success && (
-        <div className="p-3 rounded-lg bg-green-500/10 border border-green-500/20 text-success text-sm">
+        <div className="notice notice-success">
           {form.success}
         </div>
       )}
@@ -706,7 +706,7 @@ export function ArtistEditPage() {
             onChange={e => set('city', e.target.value.slice(0, 100))}
             placeholder="City"
             aria-label="City"
-            className="w-full px-3 py-2 rounded-lg bg-bg-secondary border border-border text-text-primary placeholder-text-muted focus:outline-none focus:border-accent-primary"
+            className="field"
           />
           <input
             id="country"
@@ -715,7 +715,7 @@ export function ArtistEditPage() {
             onChange={e => set('country', e.target.value.slice(0, 100))}
             placeholder="Country"
             aria-label="Country"
-            className="w-full px-3 py-2 rounded-lg bg-bg-secondary border border-border text-text-primary placeholder-text-muted focus:outline-none focus:border-accent-primary"
+            className="field"
           />
         </div>
       </section>

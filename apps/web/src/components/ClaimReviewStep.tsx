@@ -123,7 +123,7 @@ export function ClaimReviewStep({
             onChange={e => setCity(e.target.value.slice(0, 100))}
             placeholder="City"
             aria-label="City"
-            className="w-full px-3 py-2 rounded-lg bg-bg-secondary border border-border text-text-primary placeholder-text-muted focus:outline-none focus:border-accent-primary"
+            className="field"
           />
           <input
             type="text"
@@ -131,7 +131,7 @@ export function ClaimReviewStep({
             onChange={e => setCountry(e.target.value.slice(0, 100))}
             placeholder="Country"
             aria-label="Country"
-            className="w-full px-3 py-2 rounded-lg bg-bg-secondary border border-border text-text-primary placeholder-text-muted focus:outline-none focus:border-accent-primary"
+            className="field"
           />
         </div>
       </section>
@@ -178,7 +178,7 @@ export function ClaimReviewStep({
       <button
         onClick={onConfirm}
         disabled={loading}
-        className="w-full py-3 rounded-lg bg-accent-primary text-accent-foreground font-medium hover:bg-accent-primary/90 transition-colors disabled:opacity-50"
+        className="btn btn-primary w-full py-3"
       >
         {loading ? 'Saving...' : 'This looks good — go to my page'}
       </button>

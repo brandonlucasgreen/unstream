@@ -108,7 +108,7 @@ function AdminFlagsContent() {
           </div>
 
           {error && (
-            <div role="alert" className="p-3 rounded-lg bg-red-500/10 border border-red-500/30 text-error text-sm">
+            <div role="alert" className="notice notice-error">
               {error}
             </div>
           )}

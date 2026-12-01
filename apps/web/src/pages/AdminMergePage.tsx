@@ -244,7 +244,7 @@ function AdminMergeContent() {
 
         {/* Error */}
         {error && (
-          <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/30 text-error text-sm">
+          <div className="notice notice-error">
             {error}
           </div>
         )}
@@ -254,7 +254,7 @@ function AdminMergeContent() {
           <button
             onClick={handleSave}
             disabled={saving || includedLinks.length < 2}
-            className="px-6 py-2.5 rounded-xl bg-accent-primary text-accent-foreground font-medium hover:bg-accent-primary/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            className="btn btn-primary rounded-xl px-6 py-2.5"
           >
             {saving ? 'Saving...' : 'Save Merge Override'}
           </button>

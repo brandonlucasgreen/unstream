@@ -153,7 +153,7 @@ export function PasskeysSection() {
           type="button"
           onClick={handleAdd}
           disabled={busy}
-          className="px-4 py-2 rounded-lg bg-accent-primary text-accent-foreground text-sm font-medium hover:bg-accent-primary/90 transition-colors disabled:opacity-50"
+          className="btn btn-primary"
         >
           {busy ? 'Waiting for your passkey…' : 'Add a passkey'}
         </button>

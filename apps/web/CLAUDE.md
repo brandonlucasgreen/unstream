@@ -9,6 +9,8 @@ Read this with the root `CLAUDE.md` (rules for every change, local dev, testing)
 
 Nothing in `public/` is private: `vite build` copies it to the live site as-is, so never put notes or docs there.
 
+**`DESIGN.md` is the design system.** Read it before building or changing any UI here: tokens, type roles, the `btn` / `field` / `notice` / `panel` / `page-title` primitives in `src/index.css`, and the states every screen needs.
+
 Rules that reach into this folder from elsewhere:
 
 - `src/services/sources.ts` mirrors the platform registry by hand: `api/CLAUDE.md`, "Platform registry". `public/widget.js` carries a copy of the platform table too.

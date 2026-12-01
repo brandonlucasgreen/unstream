@@ -303,7 +303,7 @@ export function PromoteAssetsPage() {
           <div
             aria-hidden="true"
             className={`pointer-events-none absolute inset-0 m-0 flex items-center justify-center rounded-xl border-2 border-dashed bg-bg-primary/85 p-4 text-center text-sm font-medium ${
-              room > 0 && !busy ? 'border-accent text-text-primary' : 'border-border text-text-secondary'
+              room > 0 && !busy ? 'border-accent-primary text-text-primary' : 'border-border text-text-secondary'
             }`}
           >
             {dropMessage}

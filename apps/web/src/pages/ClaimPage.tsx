@@ -381,7 +381,7 @@ export function ClaimPage() {
           <ClaimStepIndicator step={step} authenticated={authenticated} />
 
           {error && (
-            <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-error text-sm">
+            <div className="notice notice-error">
               {error}
             </div>
           )}

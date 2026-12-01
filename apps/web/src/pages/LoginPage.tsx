@@ -207,7 +207,7 @@ export function LoginPage() {
           </div>
 
           {error && (
-            <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-error text-sm">
+            <div className="notice notice-error">
               {error}
             </div>
           )}
@@ -215,7 +215,7 @@ export function LoginPage() {
           {view === 'form' && (
             <>
               {session ? (
-                <div className="text-center space-y-4 p-6 rounded-lg bg-bg-secondary border border-border">
+                <div className="panel text-center space-y-4">
                   <p className="font-medium">Signed in as <strong className="text-text-primary">{session.user.email}</strong></p>
                   <button
                     type="button"
@@ -240,7 +240,7 @@ export function LoginPage() {
                         value={email}
                         onChange={e => setEmail(e.target.value)}
                         placeholder="artist@example.com"
-                        className="w-full px-3 py-2 rounded-lg bg-bg-secondary border border-border text-text-primary placeholder-text-muted focus:outline-none focus:border-accent-primary"
+                        className="field"
                       />
                     </div>
                     <div>
@@ -254,7 +254,7 @@ export function LoginPage() {
                         value={password}
                         onChange={e => setPassword(e.target.value)}
                         placeholder="Enter your password"
-                        className="w-full px-3 py-2 rounded-lg bg-bg-secondary border border-border text-text-primary placeholder-text-muted focus:outline-none focus:border-accent-primary"
+                        className="field"
                       />
                       <div className="flex justify-end mt-1">
                         <button
@@ -270,7 +270,7 @@ export function LoginPage() {
                     <button
                       type="submit"
                       disabled={loading}
-                      className="w-full py-2 rounded-lg bg-accent-primary text-accent-foreground font-medium hover:bg-accent-primary/90 transition-colors disabled:opacity-50"
+                      className="btn btn-primary w-full"
                     >
                       {loading ? 'Signing in...' : 'Sign in'}
                     </button>
@@ -320,7 +320,7 @@ export function LoginPage() {
           )}
 
           {view === 'magicLinkSent' && (
-            <div className="text-center space-y-4 p-6 rounded-lg bg-bg-secondary border border-border">
+            <div className="panel text-center space-y-4">
               <p className="font-medium">Check your email</p>
               <p className="text-sm text-text-muted">
                 We sent a sign-in link to <strong className="text-text-primary">{email}</strong>.{' '}
@@ -337,7 +337,7 @@ export function LoginPage() {
           )}
 
           {view === 'resetSent' && (
-            <div className="text-center space-y-4 p-6 rounded-lg bg-bg-secondary border border-border">
+            <div className="panel text-center space-y-4">
               <p className="font-medium">Check your email</p>
               <p className="text-sm text-text-muted">
                 We sent a password reset link to <strong className="text-text-primary">{email}</strong>.

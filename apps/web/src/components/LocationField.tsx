@@ -68,7 +68,7 @@ export function LocationField({ currentLocation, accessToken, onSaved }: Locatio
           maxLength={MAX_LENGTH}
           autoComplete="off"
           spellCheck={false}
-          className="w-full px-3 py-2 rounded-lg bg-bg-secondary border border-border text-text-primary placeholder-text-muted focus:outline-none focus:border-accent-primary"
+          className="field"
         />
         <p className="text-xs text-text-muted mt-1">
           Shown on your public profile if you enable sharing. Optional.
@@ -86,7 +86,7 @@ export function LocationField({ currentLocation, accessToken, onSaved }: Locatio
       <button
         type="submit"
         disabled={loading || isUnchanged}
-        className="px-4 py-2 rounded-lg bg-accent-primary text-accent-foreground text-sm font-medium hover:bg-accent-primary/90 transition-colors disabled:opacity-50"
+        className="btn btn-primary"
       >
         {loading ? 'Saving...' : 'Save location'}
       </button>

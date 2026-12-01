@@ -71,7 +71,7 @@ export function UsernameField({ currentUsername, accessToken, onSaved }: Usernam
           maxLength={20}
           autoComplete="off"
           spellCheck={false}
-          className="w-full px-3 py-2 rounded-lg bg-bg-secondary border border-border text-text-primary placeholder-text-muted focus:outline-none focus:border-accent-primary"
+          className="field"
         />
         <p className="text-xs text-text-muted mt-1">
           Your username is used in the public URL when you share your saved artists. 3-20 characters, lowercase letters, numbers, and hyphens.
@@ -89,7 +89,7 @@ export function UsernameField({ currentUsername, accessToken, onSaved }: Usernam
       <button
         type="submit"
         disabled={loading || username.trim() === (currentUsername || '')}
-        className="px-4 py-2 rounded-lg bg-accent-primary text-accent-foreground text-sm font-medium hover:bg-accent-primary/90 transition-colors disabled:opacity-50"
+        className="btn btn-primary"
       >
         {loading ? 'Saving...' : 'Save username'}
       </button>

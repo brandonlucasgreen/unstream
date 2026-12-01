@@ -334,9 +334,9 @@ export function CuratorComposePage() {
             connection in Buffer, and can disconnect any time.
           </p>
           {connection.reason && <p className="text-text-muted text-sm">{connection.reason}</p>}
-          {error && <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/30 text-error text-sm">{error}</div>}
+          {error && <div className="notice notice-error">{error}</div>}
           <button onClick={handleConnect} disabled={connecting}
-            className="px-4 py-2 rounded-lg bg-accent-primary text-accent-foreground font-medium text-sm hover:bg-accent-primary/90 transition-colors disabled:opacity-50">
+            className="btn btn-primary">
             {connecting ? 'Opening Buffer…' : 'Connect Buffer'}
           </button>
         </div>
@@ -381,13 +381,13 @@ export function CuratorComposePage() {
               </fieldset>
             </>
           )}
-          {error && <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/30 text-error text-sm">{error}</div>}
+          {error && <div className="notice notice-error">{error}</div>}
           <div className="flex gap-2">
             {organizations.length > 0 && (
               <button disabled={!picked}
                 // Re-choosing the current one would clear its ticked channels for nothing.
                 onClick={() => picked === connection.organizationId ? cancelSwitch() : picked && handleChooseOrganization(picked)}
-                className="px-4 py-2 rounded-lg bg-accent-primary text-accent-foreground font-medium text-sm hover:bg-accent-primary/90 transition-colors disabled:opacity-50">
+                className="btn btn-primary">
                 Continue
               </button>
             )}
@@ -462,7 +462,7 @@ export function CuratorComposePage() {
         </section>
 
         {error && (
-          <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/30 text-error text-sm">{error}</div>
+          <div className="notice notice-error">{error}</div>
         )}
 
         <div className="grid gap-6 lg:grid-cols-2">
@@ -610,7 +610,7 @@ export function CuratorComposePage() {
 
             <div className="flex flex-wrap items-center gap-2">
               <button onClick={() => handleSend('draft')} disabled={cannotSend}
-                className="px-4 py-2 rounded-lg bg-accent-primary text-accent-foreground font-medium text-sm hover:bg-accent-primary/90 transition-colors disabled:opacity-50">
+                className="btn btn-primary">
                 {busy ?? 'Save as Buffer draft'}
               </button>
               <button onClick={() => handleSend('now')} disabled={cannotSend}

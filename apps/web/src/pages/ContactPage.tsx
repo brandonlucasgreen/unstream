@@ -59,7 +59,7 @@ export function ContactPage() {
 
       <div className="pt-6 pb-8 px-4">
         <div className="max-w-4xl mx-auto text-center">
-          <h1 className="font-display text-3xl md:text-4xl font-extrabold text-text-primary">
+          <h1 className="page-title">
             Get in touch
           </h1>
         </div>

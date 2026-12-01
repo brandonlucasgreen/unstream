@@ -9,7 +9,7 @@ interface ClaimManualReviewSubmittedStepProps {
 
 export function ClaimManualReviewSubmittedStep({ slug, email, linkBackFound = false }: ClaimManualReviewSubmittedStepProps) {
   return (
-    <div className="text-center space-y-4 p-6 rounded-lg bg-bg-secondary border border-border">
+    <div className="panel text-center space-y-4">
       <div className="text-3xl">📋</div>
       <p className="text-xl font-bold">Request submitted</p>
       {linkBackFound && (

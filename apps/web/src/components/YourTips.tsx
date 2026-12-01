@@ -97,7 +97,7 @@ export function YourTips() {
       id="tips"
       ref={sectionRef}
       aria-labelledby="your-tips-heading"
-      className="scroll-mt-24 p-6 rounded-lg bg-bg-secondary border border-border space-y-4"
+      className="panel scroll-mt-24 space-y-4"
     >
       <h2 id="your-tips-heading" className="text-lg font-semibold">Tip history</h2>
       {error ? (
