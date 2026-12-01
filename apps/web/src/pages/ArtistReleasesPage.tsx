@@ -101,6 +101,8 @@ export function ArtistReleasesPage() {
   const { slug } = useParams<{ slug: string }>();
   const { session } = useAuth();
   const [releases, setReleases] = useState<OwnerRelease[]>([]);
+  // Whether this account has artwork credits: the `imageCredits` flag, answered by the server.
+  const [imageCredits, setImageCredits] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   // Set when the releases themselves couldn't be loaded, as opposed to an action failing
@@ -121,12 +123,13 @@ export function ArtistReleasesPage() {
     setError(null);
 
     try {
-      const data = await apiRequest<{ releases?: OwnerRelease[]; catalog?: CatalogInfo | null; artistName?: string }>(
+      const data = await apiRequest<{ releases?: OwnerRelease[]; catalog?: CatalogInfo | null; artistName?: string; imageCredits?: boolean }>(
         session.access_token,
         `/api/artist-releases?slug=${encodeURIComponent(slug)}`,
         { failureMessage: status => `Failed to fetch (${status})` },
       );
       setReleases(data.releases || []);
+      setImageCredits(data.imageCredits === true);
       setCatalog(data.catalog ?? null);
       setArtistName(data.artistName);
       setLoadFailed(false);
@@ -272,6 +275,7 @@ export function ArtistReleasesPage() {
                 <ReleaseCard
                   key={release.id}
                   release={release}
+                  imageCredits={imageCredits}
                   editing={editingId === release.id}
                   actionLoading={actionLoading}
                   showReorder={ordered.length > 1}
@@ -532,6 +536,7 @@ function PlatformBadges({ items }: { items: { platform: string; url: string }[] 
 
 function ReleaseCard({
   release,
+  imageCredits,
   editing,
   actionLoading,
   showReorder,
@@ -547,6 +552,7 @@ function ReleaseCard({
   onAddLink,
 }: {
   release: OwnerRelease;
+  imageCredits: boolean;
   editing: boolean;
   actionLoading: string | null;
   showReorder: boolean;
@@ -620,7 +626,7 @@ function ReleaseCard({
           </div>
           {meta && <p className="text-xs text-text-muted">{meta}</p>}
           <PlatformBadges items={release.sources} />
-          {release.artworkCredit && (
+          {imageCredits && release.artworkCredit && (
             <p className="mt-1 text-xs text-text-muted truncate" title={release.artworkCredit}>{release.artworkCredit}</p>
           )}
         </div>
@@ -673,6 +679,7 @@ function ReleaseCard({
       {editing && (
         <EditReleaseForm
           release={release}
+          imageCredits={imageCredits}
           busy={busy(`update-${release.id}`)}
           linkBusy={busy(`addlink-${release.id}`)}
           onSave={onUpdate}
@@ -685,12 +692,14 @@ function ReleaseCard({
 
 function EditReleaseForm({
   release,
+  imageCredits,
   busy,
   linkBusy,
   onSave,
   onAddLink,
 }: {
   release: OwnerRelease;
+  imageCredits: boolean;
   busy: boolean;
   linkBusy: boolean;
   onSave: (patch: ReleasePatch) => void;
@@ -752,21 +761,25 @@ function EditReleaseForm({
           placeholder="https://..."
           className="w-full px-3 py-2 rounded-lg bg-bg-secondary border border-border/50 text-text-primary text-sm focus:outline-none focus:ring-2 focus:ring-accent-primary/50"
         />
-        <label htmlFor={`edit-credit-${release.id}`} className="block text-xs font-medium text-text-muted">Artwork credit</label>
-        <input
-          id={`edit-credit-${release.id}`}
-          type="text"
-          value={artworkCredit}
-          maxLength={MAX_CREDIT_LENGTH}
-          onChange={e => setArtworkCredit(e.target.value)}
-          placeholder="Cover art by Jane Doe"
-          aria-describedby={`edit-credit-hint-${release.id}`}
-          className="w-full px-3 py-2 rounded-lg bg-bg-secondary border border-border/50 text-text-primary text-sm focus:outline-none focus:ring-2 focus:ring-accent-primary/50"
-        />
-        <p id={`edit-credit-hint-${release.id}`} className="text-xs text-text-muted">
-          Who made the cover, written how they’d like it. Shown under the cover on its release page, and in your Promote posts
-          as <code>{'{credit}'}</code>.
-        </p>
+        {imageCredits && (
+          <>
+            <label htmlFor={`edit-credit-${release.id}`} className="block text-xs font-medium text-text-muted">Artwork credit</label>
+            <input
+              id={`edit-credit-${release.id}`}
+              type="text"
+              value={artworkCredit}
+              maxLength={MAX_CREDIT_LENGTH}
+              onChange={e => setArtworkCredit(e.target.value)}
+              placeholder="Cover art by Jane Doe"
+              aria-describedby={`edit-credit-hint-${release.id}`}
+              className="w-full px-3 py-2 rounded-lg bg-bg-secondary border border-border/50 text-text-primary text-sm focus:outline-none focus:ring-2 focus:ring-accent-primary/50"
+            />
+            <p id={`edit-credit-hint-${release.id}`} className="text-xs text-text-muted">
+              Who made the cover, written how they’d like it. Shown under the cover on its release page, and in your Promote posts
+              as <code>{'{credit}'}</code>.
+            </p>
+          </>
+        )}
         <label htmlFor={`edit-note-${release.id}`} className="block text-xs font-medium text-text-muted">A line about it</label>
         <textarea
           id={`edit-note-${release.id}`}
@@ -788,7 +801,7 @@ function EditReleaseForm({
               releaseDate: releaseDate !== (release.releaseDate ?? '') ? releaseDate || null : undefined,
               artworkUrl: artworkUrl !== (release.artworkUrl ?? '') ? artworkUrl || null : undefined,
               note: note.trim() !== (release.note ?? '') ? note.trim() || null : undefined,
-              artworkCredit: artworkCredit.trim() !== (release.artworkCredit ?? '') ? artworkCredit.trim() || null : undefined,
+              artworkCredit: imageCredits && artworkCredit.trim() !== (release.artworkCredit ?? '') ? artworkCredit.trim() || null : undefined,
             })
           }
           disabled={busy}

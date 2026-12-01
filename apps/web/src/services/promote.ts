@@ -90,8 +90,10 @@ export type PromotePage =
     recommendedPerWeek: number;
     takesTips: boolean;
     previewRelease: TemplateRelease | null;
-    /** What the template preview fills {credit} with. */
-    previewCredits?: { cover: string | null; photo: string | null };
+    /** Whether this account has image credits (the `imageCredits` flag). */
+    imageCredits?: boolean;
+    /** What the template preview fills {credit} with; null without image credits. */
+    previewCredits?: { cover: string | null; photo: string | null } | null;
     buffer: PromoteBuffer;
     today: string;
     comingUp: ScheduledPost[];
@@ -171,7 +173,15 @@ export interface PromoteAsset {
   altText: string | null;
 }
 
-export type PromoteAssets = { available: false } | { available: true; max: number; assets: PromoteAsset[] };
+export type PromoteAssets =
+  | { available: false }
+  | {
+    available: true;
+    max: number;
+    /** Whether this account has image credits (the `imageCredits` flag): credit and alt text per image. */
+    imageCredits?: boolean;
+    assets: PromoteAsset[];
+  };
 
 const assetsUrl = (slug: string) => `/api/artist-promote/assets?artist=${encodeURIComponent(slug)}`;
 

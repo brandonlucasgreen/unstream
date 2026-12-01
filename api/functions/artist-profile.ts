@@ -13,6 +13,7 @@ import { buildLinkRows, DIVIDER_PLATFORM, type LinkEntry } from '../shared/link-
 import { safeEmbedStyle } from '../shared/embed-style';
 import { normalizeSectionOrder } from '../shared/page-sections';
 import { cleanOneLine, MAX_CREDIT_LENGTH } from '../shared/image-credit';
+import { canUseImageCredits } from './image-credits-access';
 
 function getServiceClient() {
   return getClient();
@@ -246,6 +247,11 @@ async function handleRequest(request: SignedInRequest): Promise<EndpointResult> 
   }
   const imageCredit = cleanOneLine(body.imageCredit, MAX_CREDIT_LENGTH, 'The photo credit');
   if (imageCredit && typeof imageCredit === 'object') return { status: 400, body: { error: imageCredit.error } };
+  // Behind the imageCredits flag. Only asked when a credit was sent, so an ordinary profile save
+  // spends no flag read.
+  if (imageCredit !== undefined && !(await canUseImageCredits(request.user.email))) {
+    return { status: 403, body: { error: 'Photo credits aren’t available on Unstream yet.' } };
+  }
 
   // Find the artist and verify ownership
   const { data: artist, error: findError } = await client

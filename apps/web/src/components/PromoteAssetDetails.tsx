@@ -27,23 +27,26 @@ export function PromoteAssetDetails({ asset, saving, onSave, onClose }: {
     >
       <img src={asset.url} alt="" className="h-20 w-20 shrink-0 rounded-md object-cover bg-bg-secondary" />
       <div className="flex-1 space-y-3">
-        <label className="block space-y-1 text-sm">
-          <span className="font-medium text-text-primary">Credit</span>
+        <div className="space-y-1 text-sm">
+          <label htmlFor={`asset-credit-${asset.id}`} className="block font-medium text-text-primary">Credit</label>
           <input
+            id={`asset-credit-${asset.id}`}
             type="text"
+            aria-describedby={`asset-credit-hint-${asset.id}`}
             value={credit}
             maxLength={MAX_CREDIT_LENGTH}
             placeholder="Photo by Jane Doe"
             onChange={e => setCredit(e.target.value)}
             className="w-full px-2 py-1 text-sm bg-bg-primary border border-border rounded-lg"
           />
-          <span className="block text-xs text-text-muted">
+          <p id={`asset-credit-hint-${asset.id}`} className="text-xs text-text-muted">
             Who made this image, written how they’d like it. It goes on posts that use it, as <code>{'{credit}'}</code>.
-          </span>
-        </label>
-        <label className="block space-y-1 text-sm">
-          <span className="font-medium text-text-primary">Alt text</span>
+          </p>
+        </div>
+        <div className="space-y-1 text-sm">
+          <label htmlFor={`asset-alt-${asset.id}`} className="block font-medium text-text-primary">Alt text</label>
           <textarea
+            id={`asset-alt-${asset.id}`}
             value={altText}
             maxLength={MAX_ALT_TEXT_LENGTH}
             rows={2}
@@ -51,7 +54,7 @@ export function PromoteAssetDetails({ asset, saving, onSave, onClose }: {
             onChange={e => setAltText(e.target.value)}
             className="w-full px-2 py-1 text-sm bg-bg-primary border border-border rounded-lg"
           />
-        </label>
+        </div>
         <div className="flex gap-3 text-sm">
           <button
             type="submit"

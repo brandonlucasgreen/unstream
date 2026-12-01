@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   resolveAccountRequest: vi.fn(),
   sessionMissingSecondFactor: vi.fn(),
   canUseReleaseAutopost: vi.fn(),
+  canUseImageCredits: vi.fn(),
   getAutopostArtist: vi.fn(),
   listAssets: vi.fn(),
   addAsset: vi.fn(),
@@ -25,6 +26,7 @@ vi.mock('../middleware', async importOriginal => ({
   sessionMissingSecondFactor: mocks.sessionMissingSecondFactor,
 }));
 vi.mock('../release-autopost-access', () => ({ canUseReleaseAutopost: mocks.canUseReleaseAutopost }));
+vi.mock('../image-credits-access', () => ({ canUseImageCredits: mocks.canUseImageCredits }));
 vi.mock('../release-autopost-db', () => ({ getAutopostArtist: mocks.getAutopostArtist }));
 vi.mock('../promote-assets-db', () => ({
   listAssets: mocks.listAssets, addAsset: mocks.addAsset, removeAsset: mocks.removeAsset,
@@ -62,6 +64,7 @@ describe('/api/artist-promote/assets', () => {
     mocks.resolveAccountRequest.mockResolvedValue({ key: 'user:user-1', user: { userId: 'user-1', email: 'a@example.com' } });
     mocks.sessionMissingSecondFactor.mockResolvedValue(false);
     mocks.canUseReleaseAutopost.mockResolvedValue(true);
+    mocks.canUseImageCredits.mockResolvedValue(true);
     mocks.getAutopostArtist.mockResolvedValue({ id: 'artist-1', slug: 'kid-lightbulbs', name: 'K', photoUrl: null, verifiedOwnerId: 'user-1' });
     mocks.listAssets.mockResolvedValue([]);
     mocks.storeImageBytes.mockResolvedValue({ key: 'promote/artist-1/h.jpg', url: 'https://cards.unstream.stream/promote/artist-1/h.jpg', contentType: 'image/jpeg', width: 2048, height: 1024 });
@@ -124,6 +127,16 @@ describe('/api/artist-promote/assets', () => {
     it('refuses a credit too long to be one line, or that isn’t text', async () => {
       expect((await call('PUT', { id: ID }, { credit: 'x'.repeat(121) })).statusCode).toBe(400);
       expect((await call('PUT', { id: ID }, { altText: 42 })).statusCode).toBe(400);
+      expect(mocks.updateAssetDetails).not.toHaveBeenCalled();
+    });
+
+    it('are neither offered nor saved while the imageCredits flag keeps this account out', async () => {
+      mocks.canUseImageCredits.mockResolvedValue(false);
+      mocks.listAssets.mockResolvedValue([{ ...asset(ID), credit: 'Photo by Jane Doe', altText: 'A roof' }]);
+      const body = JSON.parse((await call('GET')).body);
+      expect(body.imageCredits).toBe(false);
+      expect(body.assets[0]).toMatchObject({ credit: null, altText: null });
+      expect((await call('PUT', { id: ID }, { credit: 'A' })).statusCode).toBe(403);
       expect(mocks.updateAssetDetails).not.toHaveBeenCalled();
     });
 

@@ -80,6 +80,7 @@ import {
   type SlotOutcome,
 } from './release-autopost-db';
 import { canUseReleaseAutopost } from './release-autopost-access';
+import { canUseImageCredits } from './image-credits-access';
 import { BufferNotConnectedError, usableAccessToken } from './buffer-db';
 import { createPost, ensureTag, isQueueFullError, listChannelSchedules, listChannels, type ChannelSchedule } from './buffer-client';
 import { getFeatureFlag } from './feature-flags';
@@ -133,6 +134,8 @@ interface ImageContext {
   releases: Map<string, AutopostRelease>;
   uploads: Map<string, PromoteAsset>;
   bucket: MediaBucket;
+  /** Whether the owner has image credits (`canUseImageCredits`): {credit} and upload alt text. */
+  credits: boolean;
 }
 
 /**
@@ -146,12 +149,14 @@ async function resolveImage(imageKey: string | null, releaseId: string | null, c
   const release = releaseId ? ctx.releases.get(releaseId) ?? null : null;
   const coverOf = imageKey === 'cover' ? releaseId : imageKey.startsWith('cover:') ? imageKey.slice('cover:'.length) : null;
   const cover = coverOf ? ctx.releases.get(coverOf) ?? null : null;
-  const credit = imageCredit(imageKey, { cover: cover?.artworkCredit ?? null, photo: ctx.artist.photoCredit, uploads: [...ctx.uploads.values()] });
+  const credit = ctx.credits
+    ? imageCredit(imageKey, { cover: cover?.artworkCredit ?? null, photo: ctx.artist.photoCredit, uploads: [...ctx.uploads.values()] })
+    : null;
   const altText = imageAltText(imageKey, ctx.artist.name, release?.title ?? null);
   if (imageKey.startsWith('upload:')) {
     const upload = ctx.uploads.get(imageKey.slice('upload:'.length));
     return upload
-      ? { image: { url: upload.url, width: upload.width, height: upload.height, altText: upload.altText || altText, credit }, error: null }
+      ? { image: { url: upload.url, width: upload.width, height: upload.height, altText: (ctx.credits && upload.altText) || altText, credit }, error: null }
       : { image: null, error: 'Image: the upload was removed' };
   }
   const source = imageKey === 'photo' ? ctx.artist.photoUrl : cover?.artworkUrl ?? null;
@@ -361,7 +366,8 @@ async function sweepArtist(settings: AutopostSettings, bucket: MediaBucket, now:
   // The claim, then the gate: both rechecked every run, never trusted from when it was set up.
   const artist = await getAutopostArtist(settings.artistId);
   if (!artist || artist.verifiedOwnerId !== settings.userId) return { ...result, skipped: 'owner no longer holds the verified claim' };
-  if (!(await canUseReleaseAutopost(await getUserEmail(settings.userId)))) return { ...result, skipped: 'not allowed by the releaseAutopost flag' };
+  const email = await getUserEmail(settings.userId);
+  if (!(await canUseReleaseAutopost(email))) return { ...result, skipped: 'not allowed by the releaseAutopost flag' };
   // The organization is shared by autopost and every campaign; the channels are not, so an artist
   // with none ticked for autopost may still have a campaign to send.
   if (!settings.organizationId) return { ...result, skipped: 'not set up: no Buffer organization' };
@@ -425,6 +431,8 @@ async function sweepArtist(settings: AutopostSettings, bucket: MediaBucket, now:
     releases: new Map(releases.map(r => [r.id, r])),
     uploads: new Map(uploads.map(u => [u.id, u])),
     bucket,
+    // Read only for an artist with something to send, so a quiet run spends no flag read on it.
+    credits: await canUseImageCredits(email),
   };
   const count = (status: Awaited<ReturnType<typeof pushSlot>>, date: string) => {
     if (status === 'pushed') result.pushed++;

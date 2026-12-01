@@ -407,6 +407,7 @@ export function ArtistPromotePage() {
             kindsOff={form.kindsOff}
             previewRelease={page.previewRelease}
             previewCredits={page.previewCredits}
+            imageCredits={page.imageCredits}
             artist={page.artist}
             takesTips={page.takesTips}
             problems={problems}

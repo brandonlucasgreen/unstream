@@ -53,6 +53,14 @@ export function withCredit(vars: TemplateVars, credit: string | null | undefined
   return { ...vars, credit: credit?.trim() || null };
 }
 
+/**
+ * A default template or campaign draft without its credit line, for an account the
+ * `imageCredits` flag keeps out: it would print nothing for them, but they'd see it in the editor.
+ */
+export function withoutCreditLine(template: string): string {
+  return template.endsWith(CREDIT_LINE) ? template.slice(0, -CREDIT_LINE.length) : template;
+}
+
 /** Whether a template prints the image's credit anywhere. */
 export function usesCredit(template: string): boolean {
   return /\{\s*credit\s*\}/.test(template);

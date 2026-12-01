@@ -94,7 +94,9 @@ export function PromoteAssetsPage() {
   const loaded: Loaded = library;
   const room = loaded.max - loaded.assets.length;
   const busy = progress !== null || removing !== null || savingDetails;
-  const editingAsset = loaded.assets.find(a => a.id === editing) ?? null;
+  // Behind the imageCredits flag: the server says whether this account gets them.
+  const credits = loaded.imageCredits === true;
+  const editingAsset = credits ? loaded.assets.find(a => a.id === editing) ?? null : null;
 
   const upload = async (files: File[]) => {
     setError(null);
@@ -128,7 +130,7 @@ export function PromoteAssetsPage() {
     setError(failed.length ? failed.join(' ') : null);
     setProgress(null);
     // Open the newest upload's credit and alt text, so they're asked for while it's in mind.
-    if (latest.available) {
+    if (latest.available && latest.imageCredits) {
       const before = new Set(loaded.assets.map(a => a.id));
       const added = latest.assets.filter(a => !before.has(a.id));
       if (added.length > 0) setEditing(added[added.length - 1].id);
@@ -206,7 +208,7 @@ export function PromoteAssetsPage() {
     <div className="space-y-6">
       <p className="text-sm text-text-secondary">
         Photos and artwork for your posts. Autopost uses them on posts that aren’t about a release, and you can pick them for
-        campaign posts. Choose an image to credit whoever made it and describe it for people who can’t see it.
+        campaign posts.{credits && ' Choose an image to credit whoever made it and describe it for people who can’t see it.'}
       </p>
 
       <section className={SECTION} aria-labelledby="assets-heading" {...dropZone}>
@@ -218,26 +220,38 @@ export function PromoteAssetsPage() {
         <ul className="grid grid-cols-3 sm:grid-cols-4 gap-2">
           {loaded.assets.map(asset => (
             <li key={asset.id} className="relative">
-              <button
-                type="button"
-                onClick={() => setEditing(editing === asset.id ? null : asset.id)}
-                aria-expanded={editing === asset.id}
-                aria-label={asset.credit ? `Edit credit and alt text (${asset.credit})` : 'Add a credit and alt text'}
-                className={`block w-full rounded-lg ${editing === asset.id ? 'ring-2 ring-accent-primary' : ''}`}
-              >
+              {credits ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setEditing(editing === asset.id ? null : asset.id)}
+                    aria-expanded={editing === asset.id}
+                    aria-label={asset.credit ? `Edit credit and alt text (${asset.credit})` : 'Add a credit and alt text'}
+                    className={`block w-full rounded-lg ${editing === asset.id ? 'ring-2 ring-accent-primary' : ''}`}
+                  >
+                    <img
+                      src={asset.url}
+                      alt={asset.altText ?? ''}
+                      loading="lazy"
+                      className={`aspect-square w-full rounded-lg object-cover bg-bg-secondary ${removing === asset.id ? 'opacity-40' : ''}`}
+                    />
+                  </button>
+                  <p className={`mt-1 truncate text-[11px] ${asset.credit ? 'text-text-secondary' : 'text-text-muted'}`} title={asset.credit ?? undefined}>
+                    {asset.credit ?? 'No credit yet'}
+                  </p>
+                </>
+              ) : (
                 <img
                   src={asset.url}
-                  alt={asset.altText ?? ''}
+                  alt=""
                   loading="lazy"
                   className={`aspect-square w-full rounded-lg object-cover bg-bg-secondary ${removing === asset.id ? 'opacity-40' : ''}`}
                 />
-              </button>
-              <p className={`mt-1 truncate text-[11px] ${asset.credit ? 'text-text-secondary' : 'text-text-muted'}`} title={asset.credit ?? undefined}>
-                {asset.credit ?? 'No credit yet'}
-              </p>
+              )}
               {!asset.instagramOk && (
                 <span
-                  className="absolute left-1 top-1 rounded-full bg-bg-primary/90 px-1.5 py-0.5 text-[10px] text-text-secondary"
+                  // At the top while each image has a credit line under it, which the bottom would cover.
+                  className={`absolute left-1 ${credits ? 'top-1' : 'bottom-1'} rounded-full bg-bg-primary/90 px-1.5 py-0.5 text-[10px] text-text-secondary`}
                   title="Instagram only takes images from 4:5 to 1.91:1, so this one is used on your other channels"
                 >
                   Not for Instagram

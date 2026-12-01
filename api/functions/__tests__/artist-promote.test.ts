@@ -173,6 +173,14 @@ describe('GET', () => {
     });
   });
 
+  it('offers credits, and previews them, only once the imageCredits flag lets the account in', async () => {
+    const gated = json(await call('GET'));
+    expect(gated).toMatchObject({ imageCredits: false, previewCredits: null });
+    mocks.getFeatureFlag.mockImplementation(async (name: string) => name === 'imageCredits');
+    const open = json(await call('GET'));
+    expect(open).toMatchObject({ imageCredits: true, previewCredits: { cover: null } });
+  });
+
   it('marks which channels autopost can write for', async () => {
     mocks.getAutopostSettings.mockResolvedValue({ ...validBody, artistId: 'a1', userId: 'u1', enabledAt: '2026-11-01T00:00:00Z', kindsOff: [], pausedReason: null });
     const page = json(await call('GET'));

@@ -48,6 +48,7 @@ import { bufferState, bufferToken, usableChannels, type BufferState } from './pr
 import { AUTOPOST_NETWORK_LIMITS, isImageFirstNetwork } from '../shared/autopost-networks';
 import { releaseTemplateVars, renderTemplate, templateProblems, withCredit } from '../shared/autopost-templates';
 import { fitCredit, imageCredit } from './autopost-channel-post';
+import { canUseImageCredits } from './image-credits-access';
 import { isCampaignStep } from '../shared/campaign-steps';
 import { BANDCAMP_FRIDAY_DATES } from '../shared/bandcamp-friday';
 import { Sentry, withSentry } from '../lib/sentry';
@@ -321,6 +322,7 @@ async function handleRequest({ method, user, query, body }: SignedInRequest): Pr
         onBandcamp: release.sources.some(s => s.platform === 'bandcamp'),
         bandcampFridays: BANDCAMP_FRIDAY_DATES,
         images: { hasCover: Boolean(release.artworkUrl), hasPhoto: Boolean(artist.photoUrl), uploadIds: uploads.map(u => u.id) },
+        credits: await canUseImageCredits(user.email),
       });
       const history = await getAutopostHistory(artist.id, now);
       const autopost = autopostAround({ artist, settings, releases, history, uploads, campaigns }, { releaseId, dates: posts.map(p => p.date), campaignId: null }, now);

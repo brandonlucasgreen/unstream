@@ -13,12 +13,15 @@
 //
 // Uploads go to autopost's "Ways to support you" posts in turn, and to campaign posts the artist
 // picks them for. Each may carry a credit line ({credit} in those posts) and alt text (sent to
-// Buffer with the image), both optional and set after the upload (2026-12-01).
+// Buffer with the image), both optional and set after the upload (2026-12-01), behind the
+// `imageCredits` flag: every answer says whether this account has them (`imageCredits`), and the
+// PUT that writes them refuses an account that doesn't.
 
 import { mediaBucketFromEnv, fitsInstagram, storeImageBytes } from './autopost-media';
 import { addAsset, listAssets, MAX_ASSETS, removeAsset, updateAssetDetails, type PromoteAsset } from './promote-assets-db';
 import { cleanOneLine, MAX_ALT_TEXT_LENGTH, MAX_CREDIT_LENGTH } from '../shared/image-credit';
 import { authorizePromoteRequest } from './promote-request';
+import { canUseImageCredits } from './image-credits-access';
 import { endpoint, type EndpointResult, type SignedInRequest } from './http/endpoint';
 import { Sentry, withSentry } from '../lib/sentry';
 
@@ -27,12 +30,16 @@ const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function shown(assets: PromoteAsset[]) {
+function shown(assets: PromoteAsset[], imageCredits: boolean) {
   return {
     available: true,
     max: MAX_ASSETS,
+    // Whether the page offers each image's credit and alt text: the `imageCredits` gate.
+    imageCredits,
     assets: assets.map(a => ({
-      id: a.id, url: a.url, width: a.width, height: a.height, instagramOk: fitsInstagram(a), credit: a.credit, altText: a.altText,
+      id: a.id, url: a.url, width: a.width, height: a.height, instagramOk: fitsInstagram(a),
+      credit: imageCredits ? a.credit : null,
+      altText: imageCredits ? a.altText : null,
     })),
   };
 }
@@ -43,10 +50,13 @@ async function handleRequest({ method, user, query, body }: SignedInRequest): Pr
   const { artist } = auth;
 
   try {
-    if (method === 'GET') return { status: 200, body: shown(await listAssets(artist.id)) };
+    const imageCredits = await canUseImageCredits(user.email);
+    const library = async () => shown(await listAssets(artist.id), imageCredits);
+    if (method === 'GET') return { status: 200, body: await library() };
 
     // Only words, so no bucket needed: answered before the bucket check below.
     if (method === 'PUT') {
+      if (!imageCredits) return { status: 403, body: { error: 'Image credits aren’t available on Unstream yet.' } };
       const id = query.id;
       if (!id || !UUID.test(id)) return { status: 400, body: { error: 'id is required' } };
       const credit = cleanOneLine(body.credit, MAX_CREDIT_LENGTH, 'The credit');
@@ -59,7 +69,7 @@ async function handleRequest({ method, user, query, body }: SignedInRequest): Pr
         altText: altText as string | null | undefined,
       });
       if (!updated) return { status: 404, body: { error: 'That image isn’t in your library' } };
-      return { status: 200, body: shown(await listAssets(artist.id)) };
+      return { status: 200, body: await library() };
     }
 
     const bucket = mediaBucketFromEnv();
@@ -76,7 +86,7 @@ async function handleRequest({ method, user, query, body }: SignedInRequest): Pr
       const id = query.id;
       if (!id) return { status: 400, body: { error: 'id is required' } };
       if (!(await removeAsset(bucket, artist.id, id, new Date()))) return { status: 404, body: { error: 'That image isn’t in your library' } };
-      return { status: 200, body: shown(await listAssets(artist.id)) };
+      return { status: 200, body: await library() };
     }
 
     if (typeof body.data !== 'string') return { status: 400, body: { error: 'Send the image as base64 in data' } };
@@ -106,7 +116,7 @@ async function handleRequest({ method, user, query, body }: SignedInRequest): Pr
       height: stored.height,
       byteSize: bytes.length,
     });
-    return { status: 200, body: shown(await listAssets(artist.id)) };
+    return { status: 200, body: await library() };
   } catch (error) {
     Sentry.captureException(error, { tags: { area: 'release-autopost', kind: `promote-assets:${method}` }, extra: { artistId: artist.id } });
     return { status: 500, body: { error: 'Something went wrong. Try again in a moment.' } };

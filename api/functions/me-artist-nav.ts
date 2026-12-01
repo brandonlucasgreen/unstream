@@ -16,6 +16,7 @@ import { getClient } from './db';
 import { endpoint, type EndpointResult, type SignedInRequest } from './http/endpoint';
 import { tipsOpenToArtist } from './tips-db';
 import { canUseReleaseAutopost } from './release-autopost-access';
+import { canUseImageCredits } from './image-credits-access';
 
 async function handleRequest({ user }: SignedInRequest): Promise<EndpointResult> {
   const client = getClient();
@@ -36,13 +37,16 @@ async function handleRequest({ user }: SignedInRequest): Promise<EndpointResult>
       .map(artist => ({ name: artist.name, slug: artist.slug }));
 
     // A fan with no artist gets no menu, so the flag reads would be wasted on them.
-    if (artists.length === 0) return { status: 200, body: { artists, tips: false, promote: false } };
+    if (artists.length === 0) return { status: 200, body: { artists, tips: false, promote: false, imageCredits: false } };
 
-    const [tips, promote] = await Promise.all([
+    // imageCredits isn't a menu item: the Edit page reads it here, to know whether to offer a
+    // photo credit, rather than ask the server again on every visit.
+    const [tips, promote, imageCredits] = await Promise.all([
       tipsOpenToArtist(user.email),
       canUseReleaseAutopost(user.email),
+      canUseImageCredits(user.email),
     ]);
-    return { status: 200, body: { artists, tips, promote } };
+    return { status: 200, body: { artists, tips, promote, imageCredits } };
   } catch (err) {
     Sentry.captureException(err, { extra: { context: 'me-artist-nav' } });
     return { status: 500, body: { error: 'Something went wrong' } };
