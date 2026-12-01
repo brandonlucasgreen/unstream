@@ -152,6 +152,34 @@ describe('getMusicBrainzEnrichment: Bandcamp from the artist\'s own site', () =>
   });
 });
 
+describe('getMusicBrainzEnrichment: platform links', () => {
+  // MusicBrainz calls paid streaming services "streaming" (Radiohead has five). The list once said
+  // "streaming music", which no relation is called, so a Qobuz link filed only there was lost.
+  it('reads a Qobuz link MusicBrainz files under "streaming"', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.startsWith('https://musicbrainz.org/ws/2/artist/?query=')) {
+        return json({ artists: [{ id: MBID, name: 'Test Artist', score: 100 }] });
+      }
+      if (url.startsWith(`https://musicbrainz.org/ws/2/artist/${MBID}`)) {
+        return json({
+          relations: [
+            { type: 'streaming', url: { resource: 'https://tidal.com/artist/123' } },
+            { type: 'streaming', url: { resource: 'https://open.qobuz.com/artist/456' } },
+          ],
+          'release-groups': [],
+        });
+      }
+      return new Response('not found', { status: 404 });
+    });
+
+    const { data } = await getMusicBrainzEnrichment('Test Artist');
+
+    expect(data.qobuzUrl).toBe('https://open.qobuz.com/artist/456');
+    expect(data.platformUrls).toContain('https://open.qobuz.com/artist/456');
+  });
+});
+
 describe("getMusicBrainzEnrichment: the artist's Bandcamp photo", () => {
   it('reads it from /music, not the bare address, which can redirect to a release cover', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {

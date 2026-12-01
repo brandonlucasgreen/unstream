@@ -246,8 +246,11 @@ interface ArtistRelations {
   platformUrls: string[];
 }
 
+// The type names exactly as ws/2 returns them. MusicBrainz's paid-streaming type is "streaming";
+// this list said "streaming music", which matches nothing, so every Qobuz link filed only under
+// it (open.qobuz.com, 3,011 artists in the 2026-11-28 dump) was dropped.
 const PLATFORM_RELATION_TYPES = new Set([
-  'bandcamp', 'streaming music', 'purchase for download',
+  'bandcamp', 'streaming', 'purchase for download',
   'download for free', 'free streaming',
 ]);
 

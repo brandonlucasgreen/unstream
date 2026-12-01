@@ -47,9 +47,9 @@ export async function searchMusicBrainz(query: string): Promise<PlatformResult[]
 
       const relations = artistData.relations || [];
 
-      // Extract Bandcamp URLs from MB relations (bandcamp relation type or streaming music URLs)
+      // Extract Bandcamp URLs from MB relations (bandcamp relation type or streaming URLs)
       const platformRelTypes = new Set([
-        'bandcamp', 'streaming music', 'purchase for download',
+        'bandcamp', 'streaming', 'purchase for download',
         'download for free', 'free streaming',
       ]);
 
