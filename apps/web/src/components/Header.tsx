@@ -265,7 +265,7 @@ export function Header() {
                 to={entry.to}
                 className={
                   entry.button
-                    ? 'px-4 py-2 rounded-lg bg-accent-primary text-accent-foreground font-semibold hover:bg-accent-primary/90 transition-colors shadow-sm shadow-accent-primary/20'
+                    ? 'btn btn-primary'
                     : entry.emphasis
                       ? 'text-link hover:underline font-medium'
                       : 'text-text-muted hover:text-text-primary transition-colors'

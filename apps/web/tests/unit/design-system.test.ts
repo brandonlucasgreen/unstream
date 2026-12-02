@@ -59,7 +59,7 @@ describe('raw colours only go down (see DESIGN.md, "Colour")', () => {
   // Lower these when you remove raw colours; never raise them to make room for new ones. Use a
   // token, or a status token with opacity (bg-error/10) where a tint is wanted. Platform brand
   // colours come from the registry at runtime (style={{ color: platform.color }}), not from classes.
-  const RAW_PALETTE_BASELINE = 153; // 189 before DESIGN.md (2026-11-30)
+  const RAW_PALETTE_BASELINE = 149; // 189 before DESIGN.md (2026-11-30), 153 before the homepage notices (2026-12-01)
   const RAW_HEX_BASELINE = 2; // 35 before the download buttons went quiet (2026-12-01)
 
   it('raw Tailwind palette colour classes', () => {

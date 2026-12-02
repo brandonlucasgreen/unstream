@@ -415,7 +415,7 @@ function App() {
 
           {/* Error state */}
           {error && (
-            <div role="alert" className="mt-8 p-4 bg-red-500/10 border border-red-500/30 rounded-xl text-error text-center">
+            <div role="alert" className="notice notice-error mt-8 p-4 text-center">
               {error}
             </div>
           )}
@@ -457,7 +457,7 @@ function App() {
                     </div>
                   </div>
                   {outcome === 'partial' && searchFailure && (
-                    <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl bg-yellow-500/5 border border-yellow-500/20 text-sm text-text-secondary">
+                    <div className="notice notice-warning flex flex-wrap items-center justify-between gap-3">
                       <span>{partialMessage(searchFailure)}</span>
                       <button
                         onClick={handleRetrySearch}
@@ -529,7 +529,7 @@ function App() {
             <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50">
               <button
                 onClick={handleMergeSelected}
-                className="px-6 py-3 rounded-xl bg-accent-primary text-accent-foreground font-medium shadow-lg shadow-accent-primary/30 hover:bg-accent-primary/90 transition-colors flex items-center gap-2"
+                className="btn btn-lg btn-primary shadow-lg"
               >
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />

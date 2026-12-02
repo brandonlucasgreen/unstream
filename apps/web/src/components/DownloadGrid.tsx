@@ -223,7 +223,7 @@ export function DownloadGrid() {
               </li>
             </ol>
             <button
-              className="w-full py-3 rounded-xl bg-accent-secondary text-white font-medium hover:opacity-90 transition-opacity"
+              className="btn btn-lg btn-primary w-full"
               onClick={close}
             >
               Got it

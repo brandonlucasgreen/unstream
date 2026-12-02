@@ -114,7 +114,7 @@ export const SITE_CHROME_CSS = `
   .sc-nav { display: none; align-items: center; gap: 12px; font-size: 16px; line-height: 24px; }
   .sc-nav a { color: var(--sc-muted); text-decoration: none; }
   .sc-nav a:hover { color: var(--sc-text); }
-  .sc-nav a.sc-login { padding: 8px 16px; border-radius: 8px; background: var(--sc-accent); color: var(--sc-on-accent); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,0.2); }
+  .sc-nav a.sc-login { padding: 8px 16px; border-radius: 8px; background: var(--sc-accent); color: var(--sc-on-accent); font-weight: 500; }
   .sc-nav a.sc-login:hover { color: var(--sc-on-accent); opacity: 0.9; }
   html:not(.sc-signed-in) .sc-when-in, html.sc-signed-in .sc-when-out { display: none !important; }
   .sc-dropdown { position: relative; }
