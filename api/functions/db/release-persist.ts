@@ -1056,6 +1056,33 @@ interface FaircampReleaseToPersist {
   externalUrl: string;
 }
 
+/**
+ * Whether a stored artwork URL is an older copy of the one this Faircamp page now publishes.
+ *
+ * Faircamp names its image files after the build, not the image: 1.x wrote
+ * `cover_800.jpg?<hash>`, 2.0 writes `release_<hash>_480.jpg`, and the hash changes whenever the
+ * artist rebuilds the site — which deletes the old file. So "never replace stored artwork" (the
+ * rule every other source follows) left Faircamp artwork pointing at a 404 after every rebuild
+ * (#831, lorenzosmusic's "If I Was Alone EP").
+ *
+ * The page's own `og:image` is a positive answer from the site that owns the file, not
+ * uncertainty, so it may replace a stored URL — but only one this same Faircamp site served.
+ * Artwork from Bandcamp, Mirlo or anywhere else is another source's, and stays.
+ */
+function isStaleFaircampArtwork(stored: string, incoming: string, releaseUrl: string): boolean {
+  if (stored === incoming) return false;
+  const host = hostnameOf(releaseUrl);
+  return host !== null && hostnameOf(stored) === host && hostnameOf(incoming) === host;
+}
+
+function hostnameOf(url: string): string | null {
+  try {
+    return new URL(url).hostname.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
 export async function persistFaircampReleases(
   artistId: string,
   releases: FaircampReleaseToPersist[]
@@ -1107,7 +1134,11 @@ export async function persistFaircampReleases(
         curatedFields = [...curated];
         const patch: Record<string, unknown> = {};
 
-        if (!curated.has('artwork_url') && release.artworkUrl && !prior.artwork_url) {
+        if (
+          !curated.has('artwork_url') &&
+          release.artworkUrl &&
+          (!prior.artwork_url || isStaleFaircampArtwork(prior.artwork_url, release.artworkUrl, release.externalUrl))
+        ) {
           patch.artwork_url = release.artworkUrl;
         }
 
