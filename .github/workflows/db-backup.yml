@@ -56,7 +56,7 @@ jobs:
     env:
       BACKUP_BUCKET: unstream-db-backup
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Check configuration
         env:
@@ -79,7 +79,7 @@ jobs:
           exit "$missing"
 
       - name: Setup Supabase CLI
-        uses: supabase/setup-cli@v1
+        uses: supabase/setup-cli@v3
         with:
           # Pinned, not `latest`: resolving `latest` calls api.github.com unauthenticated, which
           # is 60 requests an hour shared across every runner on that IP, and a noisy neighbour

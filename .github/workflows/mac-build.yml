@@ -38,7 +38,7 @@ jobs:
     timeout-minutes: 30
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # Fails with an explanation rather than 500 lines of SwiftCompile output, which is how
       # the first run of this workflow presented the same problem.
