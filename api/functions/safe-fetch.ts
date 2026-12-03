@@ -71,6 +71,9 @@ export async function resolvesToPublicAddress(hostname: string): Promise<boolean
 /**
  * Fetch with a timeout, validating **every** hop — both as a string and by resolution.
  *
+ * `timeoutMs` is how long each hop has to answer, and how long the final response has to answer
+ * AND be read: read the body straight away.
+ *
  * Returns null when a target is refused or the redirect chain is too long. Callers treat
  * that the same as an unreachable host.
  *
@@ -107,16 +110,26 @@ export async function safeFetch(
         redirect: 'manual',
         signal: controller.signal,
       });
-    } finally {
+    } catch (error) {
       clearTimeout(timeoutId);
+      throw error;
     }
 
-    if (response.status < 300 || response.status >= 400) return response;
-
-    // A 3xx with no Location has nowhere to go. Returning it as-is is deliberate rather
-    // than unhandled: callers check `.ok`, which is false for a 3xx, so it fails closed.
-    const location = response.headers.get('location');
-    if (!location) return response;
+    // The response being handed back keeps its timer: the same deadline covers reading its
+    // body. The timer used to stop when the headers arrived, so a host that answered at once
+    // and then sent its body a byte a minute (or without end) held the caller until the
+    // platform killed it, and every caller reads a body from a host somebody else controls.
+    // Aborting a body that has already been read does nothing. `unref` so a pending timer
+    // never keeps a finished invocation alive.
+    const isRedirect = response.status >= 300 && response.status < 400;
+    const location = isRedirect ? response.headers.get('location') : null;
+    if (!location) {
+      // Also a 3xx with no Location, which has nowhere to go. Returning it as-is is deliberate
+      // rather than unhandled: callers check `.ok`, which is false for a 3xx, so it fails closed.
+      timeoutId.unref?.();
+      return response;
+    }
+    clearTimeout(timeoutId);
     current = new URL(location, current).toString();
   }
 

@@ -36,7 +36,9 @@ restore_log=$(mktemp)
 if ! psql_in_docker --single-transaction --variable ON_ERROR_STOP=1 \
   --command 'SET session_replication_role = replica' \
   --file schema.sql --file data.sql > "$restore_log" 2>&1; then
-  grep -v 'no privileges were granted' "$restore_log" | tail -n 40
+  # Errors only, without their CONTEXT lines: a COPY failure's CONTEXT quotes the row it stopped
+  # on, and a row of auth.users is an email address and a password hash in a public job log.
+  grep -E '^(psql:|ERROR|FATAL|PANIC)' "$restore_log" | grep -v 'no privileges were granted' | tail -n 40
   echo "::error::Restore failed; the transaction was rolled back"
   exit 1
 fi

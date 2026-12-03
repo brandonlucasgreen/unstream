@@ -65,7 +65,8 @@ export async function sendTransactionalEmail(params: SendEmailParams): Promise<S
   } catch (error) {
     // Timeout or network failure — we don't know whether Resend received it, so say so
     // rather than guessing in either direction.
-    Sentry.captureException(error, { extra: { context: 'sendTransactionalEmail.fetch', to: params.to } });
+    // No recipient: an email address is personal data and Sentry is a third party.
+    Sentry.captureException(error, { extra: { context: 'sendTransactionalEmail.fetch' } });
     return { ok: false, error: error instanceof Error ? error.message : 'network error' };
   }
 

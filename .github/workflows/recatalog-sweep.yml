@@ -71,6 +71,10 @@ on:
     - cron: '0 1,13 * * *' # Every 12 hours, offset off the top-of-day cron rush
   workflow_dispatch: # Manual trigger from the GitHub UI
 
+# This job only calls our own endpoint with curl: it never checks the repository out, so the
+# workflow's token needs nothing at all.
+permissions: {}
+
 jobs:
   sweep:
     runs-on: ubuntu-latest

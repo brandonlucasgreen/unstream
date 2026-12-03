@@ -304,7 +304,9 @@ function buildSafeEmbed(featuredEmbed: string | null): string {
   const iframeMatch = featuredEmbed.match(/<iframe[^>]*\ssrc=["']([^"']+)["'][^>]*>/i);
   if (!iframeMatch) return '';
 
-  const src = iframeMatch[1];
+  // The stored embed is already HTML (artist-profile.ts sanitizeEmbed wrote it), so the `&`
+  // between its query parameters is `&amp;`. Decoded here, since escapeHtml below encodes it again.
+  const src = iframeMatch[1].replace(/&amp;/gi, '&');
   if (!isEmbedDomainAllowed(src)) {
     // Not in allowlist — render a safe placeholder instead
     return '<div style="border-radius:12px;overflow:hidden;border:1px solid var(--border);padding:32px 16px;text-align:center;color:var(--muted);font-size:16px;background:var(--bg2)">Featured Release</div>';

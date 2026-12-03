@@ -90,6 +90,22 @@ async function mayFetch(url: string, artistName: string): Promise<boolean> {
   return isStoredArtistLink(url, artistName);
 }
 
+/**
+ * A link found in a fetched page or feed, as an absolute http(s) address on the same host as
+ * the page it was found in. Null for anything else.
+ */
+export function sameSiteHttpUrl(link: string, pageUrl: string): string | null {
+  try {
+    const page = new URL(pageUrl);
+    const url = new URL(link, page);
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
+    if (url.hostname.toLowerCase() !== page.hostname.toLowerCase()) return null;
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
+
 // Parse various date formats into ISO string
 function parseDateToISO(dateStr: string): string | null {
   // Try ISO format: 2024-12-06
@@ -252,9 +268,14 @@ async function checkFaircamp(faircampUrl: string): Promise<ReleaseResult | null>
     const titleMatch = item.match(/<title>(?:<!\[CDATA\[)?([^\]<]+)(?:\]\]>)?<\/title>/);
     if (!titleMatch) return null;
 
-    // Extract link
+    // Extract link. It is opened by whoever gets the alert (the Mac app hands it straight to
+    // the system), and the feed is a self-hosted site's own file, so it has to be an http(s)
+    // address on the site the feed came from: not `file:`, `smb:` or another app's scheme, and
+    // not somebody else's page.
     const linkMatch = item.match(/<link>([^<]+)<\/link>/);
     if (!linkMatch) return null;
+    const releaseUrl = sameSiteHttpUrl(linkMatch[1].trim(), response.url || rssUrl);
+    if (!releaseUrl) return null;
 
     // Extract pubDate
     const dateMatch = item.match(/<pubDate>([^<]+)<\/pubDate>/);
@@ -268,7 +289,7 @@ async function checkFaircamp(faircampUrl: string): Promise<ReleaseResult | null>
     return {
       releaseName: titleMatch[1].trim(),
       releaseDate,
-      releaseUrl: linkMatch[1].trim(),
+      releaseUrl,
       platform: 'faircamp',
     };
   } catch (error) {

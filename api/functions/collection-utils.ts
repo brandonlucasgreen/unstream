@@ -40,8 +40,13 @@ export function collectionArtUrl(itemId: string): string {
 export function isValidCollectionArtToken(itemId: string, token: string | null | undefined): boolean {
   if (!token) return false;
   const expected = collectionArtToken(itemId);
-  if (!expected || token.length !== expected.length) return false;
-  return timingSafeEqual(Buffer.from(token), Buffer.from(expected));
+  if (!expected) return false;
+  // Lengths compared in bytes, as timingSafeEqual does: a token of the right number of
+  // characters with one non-ASCII among them is longer in bytes, and made it throw.
+  const presented = Buffer.from(token);
+  const wanted = Buffer.from(expected);
+  if (presented.length !== wanted.length) return false;
+  return timingSafeEqual(presented, wanted);
 }
 
 /** Slugs per lookup. A 190-item collection is ~96 artists, so this is one query in practice. */

@@ -326,7 +326,8 @@ async function handleRequest({ user, body: parsedBody, path, rawUrl }: SignedInR
       return { status: 200, body: { available: true, connected: false, reason: error.message } };
     }
     Sentry.captureException(error, { tags: { curator_action: action } });
-    return { status: 500, body: { error: error instanceof Error ? error.message : 'Something went wrong' } };
+    // The error is in Sentry; its text can name a Buffer id or an internal step, so it stays there.
+    return { status: 500, body: { error: 'Something went wrong. Please try again.' } };
   }
 }
 
@@ -472,7 +473,10 @@ async function send(body: ComposeBody, ctx: SendContext): Promise<EndpointResult
 export const handler = withSentry(endpoint({
   cors: 'site',
   methods: ['POST'],
-  auth: 'account',
+  // This posts to the person's own Instagram and Facebook through their Buffer, so a session
+  // that still owes its second step is refused, as on me-buffer, artist-promote and
+  // artist-campaigns. It was on plain 'account' until the 2026-12-03 audit.
+  auth: 'accountWithSecondStep',
   rateLimit: 'account',
   jsonBody: true,
 }, handleRequest));

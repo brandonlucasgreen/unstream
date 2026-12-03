@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   cleanDiscogsUrl,
   isMastodonInstance,
+  isOnDomain,
   isPeerTubeInstance,
   parseSocialUrl,
 } from '../../../../api/search/enrichment';
@@ -84,5 +85,32 @@ describe('cleanDiscogsUrl', () => {
       platform: 'instagram',
       url: 'https://www.instagram.com/888theband/',
     });
+  });
+});
+
+// A link is a platform's when its HOST is that platform's, not when the platform's domain
+// appears somewhere in the address. The substring version put any page whose address mentioned
+// "patreon.com" on an artist's card as their Patreon.
+describe('parseSocialUrl reads the hostname', () => {
+  it('still recognises real platform links, on a subdomain too', () => {
+    expect(parseSocialUrl('https://www.patreon.com/kidlightbulbs')).toEqual({ platform: 'patreon', url: 'https://www.patreon.com/kidlightbulbs' });
+    expect(parseSocialUrl('https://ko-fi.com/kidlightbulbs')?.platform).toBe('kofi');
+    expect(parseSocialUrl('https://m.youtube.com/@kidlightbulbs')?.platform).toBe('youtube');
+    expect(parseSocialUrl('https://youtu.be/abc')?.platform).toBe('youtube');
+    expect(parseSocialUrl('https://kidlightbulbs.bsky.social')?.platform).toBe('bluesky');
+  });
+
+  it('does not take a page that only mentions a platform for that platform', () => {
+    expect(parseSocialUrl('https://attacker.example/pay?x=patreon.com')).toBeNull();
+    expect(parseSocialUrl('https://attacker.example/ko-fi.com/artist')).toBeNull();
+    expect(parseSocialUrl('https://patreon.com.attacker.example/artist')).toBeNull();
+    expect(parseSocialUrl('https://notinstagram.com/artist')).toBeNull();
+    expect(parseSocialUrl('https://bluesky-fans.example/artist')).toBeNull();
+  });
+
+  it('never classifies a link that is not http(s)', () => {
+    expect(parseSocialUrl('javascript://patreon.com/%0aalert(1)')).toBeNull();
+    expect(isOnDomain('ftp://patreon.com/x', ['patreon.com'])).toBe(false);
+    expect(isOnDomain('not a url', ['patreon.com'])).toBe(false);
   });
 });

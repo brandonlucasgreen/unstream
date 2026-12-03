@@ -144,3 +144,48 @@ describe('safeFetch', () => {
     expect(String(mocks.fetch.mock.calls[1][0])).toBe('https://example.com/moved');
   });
 });
+
+// The deadline has to cover the body, not only the headers: every caller reads a body from a
+// host somebody else controls, and one that answers at once and then never finishes used to
+// hold the caller for as long as the platform let it.
+describe('safeFetch: the deadline covers the body', () => {
+  it('aborts the returned response when its body is still coming at the deadline', async () => {
+    vi.useFakeTimers();
+    try {
+      let signal: AbortSignal | undefined;
+      mocks.fetch.mockImplementation(async (_url: string, init: { signal: AbortSignal }) => {
+        signal = init.signal;
+        return res(200);
+      });
+
+      const response = await safeFetch('https://slow.example/', 5000);
+      expect(response?.status).toBe(200);
+      expect(signal?.aborted).toBe(false);
+
+      vi.advanceTimersByTime(5000);
+      expect(signal?.aborted).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('gives each redirect hop its own deadline, and stops the one it has left behind', async () => {
+    vi.useFakeTimers();
+    try {
+      const signals: AbortSignal[] = [];
+      mocks.fetch.mockImplementation(async (_url: string, init: { signal: AbortSignal }) => {
+        signals.push(init.signal);
+        return signals.length === 1 ? res(302, { location: 'https://next.example/' }) : res(200);
+      });
+
+      await safeFetch('https://first.example/', 5000);
+      vi.advanceTimersByTime(5000);
+
+      // The first hop's timer was cleared when it redirected; only the final response is cut off.
+      expect(signals[0].aborted).toBe(false);
+      expect(signals[1].aborted).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

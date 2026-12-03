@@ -9,7 +9,7 @@ import { getClient } from './db';
 import { endpoint, type EndpointResult, type SignedInRequest } from './http/endpoint';
 import { sendNotificationOnce, notifySavedArtistsOfNewLinks, claimApprovedEmail } from './notifications';
 import { safeFetch } from './safe-fetch';
-import { websiteMatchesKnownLink } from './claim-verification';
+import { findLinkBack, websiteMatchesKnownLink, websiteUrlHasQuery } from './claim-verification';
 import { sendAdminPush } from './admin-push';
 
 const PLATFORM_PATTERNS: [string, RegExp][] = [
@@ -310,19 +310,46 @@ function siteName(websiteUrl: string): string {
 }
 
 /**
- * A claim whose link-back passed on a website we don't already hold for the artist: file it
- * for manual review instead of verifying. Idempotent: a second verify finds the pending request.
+ * Why a claim with a link-back goes to a person instead of verifying on the spot:
+ *   - 'unknown-site': the website isn't one we already hold for the artist;
+ *   - 'weak-link-back': it is, but the link-back isn't something only the site's owner could
+ *     have put there (see findLinkBack and websiteUrlHasQuery in claim-verification.ts).
+ */
+type ClaimReviewReason = 'unknown-site' | 'weak-link-back';
+
+const CLAIM_REVIEW_WORDING: Record<ClaimReviewReason, {
+  toClaimant: string;
+  toReviewer: (websiteUrl: string) => string;
+  toAdminPush: (site: string) => string;
+}> = {
+  'unknown-site': {
+    toClaimant: 'We found the link on your website. Because it isn\'t a site we already have on record for this artist, a person will review your claim, usually within a few days.',
+    toReviewer: (websiteUrl) => `Link-back found on ${websiteUrl}, but that site isn't one we hold for this artist from MusicBrainz or Bandcamp. Check it is really theirs before approving.`,
+    toAdminPush: (site) => `The link-back is on ${site}, a site we don't hold for them. Check it's really theirs.`,
+  },
+  'weak-link-back': {
+    toClaimant: 'We found your Unstream address on your website, but not as a link we could confirm automatically. A person will review your claim, usually within a few days.',
+    toReviewer: (websiteUrl) => `${websiteUrl} is on a site we hold for this artist, but the link-back there is only text, or the address has a query string, so a visitor to the site could have put it there (a search page, a comment, a review). Open the page and check the site's owner added it before approving.`,
+    toAdminPush: (site) => `The link-back on ${site} is text or on a page with a query string, so a visitor could have put it there. Open the page before approving.`,
+  },
+};
+
+/**
+ * A claim whose link-back was found but can't be approved on the spot: file it for manual review
+ * instead of verifying. Idempotent: a second verify finds the pending request.
  */
 async function queueClaimForReview(
   client: SupabaseClient,
   claim: { artistId: string; artistName: string; slug: string; userId: string; email: string; websiteUrl: string },
+  reason: ClaimReviewReason,
 ): Promise<EndpointResult> {
+  const wording = CLAIM_REVIEW_WORDING[reason];
   const pendingResponse = {
     status: 200,
     body: {
       verified: false,
       pendingReview: true,
-      message: 'We found the link on your website. Because it isn\'t a site we already have on record for this artist, a person will review your claim, usually within a few days.',
+      message: wording.toClaimant,
     },
   };
 
@@ -339,7 +366,7 @@ async function queueClaimForReview(
     artist_id: claim.artistId,
     user_id: claim.userId,
     email: claim.email.toLowerCase().trim(),
-    message: `[Automatic] Link-back found on ${claim.websiteUrl}, but that site isn't one we hold for this artist from MusicBrainz or Bandcamp. Check it is really theirs before approving.`,
+    message: `[Automatic] ${wording.toReviewer(claim.websiteUrl)}`,
     status: 'pending',
   });
 
@@ -351,15 +378,11 @@ async function queueClaimForReview(
     };
   }
 
-  Sentry.captureMessage('Claim queued for review: website not on record', {
+  Sentry.captureMessage(`Claim queued for review: ${reason}`, {
     level: 'info',
     extra: { artistSlug: claim.slug, artistName: claim.artistName, websiteUrl: claim.websiteUrl },
   });
-  await alertClaimAwaitingReview(
-    claim.artistName,
-    claim.slug,
-    `The link-back is on ${siteName(claim.websiteUrl)}, a site we don't hold for them. Check it's really theirs.`
-  );
+  await alertClaimAwaitingReview(claim.artistName, claim.slug, wording.toAdminPush(siteName(claim.websiteUrl)));
   return pendingResponse;
 }
 
@@ -414,7 +437,7 @@ async function handleRequest(request: SignedInRequest): Promise<EndpointResult> 
     // Check if already claimed by someone else
     const { data: existingProfile } = await client
       .from('artist_profiles')
-      .select('user_id, verified_at, updated_at')
+      .select('user_id, verified_at, updated_at, website_url')
       .eq('artist_id', artist.id)
       .single();
 
@@ -455,6 +478,30 @@ async function handleRequest(request: SignedInRequest): Promise<EndpointResult> 
         status: 409,
         body: { error: 'This artist profile is already verified. You can edit it from your dashboard.', alreadyVerified: true },
       };
+    }
+
+    // While this account's claim is with a reviewer, the website on it stays the one the
+    // link-back was found on. /admin/verify shows the profile's website as "the site they
+    // verified with", so swapping it afterwards would put the artist's real site in front of
+    // the reviewer for a claim that was verified on some other page.
+    if (
+      existingProfile &&
+      existingProfile.user_id === userId &&
+      existingProfile.website_url !== websiteUrl
+    ) {
+      const { data: pendingRequest } = await client
+        .from('verification_requests')
+        .select('id')
+        .eq('artist_id', artist.id)
+        .eq('user_id', userId)
+        .eq('status', 'pending')
+        .maybeSingle();
+      if (pendingRequest) {
+        return {
+          status: 409,
+          body: { error: 'Your claim is being reviewed, so its website can\'t be changed right now. We\'ll email you when it\'s decided.' },
+        };
+      }
     }
 
     // Always the signed-in account's address: a body-supplied one let the claimant choose
@@ -582,29 +629,10 @@ async function handleRequest(request: SignedInRequest): Promise<EndpointResult> 
       };
     }
 
-    // Check for Unstream link-back using the DB slug (same one shown to the user in verifyUrl)
-    // First check extracted <a href> links
-    const unstreamUrlPattern = `unstream.stream/a/${slug}`;
-    let hasUnstreamLink = links.some(link => {
-      try {
-        const url = new URL(link);
-        return url.hostname.includes('unstream.stream') &&
-          url.pathname.includes(slug);
-      } catch {
-        return false;
-      }
-    });
+    // Check for the Unstream link-back, using the DB slug (the one shown to the user in verifyUrl).
+    const linkBack = findLinkBack(links, html, slug);
 
-    // Fallback: check raw HTML text for the verification URL.
-    // This catches JS-rendered links, data attributes, or other non-href references.
-    if (!hasUnstreamLink) {
-      hasUnstreamLink = html.includes(unstreamUrlPattern);
-      if (hasUnstreamLink) {
-        console.log(`[Claim] Found unstream link in raw HTML (not in href) for "${artist.name}"`);
-      }
-    }
-
-    if (!hasUnstreamLink) {
+    if (!linkBack) {
       Sentry.captureMessage('Claim verify: unstream link-back not found', {
         level: 'warning',
         extra: { artistSlug: slug, artistName: artist.name, websiteUrl: profile.website_url, linksFound: links.length },
@@ -626,25 +654,46 @@ async function handleRequest(request: SignedInRequest): Promise<EndpointResult> 
       .select('platform, url, source')
       .eq('artist_id', artist.id);
 
+    const claim = {
+      artistId: artist.id,
+      artistName: artist.name,
+      slug,
+      userId,
+      email: authUser.email,
+      websiteUrl: profile.website_url,
+    };
+
     if (!websiteMatchesKnownLink(profile.website_url, existingLinks || [])) {
-      return await queueClaimForReview(client, {
-        artistId: artist.id,
-        artistName: artist.name,
-        slug,
-        userId,
-        email: authUser.email,
-        websiteUrl: profile.website_url,
-      });
+      return await queueClaimForReview(client, claim, 'unknown-site');
+    }
+
+    // On a site we do hold, the link-back still has to be something only its owner could have
+    // put there: a real link, on an address that takes no query string. Text alone, or a page
+    // that prints back what its visitor typed, is within reach of anyone (claim-verification.ts).
+    if (linkBack !== 'link' || websiteUrlHasQuery(profile.website_url)) {
+      return await queueClaimForReview(client, claim, 'weak-link-back');
     }
 
     // Verification passed! Discover platform links from the website.
     const discoveredLinks = identifyPlatformLinks(links);
 
     // Mark profile as verified
-    const { error: verifyUpdateError } = await client
+    // Guarded on the row still being this account's unverified claim: the scrape above takes
+    // seconds, and an abandoned claim can change hands (PENDING_CLAIM_HOLD_MS) in that time.
+    const { data: verifiedRows, error: verifyUpdateError } = await client
       .from('artist_profiles')
       .update({ verified_at: new Date().toISOString() })
-      .eq('id', profile.id);
+      .eq('id', profile.id)
+      .eq('user_id', userId)
+      .is('verified_at', null)
+      .select('id');
+
+    if (!verifyUpdateError && (verifiedRows ?? []).length === 0) {
+      return {
+        status: 409,
+        body: { error: 'This claim changed while we were checking your website. Please start again.' },
+      };
+    }
 
     if (verifyUpdateError) {
       console.error('[Claim] Failed to set verified_at:', verifyUpdateError);

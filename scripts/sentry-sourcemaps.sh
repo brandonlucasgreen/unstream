@@ -53,13 +53,16 @@ fi
 echo "[sentry-sourcemaps] Uploading source maps for $SOURCE_DIR"
 echo "[sentry-sourcemaps] Org: $SENTRY_ORG  Project: $SENTRY_PROJECT  Release: $EFFECTIVE_RELEASE"
 
+# The token is not passed as a flag: sentry-cli reads SENTRY_AUTH_TOKEN from the environment, and
+# a flag's value is visible to every other process on the machine for as long as the upload runs.
+export SENTRY_AUTH_TOKEN
+
 # npx --yes avoids requiring a permanent install of @sentry/cli.
 # set +e so we capture the exit code for a clearer log line on failure.
 set +e
 npx --yes @sentry/cli@latest sourcemaps upload \
   --org="$SENTRY_ORG" \
   --project="$SENTRY_PROJECT" \
-  --auth-token="$SENTRY_AUTH_TOKEN" \
   --release="$EFFECTIVE_RELEASE" \
   "$SOURCE_DIR"
 EXIT=$?

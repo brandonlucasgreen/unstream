@@ -78,7 +78,7 @@ Upstash's free tier is **500,000 commands a month** (~16,600/day) — a *command
   A signed-in endpoint can't be declared with `cors: 'public'`: the types refuse it.
 - **It spends the Redis commands the hand-written handlers did, and no more:** one rate-limit call per request, and none for admin or internal. `rateLimit` is a tier, counted against the account for `'account'` modes and against the IP otherwise (for `'bearer'`, before the Supabase round trip, so a flood never reaches it). `'none'` is for an answer that costs nothing to produce. A function of the method picks a tier per method (`tips-checkout`: strict for POST). `{ tier, by: 'ip' }` on an account endpoint counts against the IP before the token is read, for a path that checks a credential (`me-bandcamp`'s POST). A method the wrapper refuses costs nothing.
 - **An answer that isn't JSON is `{ status, raw, headers }`** (a feed, an image, a redirect), and `cors: 'none'` is for what no browser on another origin calls (the Stripe webhook, the feeds, the internal functions). `rawBody` is the body as sent, for a signature check.
-- **One endpoint per file.** Where one path of a function was a different kind of endpoint, it became a function of its own: the Buffer OAuth callback (`me-buffer-callback.ts`: public, answers with a redirect) beside the signed-in `me-buffer.ts`, routed ahead of it in `netlify.toml`.
+- **One endpoint per file.** Where one path of a function was a different kind of endpoint, it became a function of its own: the Buffer OAuth callback (`me-buffer-callback.ts`: public, answers with a redirect) beside the signed-in `me-buffer.ts`, routed ahead of it in `netlify.toml`. **The callback has no sign-in, so `/start` leaves the browser a cookie (`FLOW_COOKIE`) and the callback refuses a browser without it**: otherwise an approval given by whoever was sent the Buffer link saved *their* Buffer account to the sender's Unstream account. Any future OAuth callback needs the same binding.
 - **Two endpoints share their work with the v1 API as a plain function, not through each other's handlers:** `searchSources` (`search-sources.ts`) and `resolveUrl` (`resolve-url.ts`). The v1 functions call those directly behind their own key check and quota, so one request is never counted against two limits.
 - Still export through `withSentry(endpoint({...}, handleRequest))`. `http/` is typechecked by `api/tsconfig.json` (`functions/http/*.ts`), and must never gain `http/http.ts` or `http/index.ts`, for the same reason as `db/`.
 
@@ -87,6 +87,10 @@ Upstash's free tier is **500,000 commands a month** (~16,600/day) — a *command
 SSRF protection starts with an **explicit hostname allowlist** — `ALLOWED_OUTBOUND_HOSTNAMES` + `isUrlHostnameAllowed()`. Every outbound fetch must pass it, and a new platform fetch means adding its hostname (wildcards like `*.bandcamp.com` work). It also blocks non-HTTP(S) schemes, localhost and private and metadata IPs. Its comments record *why* hosts were removed (e.g. no `qobuz.com`: robots-disallowed, links come from MusicBrainz relations and are displayed but never fetched) — preserve that reasoning when editing. **A hostname check alone is not an SSRF boundary**: any URL that came from a request, a database row or scraped markup goes through `safeFetch` (`api/functions/safe-fetch.ts`), which follows redirects by hand, re-validates every hop, and requires every resolved IP to be public (`169-254-169-254.nip.io` passes a string check). `check-releases`, `catalog-artist-background` and `artist-photo-refresh` use it.
 
 Rate limits and Sentry dedup live in `ratelimit.ts` (`checkRateLimit`, `checkApiRateLimit`, `checkSentryDedup`).
+
+**The address a limit is counted against comes from `getClientIp`, and `cf-connecting-ip` is believed only when Cloudflare is who connected** (`api/lib/cloudflare-ips.ts`, Cloudflare's published ranges). The site also answers at its netlify.app address, outside Cloudflare, where that header is whatever the caller typed; reading it first, as the code did until 2026-12-03, gave anyone a fresh bucket per request and switched off every per-IP limit. Never read a client-supplied header for the caller's address. If Cloudflare adds a range, visitors through it share one bucket and Sentry gets "cf-connecting-ip sent from an address not on the Cloudflare list": add the range.
+
+**`safeFetch`'s timeout covers reading the body**, not only the headers: read the body straight away.
 
 The rules these implement ("Security practices") are in the root `CLAUDE.md`.
 
@@ -112,6 +116,16 @@ On the server:
 The claim wizard is described in `apps/web/CLAUDE.md`, "Artist profiles". The rule the server enforces:
 
 **A link-back verifies instantly only on a website we already hold for the artist** (a non-`claimed` `officialsite` or `bandcamp` link, `claim-verification.ts`); on any other site it files a `verification_requests` row for `/admin/verify` instead. The link-back alone proves only that the claimant controls *some* page, and verifying on it let anyone claim an unclaimed artist and swap in their own payment links. Don't loosen it for convenience.
+
+**And on a site we hold, only a link its owner could have put there** (2026-12-03 audit). Three more things send a claim to review instead of verifying it:
+
+- **The link-back is text, not a link.** Only an `<a href>` to exactly `unstream.stream/a/<slug>` counts (`findLinkBack`). The address as plain text is what a site search for it, or a fan's review on a Bandcamp album, puts on the artist's real site.
+- **The claimant's address has a query string** (`websiteUrlHasQuery`): a page that takes one usually prints it back.
+- **The page isn't under the link we hold.** A stored link with a path (`tumblr.com/artist`, `sites.google.com/view/artist`) means that path and below, on every host, listed in `SHARED_HOSTS` or not; a Bandcamp subdomain means the whole subdomain; a bare shared host means nobody.
+
+A claim under review can't have its website swapped (`start` answers 409), since `/admin/verify` shows the profile's website as the one they verified with.
+
+**A claim is for one artist, so a rename can't turn it into another** (`artist-rename.ts`): `PUT /api/artist-profile` refuses a name another artist row already has and an address that is, or was (`artist_slug_aliases`), another artist's, and pushes every other real change of name or address to the admin's phone. A different spelling of the same name is not a rename. Before this, one cheap claim could be renamed to a well-known name and was shown first for that search with its own payment links.
 
 ## Admin tools
 

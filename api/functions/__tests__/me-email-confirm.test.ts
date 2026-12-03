@@ -11,8 +11,13 @@ const mocks = vi.hoisted(() => {
     mockResolveAccountRequest: vi.fn(),
     mockCheckRateLimit: vi.fn(),
     mockGetClientIp: vi.fn(() => '127.0.0.1'),
+    mockSendEmail: vi.fn(),
   };
 });
+
+vi.mock('../../lib/resend', () => ({
+  sendTransactionalEmail: mocks.mockSendEmail,
+}));
 
 vi.mock('../db', () => ({
   getClient: () => ({
@@ -73,6 +78,7 @@ describe('me-email-confirm handler', () => {
     });
     mocks.mockCheckRateLimit.mockResolvedValue({ limited: false });
     mocks.mockAuthAdminUpdate.mockResolvedValue({ data: { user: { id: 'user-1' } }, error: null });
+    mocks.mockSendEmail.mockResolvedValue({ ok: true });
   });
 
   afterEach(() => {
@@ -187,6 +193,38 @@ describe('me-email-confirm handler', () => {
       email_confirm: true,
     });
     expect(del.delete).toHaveBeenCalled();
+  });
+
+  // The confirmation link only ever reaches the new address, so the address being replaced
+  // would otherwise hear nothing when someone with a signed-in session moves the account.
+  it('tells the old address that the account has moved', async () => {
+    stubTableSequence([selectBuilder({ data: pendingRow(), error: null }), deleteBuilder()]);
+
+    const res = await handler(validEvent);
+    expect(res!.statusCode).toBe(200);
+
+    expect(mocks.mockSendEmail).toHaveBeenCalledOnce();
+    const mail = mocks.mockSendEmail.mock.calls[0][0] as { to: string; text: string; replyTo: string };
+    expect(mail.to).toBe('old@example.com');
+    expect(mail.text).toContain('new@example.com');
+    expect(mail.replyTo).toBe('support@unstream.stream');
+  });
+
+  it('still confirms when that notice cannot be sent, and sends none when nothing changed', async () => {
+    mocks.mockSendEmail.mockResolvedValue({ ok: false, error: 'resend down' });
+    stubTableSequence([selectBuilder({ data: pendingRow(), error: null }), deleteBuilder()]);
+    expect((await handler(validEvent))!.statusCode).toBe(200);
+
+    mocks.mockSendEmail.mockClear();
+    stubTableSequence([selectBuilder({ data: pendingRow({ new_email: 'OLD@example.com' }), error: null }), deleteBuilder()]);
+    await handler(validEvent);
+    expect(mocks.mockSendEmail).not.toHaveBeenCalled();
+  });
+
+  it('sends no notice for a change that was refused', async () => {
+    stubTableSequence([selectBuilder({ data: pendingRow({ token_hash: tokenHash('b'.repeat(64)) }), error: null })]);
+    expect((await handler(validEvent))!.statusCode).toBe(403);
+    expect(mocks.mockSendEmail).not.toHaveBeenCalled();
   });
 
   // Item 10: a failed post-update cleanup is logged, never surfaced — the email is already

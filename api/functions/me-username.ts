@@ -16,7 +16,7 @@ async function handleRequest({ user, body }: SignedInRequest): Promise<EndpointR
     return { status: 500, body: { error: 'Database not configured' } };
   }
 
-  const username = (body.username as string | undefined)?.trim();
+  const username = typeof body.username === 'string' ? body.username.trim() : '';
 
   if (!username) {
     return { status: 400, body: { error: 'Username is required' } };

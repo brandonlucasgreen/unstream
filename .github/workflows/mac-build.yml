@@ -27,6 +27,10 @@ concurrency:
   group: mac-build-${{ github.ref }}
   cancel-in-progress: true
 
+# Builds and tests only; never pushes, comments or uploads.
+permissions:
+  contents: read
+
 jobs:
   build:
     # Must carry Xcode 26+. The first attempt pinned macos-15 to guard against CI having a

@@ -11,6 +11,13 @@ const mocks = vi.hoisted(() => ({
   checkRateLimit: vi.fn(() => Promise.resolve({ limited: false })),
   captureException: vi.fn(),
   fetch: vi.fn(),
+  resolvesToPublicAddress: vi.fn(() => Promise.resolve(true)),
+}));
+
+// No DNS in a test: whether a host's addresses are public is answered here.
+vi.mock('../safe-fetch', async importOriginal => ({
+  ...(await importOriginal<typeof import('../safe-fetch')>()),
+  resolvesToPublicAddress: mocks.resolvesToPublicAddress,
 }));
 
 vi.mock('../db', () => ({
@@ -196,6 +203,30 @@ describe('social-card: what it refuses to draw', () => {
     const res = await request('record', { platform: 'bandcamp', release: 'any-day-now' });
     expect(res.statusCode).toBe(404);
     expect(mocks.fetch).not.toHaveBeenCalled();
+  });
+
+  // The allowlist reads the name, and any host with a `faircamp` label passes it. An artist can
+  // point such a name at a private address, so the addresses are checked too, and the answer
+  // says nothing about what was there.
+  it('never fetches an allowed-looking host that resolves to a private address', async () => {
+    mocks.resolvesToPublicAddress.mockResolvedValueOnce(false);
+    mocks.getArtistReleases.mockResolvedValue({
+      releases: [{ ...RELEASES[0], artworkUrl: 'https://x.faircamp.attacker.example/cover.jpg' }],
+      total: 1,
+    });
+    const res = await request('record', { platform: 'bandcamp', release: 'any-day-now' });
+    expect(res.statusCode).toBe(502);
+    expect(res.headers['Cache-Control']).toBe('no-store');
+    expect(mocks.fetch).not.toHaveBeenCalled();
+  });
+
+  it('says the same thing whatever went wrong with the image host', async () => {
+    mocks.fetch.mockImplementation(async () => imageResponse(Buffer.from(''), 503));
+    const status = JSON.parse((await request('photo')).body).error;
+    mocks.fetch.mockImplementation(async () => { throw new Error('connect ECONNREFUSED 10.0.0.5:8443'); });
+    const refused = JSON.parse((await request('photo')).body).error;
+    expect(status).toBe(refused);
+    expect(`${status}${refused}`).not.toMatch(/503|ECONNREFUSED|10\.0\.0\.5/);
   });
 
   it("puts a photo on a slide only when it can say where it's from", async () => {

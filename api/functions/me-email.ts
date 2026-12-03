@@ -13,6 +13,7 @@ import { randomBytes, createHash } from 'crypto';
 import { getClient } from './db';
 import { sendTransactionalEmail } from '../lib/resend';
 import { endpoint, type EndpointResult, type SignedInRequest } from './http/endpoint';
+import { getRedis, reportRedisFailure } from './redis';
 
 // Same shape as LoginPage's EMAIL_PATTERN — string-only early validation so the user gets
 // a specific message instead of a raw database or Supabase error.
@@ -23,6 +24,31 @@ const SITE = 'https://unstream.stream';
 // Confirmations live one day. Long enough to click from another device; short enough that
 // a stale link can't sit in a mailbox forever.
 const CONFIRMATION_TTL_HOURS = 24;
+
+// Each request sends one email to an address the caller chose, from our domain, out of a small
+// daily sending allowance that release alerts and claim decisions share. The account tier's 60 a
+// minute was the only limit, which made this a way to spend the whole day's allowance, or to
+// mail a stranger over and over (2026-12-03 audit). Nobody changes their address five times a day.
+const MAX_REQUESTS_PER_DAY = 5;
+const DAY_SECONDS = 24 * 60 * 60;
+
+/**
+ * Count this request against the account's day and say whether it is over the cap. Fails open,
+ * like the rate limiter in front of it: with Redis down the account tier is still what there is.
+ */
+async function overDailyCap(userId: string): Promise<boolean> {
+  const redis = getRedis();
+  if (!redis) return false;
+  try {
+    const key = `email-change:${userId}`;
+    const count = await redis.incr(key);
+    if (count === 1) await redis.expire(key, DAY_SECONDS);
+    return count > MAX_REQUESTS_PER_DAY;
+  } catch (error) {
+    reportRedisFailure('me-email daily cap', error);
+    return false;
+  }
+}
 
 export function pendingConfirmLink(token: string): string {
   return `${SITE}/settings?confirm_email=${token}`;
@@ -69,6 +95,10 @@ async function handleRequest({ method, user, body }: SignedInRequest): Promise<E
 
   if (newEmail === user.email?.toLowerCase()) {
     return json(400, { error: 'That is already your email address.' });
+  }
+
+  if (await overDailyCap(user.userId)) {
+    return json(429, { error: 'You\'ve asked to change your email several times today. Try again tomorrow.' });
   }
 
   // The token exists in three places and no more: this string, the confirmation link in

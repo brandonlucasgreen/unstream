@@ -19,6 +19,10 @@ on:
     - cron: '*/30 * * * *'
   workflow_dispatch: # Manual trigger from the GitHub UI
 
+# This job only calls our own endpoint with curl: it never checks the repository out, so the
+# workflow's token needs nothing at all.
+permissions: {}
+
 jobs:
   notify:
     runs-on: ubuntu-latest

@@ -59,7 +59,8 @@ async function handleRequest({ body }: PublicRequest): Promise<EndpointResult> {
   // Validate. Two body shapes: { slug, metric } — one event, what the extension and
   // Mac app send — and { slugs: [...], metric } — the web app's batched search appearances,
   // one request for every claimed artist a search rendered instead of one request per card.
-  const metric = body.metric as string;
+  // Anything but a string is no metric: it is refused below with the unknown ones.
+  const metric = typeof body.metric === 'string' ? body.metric : '';
   let slugs: string[] = Array.isArray(body.slugs) ? body.slugs : [body.slug];
 
   slugs = [...new Set(slugs.filter(s => typeof s === 'string' && s.length > 0 && s.length <= 200))]

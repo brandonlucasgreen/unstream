@@ -7,16 +7,36 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { getClient, resolveOwnedArtist } from './db';
 import { endpoint, type EndpointResult, type SignedInRequest } from './http/endpoint';
 import { cacheDeleteByArtist } from './cache';
+import { sendAdminPush } from './admin-push';
+import { isSameName, nameBelongsToAnotherArtist, NAME_TAKEN_ERROR, slugIsAnotherArtistsAlias } from './artist-rename';
 import { Sentry, withSentry } from '../lib/sentry';
 import { purgeCacheTags } from './purge-cache';
 import { buildLinkRows, DIVIDER_PLATFORM, type LinkEntry } from '../shared/link-dividers';
 import { safeEmbedStyle } from '../shared/embed-style';
+import { escapeHtml } from '../shared/html';
 import { normalizeSectionOrder } from '../shared/page-sections';
 import { cleanOneLine, MAX_CREDIT_LENGTH } from '../shared/image-credit';
 import { canUseImageCredits } from './image-credits-access';
 
 function getServiceClient() {
   return getClient();
+}
+
+/**
+ * Tell the admin that a claimed artist changed their name or their page's address. A name no
+ * other artist on Unstream has yet can't be refused, so a person looks at each one: the claim was
+ * verified for the old name. The change is already saved, so a failed push is reported and the
+ * save carries on.
+ */
+async function alertArtistRenamed(what: string, slug: string): Promise<void> {
+  const pushed = await sendAdminPush({
+    title: 'Claimed artist renamed',
+    message: `${what} Check it is still the artist who claimed the page.`,
+    url: `https://unstream.stream/a/${slug}`,
+  });
+  if (!pushed) {
+    Sentry.captureMessage('Artist rename push failed', { level: 'warning', extra: { artistSlug: slug, what } });
+  }
 }
 
 // Allowed embed domains for featured releases
@@ -32,6 +52,40 @@ export const ALLOWED_EMBED_DOMAINS = [
   'embed.tidal.com',
 ];
 
+// What an embedded player may ask the browser for. An embed code's own `allow` list is the
+// artist's to paste, so it is filtered down to these: the ones the players' embed codes carry
+// (YouTube, Spotify, Bandcamp, SoundCloud). Camera, microphone, location, screen capture and
+// payment are not on it, whatever the pasted code says.
+const ALLOWED_EMBED_FEATURES = new Set([
+  'autoplay',
+  'encrypted-media',
+  'fullscreen',
+  'picture-in-picture',
+  'clipboard-write',
+  'web-share',
+  'accelerometer',
+  'gyroscope',
+]);
+
+/** The `allow` attribute reduced to the features above, or null when none is left. */
+function safeEmbedAllow(raw: string): string | null {
+  const features = raw
+    .split(';')
+    .map(directive => directive.trim().split(/\s+/)[0]?.toLowerCase() ?? '')
+    .filter(feature => ALLOWED_EMBED_FEATURES.has(feature));
+  return features.length > 0 ? [...new Set(features)].join('; ') : null;
+}
+
+/**
+ * Reduce a pasted embed code to one iframe on an allowed host, with only attributes we wrote.
+ *
+ * The result is set as HTML in the browser (RichArtistProfile), so what matters is the address
+ * the BROWSER will load, which is the attribute after HTML has decoded it. This used to check
+ * the attribute's raw text and write that same text back: `https://evil.example&sol;.bandcamp.com/`
+ * has a host ending in .bandcamp.com as text, and is `https://evil.example/.bandcamp.com/` once
+ * a browser decodes `&sol;` (2026-12-03 audit). So the address is parsed, its host must be plain
+ * letters, digits, dots and hyphens, and what is written out is the parsed address, escaped.
+ */
 export function sanitizeEmbed(raw: string | null, ownedHostnames: string[] = []): string | null {
   if (!raw || !raw.trim()) return null;
 
@@ -39,7 +93,10 @@ export function sanitizeEmbed(raw: string | null, ownedHostnames: string[] = [])
   const iframeMatch = raw.match(/<iframe[^>]*\ssrc=["']([^"']+)["'][^>]*>/i);
   if (!iframeMatch) return null;
 
-  const src = iframeMatch[1];
+  // `&amp;` is the one entity an embed code legitimately carries (between query parameters,
+  // and in every embed this function has already stored). Any other is left as it is, which
+  // makes it literal text in a path or query and fails the host check below in a host.
+  const src = iframeMatch[1].replace(/&amp;/gi, '&');
   let parsedUrl: URL;
   try {
     parsedUrl = new URL(src);
@@ -52,13 +109,15 @@ export function sanitizeEmbed(raw: string | null, ownedHostnames: string[] = [])
   // artist already has a verified link to (e.g. a self-hosted Faircamp site,
   // which has no single fixed domain to allowlist).
   const hostname = parsedUrl.hostname.toLowerCase();
+  if (!/^[a-z0-9.-]+$/.test(hostname)) return null;
+  if (parsedUrl.username || parsedUrl.password) return null;
   const domainAllowed = ALLOWED_EMBED_DOMAINS.some(
     d => hostname === d || hostname.endsWith('.' + d)
   ) || ownedHostnames.includes(hostname);
   if (!domainAllowed) return null;
 
   // Rebuild iframe with only safe attributes (whitelist approach)
-  const safeAttrs: Record<string, string> = { src };
+  const safeAttrs: Record<string, string> = { src: parsedUrl.href };
 
   // Extract safe attributes from original
   const widthMatch = raw.match(/\bwidth=["']([^"']+)["']/i);
@@ -71,18 +130,20 @@ export function sanitizeEmbed(raw: string | null, ownedHostnames: string[] = [])
   if (heightMatch) safeAttrs.height = heightMatch[1];
   const style = styleMatch ? safeEmbedStyle(styleMatch[1]) : null;
   if (style) safeAttrs.style = style;
-  if (allowMatch) safeAttrs.allow = allowMatch[1];
+  const allow = allowMatch ? safeEmbedAllow(allowMatch[1]) : null;
+  if (allow) safeAttrs.allow = allow;
 
-  // Build clean iframe from whitelist
+  // Build clean iframe from whitelist. Every value is escaped for HTML, so what the browser
+  // decodes is exactly the value checked above.
   const attrs = Object.entries(safeAttrs)
-    .map(([k, v]) => `${k}="${v.replace(/"/g, '&quot;')}"`)
+    .map(([k, v]) => `${k}="${escapeHtml(v)}"`)
     .join(' ');
   // title is required for axe frame-title (wcag2a); the sanitized markup drops
   // everything not whitelisted above, so supply our own.
   const iframe = `<iframe ${attrs} title="Featured release player"${allowfullscreen ? ' allowfullscreen' : ''} loading="lazy" sandbox="allow-scripts allow-same-origin allow-popups"></iframe>`;
 
-  // Cap at 2000 chars
-  return iframe.slice(0, 2000);
+  // An embed too long to keep is dropped, not cut: half an iframe tag is not a safe one.
+  return iframe.length <= 2000 ? iframe : null;
 }
 
 // Hostnames the artist already has a verified link to, used to allow embeds
@@ -298,7 +359,7 @@ async function handleRequest(request: SignedInRequest): Promise<EndpointResult> 
       .neq('id', artist.id)
       .single();
 
-    if (existing) {
+    if (existing || (await slugIsAnotherArtistsAlias(client, artist.id, newSlug))) {
       return { status: 409, body: { error: 'That URL slug is already taken' } };
     }
 
@@ -314,6 +375,7 @@ async function handleRequest(request: SignedInRequest): Promise<EndpointResult> 
 
     finalSlug = newSlug;
     console.log(`[Profile] Slug changed: "${slug}" → "${newSlug}" for artist "${artist.name}"`);
+    await alertArtistRenamed(`${artist.name} moved their page from /a/${slug} to /a/${newSlug}.`, newSlug);
   }
 
   // --- Update name ---
@@ -324,6 +386,11 @@ async function handleRequest(request: SignedInRequest): Promise<EndpointResult> 
     }
     if (newName.length > 100) {
       return { status: 400, body: { error: 'Artist name is too long' } };
+    }
+    // A claim proves one artist; it can't be renamed into another one (artist-rename.ts).
+    const realRename = !isSameName(artist.name, newName);
+    if (realRename && (await nameBelongsToAnotherArtist(client, artist.id, newName))) {
+      return { status: 409, body: { error: NAME_TAKEN_ERROR } };
     }
 
     const { error: nameError } = await client
@@ -336,6 +403,9 @@ async function handleRequest(request: SignedInRequest): Promise<EndpointResult> 
       return { status: 500, body: { error: 'Failed to update name' } };
     }
     console.log(`[Profile] Name changed: "${artist.name}" → "${newName}" for slug "${finalSlug}"`);
+    if (realRename) {
+      await alertArtistRenamed(`${artist.name} renamed themselves to ${newName}.`, finalSlug);
+    }
   }
 
   // --- Update location (city, country) ---

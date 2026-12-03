@@ -9,6 +9,9 @@ export function safeNextPath(raw: string | null, origin: string): string | null 
   try {
     const url = new URL(raw, origin);
     if (url.origin !== origin) return null;
+    // `/.//evil.example` is this origin, but its normalized path is `//evil.example`, which the
+    // next thing to read it would take for another host.
+    if (url.pathname.startsWith('//') || url.pathname.startsWith('/\\')) return null;
     return `${url.pathname}${url.search}${url.hash}`;
   } catch {
     return null;

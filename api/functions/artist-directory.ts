@@ -204,6 +204,8 @@ export const handler = withSentry(endpoint({
   cors: 'none',
   methods: ['GET'],
   auth: 'none',
-  rateLimit: 'none',
+  // Its answers are CDN-cached for five minutes, but by URL, and a made-up query parameter is a
+  // new URL: without a limit every such request was several unbounded database reads.
+  rateLimit: 'lenient',
   jsonBody: false,
 }, handleRequest));

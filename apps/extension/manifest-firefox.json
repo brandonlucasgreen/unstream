@@ -104,13 +104,11 @@
     "activeTab",
     "alarms",
     "notifications",
-    "identity",
     "scripting"
   ],
   "optional_permissions": ["https://*/*"],
   "host_permissions": [
     "https://unstream.stream/*",
-    "https://unstream.dev/*",
-    "https://*.supabase.co/*"
+    "https://bwogclqzpsbvqbyhhqbz.supabase.co/*"
   ]
 }

@@ -78,8 +78,32 @@ describe('signature', () => {
 });
 
 describe('checkout.session.completed', () => {
+  // The payment is on the artist's own Stripe account, where they can make a session with any
+  // metadata. A goal id from it must not move another artist's progress bar.
+  it('records a tip that names another artist\'s goal, but toward no goal', async () => {
+    const rivalGoal = '22222222-2222-4222-8222-222222222222';
+    db.tables.artist_goals = [{ id: rivalGoal, artist_id: 'artist-2', livemode: false }];
+
+    const res = await deliver(paidSession({ unstream_goal_id: rivalGoal }));
+
+    expect(res.statusCode).toBe(200);
+    expect(db.tables.tip_payments).toHaveLength(1);
+    expect(db.tables.support_entries).toHaveLength(1);
+    expect(db.tables.support_entries[0].goal_id).toBeNull();
+  });
+
+  it('does not count a tip toward a goal made in the other Stripe mode', async () => {
+    const liveGoal = '33333333-3333-4333-8333-333333333333';
+    db.tables.artist_goals = [{ id: liveGoal, artist_id: 'artist-1', livemode: true }];
+
+    await deliver(paidSession({ unstream_goal_id: liveGoal }));
+
+    expect(db.tables.support_entries[0].goal_id).toBeNull();
+  });
+
   it('records the payment and one ledger entry, with the goal and fan', async () => {
     const goal = '11111111-1111-4111-8111-111111111111';
+    db.tables.artist_goals = [{ id: goal, artist_id: 'artist-1', livemode: false }];
     await deliver(paidSession({ unstream_goal_id: goal, unstream_fan_user_id: 'fan-1' }));
 
     expect(db.tables.tip_payments).toHaveLength(1);

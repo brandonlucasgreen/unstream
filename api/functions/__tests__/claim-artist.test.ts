@@ -32,7 +32,11 @@ function fakeClient() {
         if (op === 'insert') {
           rows.push({ id: `id-${rows.length + 1}`, ...payload });
         } else if (op === 'update') {
-          for (const r of matching()) Object.assign(r, payload);
+          // The rows are picked before they change: an update guarded on a column it also
+          // sets (verified_at IS NULL) would otherwise match nothing once applied.
+          const updated = matching();
+          for (const r of updated) Object.assign(r, payload);
+          return { data: updated, error: null };
         } else if (op === 'upsert') {
           const existing = rows.find(r => conflictKeys.every(k => r[k] === payload[k]));
           if (existing) Object.assign(existing, payload);
@@ -43,6 +47,7 @@ function fakeClient() {
       const builder = {
         select: () => builder,
         eq: (k: string, v: unknown) => (filters.push([k, v]), builder),
+        is: (k: string, v: unknown) => (filters.push([k, v]), builder),
         update: (p: Row) => ((op = 'update'), (payload = p), builder),
         insert: (p: Row) => ((op = 'insert'), (payload = p), Promise.resolve(run())),
         upsert: (p: Row, opts?: { onConflict?: string }) => {
@@ -182,6 +187,105 @@ describe('claim-artist verify', () => {
 
     expect(mocks.tables.verification_requests).toHaveLength(1);
     expect(mocks.sendAdminPush).toHaveBeenCalledTimes(1);
+  });
+});
+
+// A site we hold for the artist is not enough on its own: the link-back on it has to be
+// something only the site's owner could have put there. Each of these verified instantly until
+// the 2026-12-03 audit, on the artist's real site, with no control over it.
+describe('claim-artist verify: a link-back anyone could have planted', () => {
+  it('queues a search page that prints the address back as text', async () => {
+    mocks.safeFetch.mockResolvedValue(new Response(
+      `<html><title>Kid Lightbulbs</title><body>
+        <p>No results for "unstream.stream/a/kid-lightbulbs"</p>
+      </body></html>`,
+      { status: 200 },
+    ));
+    await post({
+      action: 'start',
+      slug: ARTIST.slug,
+      websiteUrl: 'https://kidlightbulbs.com/?s=unstream.stream/a/kid-lightbulbs',
+    });
+
+    const res = await post({ action: 'verify', slug: ARTIST.slug });
+    const body = JSON.parse(res.body);
+
+    expect(body.verified).toBe(false);
+    expect(body.pendingReview).toBe(true);
+    expect(mocks.tables.artist_profiles[0].verified_at).toBeNull();
+    expect(mocks.tables.verification_requests).toHaveLength(1);
+    expect(mocks.sendAdminPush).toHaveBeenCalledTimes(1);
+  });
+
+  it('queues the address as plain text on a page with no query string (a fan review)', async () => {
+    mocks.safeFetch.mockResolvedValue(new Response(
+      `<html><title>Kid Lightbulbs</title><body>
+        <div class="review">great record, see unstream.stream/a/kid-lightbulbs</div>
+      </body></html>`,
+      { status: 200 },
+    ));
+    await post({ action: 'start', slug: ARTIST.slug, websiteUrl: 'https://kidlightbulbs.bandcamp.com/album/x' });
+
+    const res = await post({ action: 'verify', slug: ARTIST.slug });
+
+    expect(JSON.parse(res.body).pendingReview).toBe(true);
+    expect(mocks.tables.artist_profiles[0].verified_at).toBeNull();
+  });
+
+  it('queues a real link when the address carries a query string', async () => {
+    mocks.safeFetch.mockResolvedValue(sitePage('https://kidlightbulbs.bandcamp.com/'));
+    await post({
+      action: 'start',
+      slug: ARTIST.slug,
+      websiteUrl: 'https://kidlightbulbs.com/go?next=https://unstream.stream/a/kid-lightbulbs',
+    });
+
+    const res = await post({ action: 'verify', slug: ARTIST.slug });
+
+    expect(JSON.parse(res.body).pendingReview).toBe(true);
+    expect(mocks.tables.artist_profiles[0].verified_at).toBeNull();
+  });
+
+  it('does not count a link to a look-alike host or to another artist page', async () => {
+    mocks.safeFetch.mockResolvedValue(new Response(
+      `<html><title>Kid Lightbulbs</title><body>
+        <a href="https://unstream.stream.evil.example/a/kid-lightbulbs">x</a>
+        <a href="https://unstream.stream/a/kid-lightbulbs-tribute">y</a>
+        <a href="https://evil.example/unstream.stream/a/kid-lightbulbsX">z</a>
+      </body></html>`,
+      { status: 200 },
+    ));
+    await post({ action: 'start', slug: ARTIST.slug, websiteUrl: 'https://kidlightbulbs.com/' });
+
+    const res = await post({ action: 'verify', slug: ARTIST.slug });
+
+    // The third href contains the address as text, so it is a weak link-back, not a missing one.
+    expect(JSON.parse(res.body).verified).toBe(false);
+    expect(mocks.tables.artist_profiles[0].verified_at).toBeNull();
+  });
+});
+
+describe('claim-artist start: a claim under review', () => {
+  it("won't swap the website a reviewer is about to look at", async () => {
+    mocks.safeFetch.mockResolvedValue(sitePage('https://impostor.bandcamp.com/'));
+    await post({ action: 'start', slug: ARTIST.slug, websiteUrl: 'https://kid-lightbulbs.pages.dev/' });
+    await post({ action: 'verify', slug: ARTIST.slug });
+    expect(mocks.tables.verification_requests).toHaveLength(1);
+
+    const res = await post({ action: 'start', slug: ARTIST.slug, websiteUrl: 'https://kidlightbulbs.com/' });
+
+    expect(res.statusCode).toBe(409);
+    expect(mocks.tables.artist_profiles[0].website_url).toBe('https://kid-lightbulbs.pages.dev/');
+  });
+
+  it('still lets the claimant retry with the same website', async () => {
+    mocks.safeFetch.mockResolvedValue(sitePage('https://impostor.bandcamp.com/'));
+    await post({ action: 'start', slug: ARTIST.slug, websiteUrl: 'https://kid-lightbulbs.pages.dev/' });
+    await post({ action: 'verify', slug: ARTIST.slug });
+
+    const res = await post({ action: 'start', slug: ARTIST.slug, websiteUrl: 'https://kid-lightbulbs.pages.dev/' });
+
+    expect(res.statusCode).toBe(200);
   });
 });
 

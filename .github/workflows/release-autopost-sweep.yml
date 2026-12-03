@@ -31,6 +31,10 @@ on:
     - cron: '20 2,8,14,20 * * *' # Every 6 hours, off the top of the hour and off recatalog-sweep's 1 and 13
   workflow_dispatch:
 
+# This job only calls our own endpoint with curl: it never checks the repository out, so the
+# workflow's token needs nothing at all.
+permissions: {}
+
 jobs:
   sweep:
     runs-on: ubuntu-latest

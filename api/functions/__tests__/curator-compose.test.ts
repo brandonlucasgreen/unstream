@@ -21,6 +21,12 @@ const addPostToContentItem = vi.fn();
 const renderCuratorCard = vi.fn();
 const publishCard = vi.fn();
 const captureException = vi.fn();
+const sessionMissingSecondFactor = vi.fn();
+
+vi.mock('../middleware', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../middleware')>()),
+  sessionMissingSecondFactor: (...a: unknown[]) => sessionMissingSecondFactor(...a),
+}));
 
 vi.mock('../db', () => ({
   getArtistsBySlugs: (...a: unknown[]) => getArtistsBySlugs(...a),
@@ -100,6 +106,7 @@ const baseBody = { artists: [{ slug: 'honeycrush' }], template, curator };
 beforeEach(() => {
   vi.clearAllMocks();
   getFeatureFlag.mockResolvedValue(true);
+  sessionMissingSecondFactor.mockResolvedValue(false);
   resolveAccountRequest.mockResolvedValue({ key: 'user:user-1', user: { userId: 'user-1', email: 'curator@example.com' } });
   getBufferConnection.mockResolvedValue({ organizationId: 'org_1', selectedChannelIds: ['chan_ig', 'chan_fb'], refreshCounter: 0 });
   getPublicUsername.mockResolvedValue(null);
@@ -110,6 +117,15 @@ beforeEach(() => {
 afterEach(() => { vi.clearAllMocks(); vi.unstubAllEnvs(); });
 
 describe('the gate', () => {
+  // A send posts to the curator's own Instagram and Facebook, so a stolen password alone
+  // (a session that still owes its second step) must not reach it.
+  it('refuses a session that has not completed the account’s second factor', async () => {
+    sessionMissingSecondFactor.mockResolvedValue(true);
+    const res = await call('send', baseBody);
+    expect(res.statusCode).toBe(403);
+    expect(createPost).not.toHaveBeenCalled();
+  });
+
   it('refuses anyone not signed in', async () => {
     resolveAccountRequest.mockResolvedValue({ key: 'ip:127.0.0.1', user: null });
     const res = await call('preview', baseBody);

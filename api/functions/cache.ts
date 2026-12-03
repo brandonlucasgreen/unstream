@@ -169,36 +169,45 @@ export async function cacheDelete(key: string): Promise<boolean> {
 }
 
 /**
- * Delete all cache keys matching a pattern (artist name across all platforms)
+ * Every `platform` that artistCacheKey is called with. cacheDeleteByArtist deletes exactly these
+ * keys, so a new cached lookup keyed by artist name goes here too (cache-keys.test.ts fails on
+ * one that isn't).
+ */
+export const ARTIST_CACHE_PLATFORMS = ['mirlo', 'patreon', 'beatport', 'even', 'mb-enriched', 'suggest'] as const;
+
+/**
+ * Delete what is cached under an artist's name, on every platform.
+ *
+ * One DEL of the keys by name. This used to SCAN the whole keyspace for `artist:*:<name>`, with
+ * the name pasted into the pattern: a claimed artist who renamed themselves `*` flushed the
+ * search cache for everyone on each save, and any save at all walked every key in a store that
+ * is billed per command (2026-12-03 audit).
  */
 export async function cacheDeleteByArtist(artistName: string): Promise<void> {
   const client = getRedis();
   if (!client) return;
 
-  const normalized = artistName.toLowerCase().trim().replace(/\s+/g, '_');
   try {
-    // Scan for matching keys and delete them
-    const keys: string[] = [];
-    let cursor = 0;
-    do {
-      const [nextCursor, matchedKeys] = await client.scan(cursor, { match: `artist:*:${normalized}`, count: 100 });
-      cursor = Number(nextCursor);
-      keys.push(...matchedKeys);
-    } while (cursor !== 0);
-
-    if (keys.length > 0) {
-      await Promise.all(keys.map(k => client.del(k)));
-      console.log(`[Cache] Purged ${keys.length} cached entries for one artist`);
-    }
+    await client.del(...ARTIST_CACHE_PLATFORMS.map(platform => artistCacheKey(platform, artistName)));
+    console.log('[Cache] Purged cached entries for one artist');
   } catch (error) {
     reportRedisFailure('cacheDeleteByArtist', error);
   }
 }
 
 /**
- * Generate a normalized cache key for artist searches
+ * Generate a normalized cache key for artist searches.
+ *
+ * Whitespace becomes `_`, so a real underscore (and the `%` that escapes it) is written as an
+ * escape: otherwise "radio_head" and "radio head" shared a key while being sent upstream as
+ * different searches, and whichever was cached first answered for both.
  */
 export function artistCacheKey(platform: string, query: string): string {
-  const normalized = query.toLowerCase().trim().replace(/\s+/g, '_');
+  const normalized = query
+    .toLowerCase()
+    .trim()
+    .replace(/%/g, '%25')
+    .replace(/_/g, '%5f')
+    .replace(/\s+/g, '_');
   return `artist:${platform}:${normalized}`;
 }

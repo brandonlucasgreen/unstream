@@ -52,6 +52,8 @@ export function releasePageUrl(artistSlug: string, releaseSlug: string): string 
  */
 export function escapeIcsText(value: string): string {
   return value
+    // Control characters other than the line breaks handled below have no place in a calendar.
+    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '')
     .replace(/\\/g, '\\\\')
     .replace(/;/g, '\\;')
     .replace(/,/g, '\\,')
@@ -220,8 +222,13 @@ export function buildIcs(
 // Atom
 // ---------------------------------------------------------------------------
 
+// Characters XML 1.0 does not allow at all, escaped or not. One in a release title (a self-hosted
+// site's title is entirely its owner's) made the whole feed unparseable for every reader of it.
+const XML_FORBIDDEN_CHARACTERS = /[\x00-\x08\x0B\x0C\x0E-\x1F\x7F\uFFFE\uFFFF]/g;
+
 export function escapeXml(value: string): string {
   return value
+    .replace(XML_FORBIDDEN_CHARACTERS, '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
