@@ -29,11 +29,14 @@ const requests: { artistName: string; sinceDays: number }[] = [];
 const FORTY_TWO_DAYS_AGO = Date.now() - 42 * 24 * 60 * 60 * 1000;
 let downIsOffline = false;
 let downStatus = 503;
+// The popup, which is who asks for a release check (lib/message-senders.js).
+const POPUP_SENDER = { id: 'test', url: 'chrome-extension://test/popup/popup.html' };
+
 let messageHandler: MessageHandler;
 
 function runCheck(): Promise<CheckResult> {
   return new Promise(resolve => {
-    messageHandler({ type: 'CHECK_RELEASES_NOW' }, {}, value => resolve(value as CheckResult));
+    messageHandler({ type: 'CHECK_RELEASES_NOW' }, POPUP_SENDER, value => resolve(value as CheckResult));
   });
 }
 
@@ -59,6 +62,7 @@ beforeAll(async () => {
       onMessage: { addListener: (handler: MessageHandler) => { messageHandler = handler; } },
       onInstalled: listener,
       onStartup: listener,
+      id: 'test',
       getURL: (p: string) => `chrome-extension://test/${p}`,
     },
     alarms: { onAlarm: listener, clear: async () => {}, create: async () => {} },

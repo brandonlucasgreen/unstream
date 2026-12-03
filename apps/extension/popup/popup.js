@@ -334,12 +334,10 @@ async function handleMagicLink(email) {
   elements.authMagicLink.disabled = true;
   elements.authError.classList.add('hidden');
 
-  // Send the magic link email, redirecting to /login — the same page the web
-  // app itself uses. content/auth-bridge.js watches that page for the
-  // resulting access_token and forwards it to the background service worker,
-  // which stores the session. The extension picks up the session on next
-  // popup open.
-  const result = await signInWithOtp(email, 'https://unstream.stream/login');
+  // Send the sign-in link. It opens unstream.stream/login, where content/auth-bridge.js passes
+  // its code to the background service worker, which finishes the sign-in (lib/supabase.js,
+  // handleMagicLinkCallback). The extension picks up the session on next popup open.
+  const result = await signInWithOtp(email);
 
   if (result.error) {
     elements.authError.textContent = result.error;

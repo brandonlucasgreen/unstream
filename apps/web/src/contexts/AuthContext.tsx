@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState, useCallback, useRef, type ReactNode } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
 import * as Sentry from '@sentry/react';
-import { getSupabaseClient, waitForMagicLinkSession } from '../services/auth';
+import { getSupabaseClient, handleSignInLink, type SignInLinkOutcome } from '../services/auth';
 import { needsSecondFactor } from '../utils/mfa';
 import { MfaChallengeGate } from '../components/MfaChallengeGate';
 import { RATE_LIMIT_MESSAGE } from '../utils/rateLimit';
@@ -27,6 +27,11 @@ interface AuthContextValue {
   user: User | null;
   isAdmin: boolean;
   isLoading: boolean;
+  /**
+   * What became of a sign-in link that opened this page: 'failed' when one arrived and nobody
+   * is signed in (the page says why), 'extension' when it was the extension's to finish.
+   */
+  signInLink: SignInLinkOutcome;
   hasPassword: boolean;
   signOut: () => Promise<void>;
   signInWithMagicLink: (email: string) => Promise<void>;
@@ -82,6 +87,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [signInLink, setSignInLink] = useState<SignInLinkOutcome>('none');
   const [savedArtists, setSavedArtists] = useState<SavedArtist[]>([]);
   const [savedArtistIds, setSavedArtistIds] = useState<Set<string>>(new Set());
   const [artistsLoaded, setArtistsLoaded] = useState(false);
@@ -142,23 +148,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     async function init() {
-      // If URL has magic link hash, handle it before anything else
-      if (window.location.hash.includes('access_token')) {
-        const { session: magicSession } = await waitForMagicLinkSession();
-        // Clear the hash from the URL
-        window.history.replaceState(null, '', window.location.pathname + window.location.search);
-        if (!cancelled && magicSession) {
-          applySession(magicSession);
-        }
-      } else {
-        // Check for existing session — fast, no domain data
-        const { data } = await supabase!.auth.getSession();
-        if (!cancelled && data.session) {
-          applySession(data.session);
-        }
-      }
-
-      if (!cancelled) setIsLoading(false);
+      // A sign-in link is finished before anything reads the session, so a page never decides
+      // "signed out" while its code is still being exchanged.
+      const outcome = await handleSignInLink();
+      // An existing session is untouched by a link that didn't work: opening a stale link must
+      // not sign someone out.
+      const { data } = await supabase!.auth.getSession();
+      if (cancelled) return;
+      if (data.session) applySession(data.session);
+      setSignInLink(outcome === 'failed' && data.session ? 'none' : outcome);
+      setIsLoading(false);
     }
 
     init();
@@ -498,7 +497,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const secondFactorRequired = needsSecondFactor(session);
 
   return (
-    <AuthContext.Provider value={{ session, user, isAdmin, isLoading, hasPassword, signOut: handleSignOut, signInWithMagicLink: handleSignInWithMagicLink, signInWithPassword: handleSignInWithPassword, savedArtists, savedArtistIds, isArtistSaved, saveArtist, removeSavedArtist, setArtistSupported, loadSavedArtists, artistsLoaded, savedArtistsError, failedPendingSave, retryPendingSave, dismissPendingSave }}>
+    <AuthContext.Provider value={{ session, user, isAdmin, isLoading, signInLink, hasPassword, signOut: handleSignOut, signInWithMagicLink: handleSignInWithMagicLink, signInWithPassword: handleSignInWithPassword, savedArtists, savedArtistIds, isArtistSaved, saveArtist, removeSavedArtist, setArtistSupported, loadSavedArtists, artistsLoaded, savedArtistsError, failedPendingSave, retryPendingSave, dismissPendingSave }}>
       {secondFactorRequired && session ? (
         <MfaChallengeGate session={session} onSignOut={handleSignOut} />
       ) : (

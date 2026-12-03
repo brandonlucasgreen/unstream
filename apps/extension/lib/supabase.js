@@ -88,20 +88,62 @@ export async function signInWithPassword(email, password) {
   return { session };
 }
 
-// Send a magic link (OTP) to the user's email
-export async function signInWithOtp(email, redirectTo) {
-  const body = { email };
-  if (redirectTo) body.options = { emailRedirectTo: redirectTo };
+// ---- Sign-in links (PKCE) ----
+//
+// A sign-in link carries a one-time code, which the auth server swaps for a session only
+// together with a secret (the "verifier") that this extension made when it asked for the link
+// and never sent anywhere. Until 2026-12-03 links carried the session's tokens themselves, and
+// the extension stored whatever tokens a page on unstream.stream/login showed it: a link with a
+// stranger's tokens signed the extension into the stranger's account, and every artist saved from
+// then on went to them. Now a link only works if this extension asked for it, for that address.
 
-  const response = await fetch(`${AUTH_URL}/otp`, {
+// Where a sign-in link sends the browser. content/auth-bridge.js runs on this page and passes the
+// code here; the marker tells the website the code is the extension's, so it doesn't try (and
+// spend) it itself (apps/web/src/services/auth.ts, handleSignInLink). It goes in the query string,
+// where the auth server reads it: sent in the body, as it was before, it was ignored, and links
+// landed on the home page where nothing passed them to the extension.
+export const SIGN_IN_REDIRECT = 'https://unstream.stream/login?extension_sign_in=1';
+
+const PENDING_SIGN_IN_KEY = 'unstream_pending_sign_in';
+
+// A link is good for an hour; one the extension asked for longer ago than that can't be finished.
+const PENDING_SIGN_IN_TTL_MS = 60 * 60 * 1000;
+
+function base64Url(bytes) {
+  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+/** A fresh verifier and its S256 challenge (RFC 7636). */
+export async function createPkcePair() {
+  const verifier = base64Url(crypto.getRandomValues(new Uint8Array(32)));
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+  return { verifier, challenge: base64Url(new Uint8Array(digest)) };
+}
+
+// Send a sign-in link (OTP) to the user's email
+export async function signInWithOtp(email) {
+  const { verifier, challenge } = await createPkcePair();
+  // Kept before the request, so a link that arrives quickly finds it. A newer request replaces
+  // it, as the auth server's newer link replaces the older one.
+  await chrome.storage.local.set({
+    [PENDING_SIGN_IN_KEY]: { verifier, email: email.trim().toLowerCase(), requestedAt: Date.now() },
+  });
+
+  const response = await fetch(`${AUTH_URL}/otp?redirect_to=${encodeURIComponent(SIGN_IN_REDIRECT)}`, {
     method: 'POST',
     headers: authHeaders(),
-    body: JSON.stringify(body),
+    body: JSON.stringify({
+      email,
+      create_user: true,
+      code_challenge: challenge,
+      code_challenge_method: 's256',
+    }),
   });
 
   const data = await response.json();
 
   if (!response.ok) {
+    await chrome.storage.local.remove(PENDING_SIGN_IN_KEY);
     return { error: data.error_description || data.msg || data.message || 'Failed to send magic link' };
   }
 
@@ -169,49 +211,48 @@ export async function getCurrentUser() {
   return session?.user || null;
 }
 
-// Handle magic link callback — extract tokens from URL hash/params
-// and store the session
+/**
+ * Finish a sign-in link: swap its code for a session, with the verifier kept when the link was
+ * asked for. `url` is the page the link opened (content/auth-bridge.js). Returns the session, or
+ * null when there is nothing to finish: no link asked for, one asked for too long ago, a code the
+ * auth server refuses, or a session for an address other than the one the link was sent to.
+ * Tokens in the address are never read.
+ */
 export async function handleMagicLinkCallback(url) {
   try {
     const parsed = new URL(url);
-    let accessToken, refreshToken, expiresIn, tokenType;
+    const code = parsed.searchParams.get('code');
+    if (!code || !parsed.searchParams.has('extension_sign_in')) return null;
 
-    // Check hash fragment first (Supabase default)
-    const hash = parsed.hash.substring(1);
-    const hashParams = new URLSearchParams(hash);
-    accessToken = hashParams.get('access_token');
-    refreshToken = hashParams.get('refresh_token');
-    expiresIn = hashParams.get('expires_in');
-    tokenType = hashParams.get('token_type');
-
-    // Fallback to query params
-    if (!accessToken) {
-      accessToken = parsed.searchParams.get('access_token');
-      refreshToken = parsed.searchParams.get('refresh_token');
-      expiresIn = parsed.searchParams.get('expires_in');
-      tokenType = parsed.searchParams.get('token_type');
+    const { [PENDING_SIGN_IN_KEY]: pending } = await chrome.storage.local.get(PENDING_SIGN_IN_KEY);
+    if (!pending?.verifier) return null;
+    if (Date.now() - pending.requestedAt > PENDING_SIGN_IN_TTL_MS) {
+      await chrome.storage.local.remove(PENDING_SIGN_IN_KEY);
+      return null;
     }
 
-    if (!accessToken) return null;
-
-    // Fetch user info with the access token
-    const userResponse = await fetch(`${AUTH_URL}/user`, {
-      headers: authHeaders(accessToken),
+    const response = await fetch(`${AUTH_URL}/token?grant_type=pkce`, {
+      method: 'POST',
+      headers: authHeaders(),
+      body: JSON.stringify({ auth_code: code, code_verifier: pending.verifier }),
     });
+    if (!response.ok) return null;
+    const data = await response.json();
+    if (!data.access_token || !data.user) return null;
+    // The account the link was sent to, and no other.
+    if ((data.user.email || '').toLowerCase() !== pending.email) return null;
 
-    if (!userResponse.ok) return null;
-
-    const user = await userResponse.json();
-    const expiresAt = expiresIn ? Math.floor(Date.now() / 1000) + parseInt(expiresIn, 10) : null;
-
+    const expiresAt = data.expires_at
+      ?? (data.expires_in ? Math.floor(Date.now() / 1000) + Number(data.expires_in) : null);
     const session = {
-      access_token: accessToken,
-      refresh_token: refreshToken,
+      access_token: data.access_token,
+      refresh_token: data.refresh_token,
       expires_at: expiresAt,
-      user,
+      user: data.user,
     };
 
     await storeSession(session);
+    await chrome.storage.local.remove(PENDING_SIGN_IN_KEY);
     return session;
   } catch {
     return null;
