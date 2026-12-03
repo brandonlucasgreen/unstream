@@ -506,6 +506,11 @@
   status = 200
 
 [[redirects]]
+  from = "/api/admin/renames"
+  to = "/.netlify/functions/admin-renames"
+  status = 200
+
+[[redirects]]
   from = "/api/admin/link-suppression"
   to = "/.netlify/functions/admin-link-suppression"
   status = 200

@@ -5,6 +5,7 @@ import { Header } from '../components/Header';
 import { SkeletonScreen } from '../components/Skeleton';
 import { FormSkeleton } from '../components/LoadingSkeletons';
 import { AdminDuplicateArtists } from '../components/AdminDuplicateArtists';
+import { AdminRenameRequests } from '../components/AdminRenameRequests';
 import { AdminGate } from '../components/AdminGate';
 import { apiRequest } from '../services/api';
 
@@ -257,6 +258,9 @@ function AdminVerifyContent() {
                   ))}
                 </section>
               )}
+
+              {/* Claimed artists asking to change their name or address. */}
+              <AdminRenameRequests session={session} />
 
               {/* Duplicate artist rows — the other half of reviewing an artist's identity. */}
               <AdminDuplicateArtists session={session} />

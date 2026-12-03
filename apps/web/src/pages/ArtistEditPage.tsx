@@ -13,6 +13,7 @@ import { MAX_CREDIT_LENGTH } from '../../../../api/shared/image-credit';
 import { getArtistNav } from '../services/artistNav';
 import type { SourceId } from '../types';
 import { ApiError, apiRequest } from '../services/api';
+import { describePendingRename, getPendingRename, withdrawPendingRename, type PendingRename } from '../services/artistRename';
 
 // A divider entry is a horizontal rule on the public artist page, not a link.
 // It lives in this list so it can be reordered alongside the links; the API
@@ -214,6 +215,30 @@ export function ArtistEditPage() {
     getArtistNav(userId, accessToken).then(nav => { if (!cancelled) setImageCredits(nav?.imageCredits === true); });
     return () => { cancelled = true; };
   }, [userId, accessToken]);
+
+  // A change of name or address this artist asked for, waiting on the admin.
+  const [pendingRename, setPendingRename] = useState<PendingRename | null>(null);
+  const [withdrawingRename, setWithdrawingRename] = useState(false);
+  useEffect(() => {
+    if (!accessToken || !slug) return;
+    let cancelled = false;
+    getPendingRename(accessToken, slug).then(pending => { if (!cancelled) setPendingRename(pending); });
+    return () => { cancelled = true; };
+  }, [accessToken, slug]);
+
+  async function handleWithdrawRename() {
+    if (!accessToken || !slug) return;
+    set('error', null);
+    setWithdrawingRename(true);
+    try {
+      await withdrawPendingRename(accessToken, slug);
+      setPendingRename(null);
+      set('success', 'Request withdrawn.');
+    } catch (e) {
+      set('error', e instanceof Error ? e.message : 'Couldn’t withdraw the request. Please try again.');
+    }
+    setWithdrawingRename(false);
+  }
 
   // Load current artist data
   useEffect(() => {
@@ -448,17 +473,23 @@ export function ArtistEditPage() {
         return;
       }
 
-      if (form.artistName !== form.originalName) {
-        set('originalName', form.artistName);
+      // A real change of name or address waits for the admin, so the page goes on showing what
+      // is live; the same name written differently was saved at once.
+      const pending: PendingRename | null = data.pendingRename ?? null;
+      setPendingRename(pending);
+      const sentName = form.artistName.trim();
+      if (sentName !== form.originalName) {
+        if (pending?.toName === sentName) {
+          set('artistName', form.originalName);
+        } else {
+          set('originalName', sentName);
+        }
         set('nameWarningConfirmed', false);
       }
-      if (data.slug !== form.currentSlug) {
-        set('currentSlug', data.slug);
-        set('success', 'Changes saved! Slug updated.');
-        navigate(`/artist-edit/${data.slug}`, { replace: true });
-      } else {
-        set('success', 'Changes saved!');
-      }
+      if (form.newSlug !== form.currentSlug) set('newSlug', form.currentSlug);
+      set('success', pending
+        ? `Saved. Changing ${describePendingRename(pending)} needs our approval first; we’ll email you when it’s done.`
+        : 'Changes saved!');
     } catch (e) {
       Sentry.captureException(e, { extra: { context: 'artistEdit.saveProfile' } });
       set('error', 'Network error. Please try again.');
@@ -517,6 +548,23 @@ export function ArtistEditPage() {
         </div>
       )}
 
+      {pendingRename && (
+        <div className="notice notice-info space-y-2" role="status">
+          <p>
+            Waiting for our approval: changing {describePendingRename(pendingRename)}. We’ll email you
+            when it’s done, usually within a few days.
+          </p>
+          <button
+            type="button"
+            onClick={handleWithdrawRename}
+            disabled={withdrawingRename}
+            className="btn btn-secondary btn-sm"
+          >
+            {withdrawingRename ? 'Withdrawing…' : 'Withdraw request'}
+          </button>
+        </div>
+      )}
+
       {/* Artist Name */}
       <section className="space-y-2">
         <label htmlFor="name" className="block text-sm font-medium">
@@ -540,7 +588,12 @@ export function ArtistEditPage() {
           if (level === 'warn') {
             return <p className="text-xs text-warning">This is a significant change from "{form.originalName}". You'll be asked to confirm when saving.</p>;
           }
-          return <p className="text-xs text-text-muted">Name will be updated from "{form.originalName}".</p>;
+          return (
+            <p className="text-xs text-text-muted">
+              Changing from "{form.originalName}". A new name needs our approval before it shows; fixing
+              capitals, accents or punctuation doesn’t.
+            </p>
+          );
         })()}
       </section>
 
@@ -631,8 +684,9 @@ export function ArtistEditPage() {
           />
         </div>
         {form.newSlug !== form.currentSlug && (
-          <p className="text-xs text-warning">
-            Changing your slug will update your profile URL. Old links will stop working.
+          <p className="text-xs text-text-muted">
+            A new address needs our approval before it changes. Once it does, links to the old one send
+            people to the new one.
           </p>
         )}
       </section>
