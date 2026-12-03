@@ -96,86 +96,57 @@ export async function handleEvent(client: SupabaseClient, evt: StripeEvent): Pro
   }
 }
 
-/**
- * The goal a tip counts toward: the one named in the session's metadata, if it is this artist's
- * and in this Stripe mode; otherwise none.
- *
- * Metadata is not only ours to write. The payment is on the artist's own Stripe account, where
- * they can create a Checkout Session with any metadata they like, so a goal id from it was a way
- * to credit a payment to ANOTHER artist's goal and move the progress bar on their page
- * (2026-12-03 audit). tips-checkout.ts checks the goal when it creates a session; this is the
- * same check at the point the money is recorded. The tip is still recorded without a goal: the
- * payment was real.
- */
-async function ownGoalId(
-  client: SupabaseClient,
-  goalId: string | null,
-  artistId: string,
-  livemode: boolean,
-): Promise<string | null> {
-  if (!goalId) return null;
-  const { data, error } = await client
-    .from('artist_goals')
-    .select('id')
-    .eq('id', goalId)
-    .eq('artist_id', artistId)
-    .eq('livemode', livemode)
-    .maybeSingle();
-  if (error) throw new Error(`artist_goals read failed: ${error.message}`);
-  if (!data) {
-    Sentry.captureMessage('[tips-webhook] tip named a goal that is not the artist’s', {
-      level: 'warning',
-      extra: { artistId, goalId },
-    });
-    return null;
-  }
-  return goalId;
+/** A tip checkout as tips-checkout.ts wrote it when it created the session. */
+interface StartedCheckout {
+  artist_id: string;
+  stripe_account_id: string;
+  livemode: boolean;
+  amount_cents: number;
+  gross_cents: number;
+  application_fee_cents: number;
+  goal_id: string | null;
+  fan_user_id: string | null;
 }
 
 async function recordCheckout(client: SupabaseClient, evt: StripeEvent, session: Obj): Promise<string> {
   const metadata = (session.metadata ?? {}) as Record<string, string>;
+  // A quick way past the artist's own sales on the same account. Not proof of anything: the
+  // artist can write this metadata too, which is why everything below comes from tip_checkouts.
   if (metadata.unstream_kind !== 'one_off') return 'not an Unstream tip';
   if (session.payment_status !== 'paid') return 'not paid yet';
 
+  const sessionId = str(session.id);
   const paymentIntentId = str(session.payment_intent);
-  const artistId = str(metadata.unstream_artist_id);
-  const amountCents = Number(metadata.unstream_amount_cents);
   const grossCents = Number(session.amount_total);
-  if (!paymentIntentId || !artistId || !Number.isInteger(amountCents) || !Number.isInteger(grossCents)) {
-    throw new Error('checkout.session.completed missing Unstream metadata');
+  if (!sessionId || !paymentIntentId || !Number.isInteger(grossCents)) {
+    throw new Error('checkout.session.completed missing its session, payment or amount');
   }
 
-  // The event must come from the account this artist connected, in this mode. Metadata alone is
-  // not proof of whose payment it was.
-  const { data: account, error: accountError } = await client
-    .from('artist_tip_accounts')
-    .select('artist_id')
-    .eq('stripe_account_id', evt.account ?? '')
-    .eq('livemode', evt.livemode)
+  // Only a checkout Unstream started, on this account and in this mode, is a tip; and what it
+  // records (artist, amount, fee, goal, fan) is what Unstream computed then, not the session's
+  // metadata (20261204130000_tip-checkouts.sql says why).
+  const { data: found, error: startedError } = await client
+    .from('tip_checkouts')
+    .select('artist_id, stripe_account_id, livemode, amount_cents, gross_cents, application_fee_cents, goal_id, fan_user_id')
+    .eq('stripe_session_id', sessionId)
     .maybeSingle();
-  if (accountError) throw new Error(`artist_tip_accounts read failed: ${accountError.message}`);
-  if (!account || (account as { artist_id: string }).artist_id !== artistId) {
-    Sentry.captureMessage('[tips-webhook] checkout for an account that is not the artist’s', {
-      level: 'error',
-      extra: { eventId: evt.id },
+  if (startedError) throw new Error(`tip_checkouts read failed: ${startedError.message}`);
+  const started = found as StartedCheckout | null;
+  if (!started || started.stripe_account_id !== evt.account || started.livemode !== evt.livemode) {
+    Sentry.captureMessage('[tips-webhook] paid checkout that Unstream did not start', {
+      level: 'warning',
+      extra: { eventId: evt.id, sessionId, account: evt.account },
     });
-    return 'account mismatch';
+    return 'not started by Unstream';
   }
 
-  // The fee this payment carries. Never recomputed from the artist's setting: they can change it
-  // between the session being created and the fan paying, and the record has to match what Stripe
-  // took (found 2026-10-03: a 5% session paid after a switch to 0% was recorded with no fee).
-  // Checkout stores it in the metadata; a session created before it did (one paid across a deploy)
-  // has none, so Stripe's own figure on the PaymentIntent is read instead.
-  const applicationFeeCents = metadata.unstream_application_fee_cents !== undefined
-    ? Number(metadata.unstream_application_fee_cents)
-    : await chargedApplicationFee(paymentIntentId, evt.account!);
-  if (!Number.isInteger(applicationFeeCents) || applicationFeeCents < 0 || applicationFeeCents > grossCents) {
-    throw new Error('checkout.session.completed has an unusable application fee');
-  }
-
-  const fanUserId = str(metadata.unstream_fan_user_id);
-  const goalId = await ownGoalId(client, str(metadata.unstream_goal_id), artistId, evt.livemode);
+  const artistId = started.artist_id;
+  const fanUserId = started.fan_user_id;
+  const goalId = started.goal_id;
+  const amountCents = Math.min(started.amount_cents, grossCents);
+  // The fee this payment carries, as computed when the session was created: never recomputed
+  // from the artist's setting, which they can change before the fan pays (found 2026-10-03).
+  const applicationFeeCents = Math.min(started.application_fee_cents, grossCents);
 
   const { data: payment, error: insertError } = await client
     .from('tip_payments')
@@ -183,7 +154,7 @@ async function recordCheckout(client: SupabaseClient, evt: StripeEvent, session:
       artist_id: artistId,
       stripe_account_id: evt.account,
       stripe_payment_intent_id: paymentIntentId,
-      amount_cents: Math.min(amountCents, grossCents),
+      amount_cents: amountCents,
       gross_cents: grossCents,
       application_fee_cents: applicationFeeCents,
       currency: str(session.currency) ?? 'usd',
@@ -206,7 +177,7 @@ async function recordCheckout(client: SupabaseClient, evt: StripeEvent, session:
   const { error: entryError } = await client.from('support_entries').insert({
     user_id: fanUserId,
     artist_id: artistId,
-    amount_cents: Math.min(amountCents, grossCents),
+    amount_cents: amountCents,
     source: 'checkout',
     goal_id: goalId,
     payment_id: paymentId,
@@ -252,14 +223,6 @@ async function sendReceipt(stripeAccount: string, paymentIntentId: string, sessi
   } catch (err) {
     Sentry.captureException(err, { extra: { context: 'tips-webhook.sendReceipt', paymentIntentId } });
   }
-}
-
-/** What Stripe actually took as Unstream's fee on a payment: application_fee_amount, 0 when none. */
-async function chargedApplicationFee(paymentIntentId: string, stripeAccount: string): Promise<number> {
-  const intent = await stripeRequest<{ application_fee_amount?: number | null }>(
-    'GET', `/v1/payment_intents/${encodeURIComponent(paymentIntentId)}`, {}, { stripeAccount },
-  );
-  return intent.application_fee_amount ?? 0;
 }
 
 /**

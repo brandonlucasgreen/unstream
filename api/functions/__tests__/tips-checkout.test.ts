@@ -154,6 +154,39 @@ describe('POST — creating the payment', () => {
     expect((await post({ artistSlug: 'kid-lightbulbs', amountCents: 500, goalId: 'not-a-uuid' })).statusCode).toBe(400);
   });
 
+  // The webhook records only a checkout written here, with these figures: the session's metadata
+  // is the artist's to write too, on their own Stripe account.
+  it('keeps its own record of the checkout, with the figures it computed', async () => {
+    seedTippableArtist({ fee_basis_points: 500 });
+    const goal = '11111111-1111-4111-8111-111111111111';
+    mocks.resolveAccountRequest.mockResolvedValue({ key: 'user:fan-9', user: { userId: 'fan-9', email: 'f@example.com' } });
+    await post({ artistSlug: 'kid-lightbulbs', amountCents: 1000, coverFees: false, goalId: goal }, { authorization: 'Bearer t' });
+
+    expect(db.tables.tip_checkouts).toEqual([expect.objectContaining({
+      stripe_session_id: 'cs_1',
+      artist_id: 'artist-1',
+      stripe_account_id: 'acct_artist',
+      livemode: false,
+      amount_cents: 1000,
+      gross_cents: 1000,
+      application_fee_cents: 50,
+      goal_id: goal,
+      fan_user_id: 'fan-9',
+    })]);
+  });
+
+  it('sends nobody to pay for a checkout it could not record', async () => {
+    seedTippableArtist();
+    db.unique.tip_checkouts = [['stripe_session_id']];
+    db.tables.tip_checkouts = [{ stripe_session_id: 'cs_1' }];
+
+    const res = await post({ artistSlug: 'kid-lightbulbs', amountCents: 500 });
+
+    expect(res.statusCode).toBe(502);
+    expect(res.body).not.toContain('checkout.stripe.com');
+    expect(mocks.captureException).toHaveBeenCalled();
+  });
+
   it('attributes the tip to a signed-in fan', async () => {
     seedTippableArtist();
     mocks.resolveAccountRequest.mockResolvedValue({ key: 'user:fan-9', user: { userId: 'fan-9', email: 'f@example.com' } });

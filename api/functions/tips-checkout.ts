@@ -19,7 +19,7 @@
 import { getClient } from './db';
 import { endpoint, type EndpointResult, type OptionalUserRequest } from './http/endpoint';
 import type { BearerUser } from './middleware';
-import { isStripeRejection, stripeMode, stripeRequest, StripeError, type StripeCheckoutSession } from './stripe';
+import { isLiveMode, isStripeRejection, stripeMode, stripeRequest, StripeError, type StripeCheckoutSession } from './stripe';
 import { getGoals, tipEligibility } from './tips-db';
 import { getFeatureFlag } from './feature-flags';
 import { cacheGet, cacheSet } from './cache';
@@ -200,6 +200,24 @@ async function createCheckout(body: Record<string, unknown>, fan: BearerUser | n
   }, { stripeAccount: account.stripe_account_id });
 
   if (!session.url) throw new Error('Checkout Session has no url');
+
+  // The webhook records a payment only for a session written here, with these figures, and never
+  // trusts a session's metadata: the artist can create sessions on their own account with any
+  // metadata they like (20261204130000_tip-checkouts.sql). Unwritten, the fan isn't sent to pay:
+  // a payment the webhook won't record must not be taken.
+  const { error: ledgerError } = await getClient()!.from('tip_checkouts').insert({
+    stripe_session_id: session.id,
+    artist_id: artist.id,
+    stripe_account_id: account.stripe_account_id,
+    livemode: isLiveMode(),
+    amount_cents: amountCents,
+    gross_cents: breakdown.grossCents,
+    application_fee_cents: breakdown.applicationFeeCents,
+    goal_id: goalId,
+    fan_user_id: fan?.userId ?? null,
+  });
+  if (ledgerError) throw new Error(`tip_checkouts insert failed: ${ledgerError.message}`);
+
   return respond(200, { url: session.url, breakdown });
 }
 
