@@ -10,6 +10,7 @@ import { Footer } from '../components/Footer';
 import { PageSkeleton } from '../components/PageSkeleton';
 import { FormSkeleton } from '../components/LoadingSkeletons';
 import { LegalConsent } from '../components/LegalConsent';
+import { SignInLinkNotice } from '../components/SignInLinkNotice';
 import { safeNextPath } from '../utils/safeNextPath';
 import { EMAIL_PATTERN } from '../utils/email';
 import { resolveAccountHome, COLLECTION_HOME } from '../services/accountHome';
@@ -205,6 +206,8 @@ export function LoginPage() {
                 : 'Sign in to manage your claimed artist profiles and saved artists on Unstream.'}
             </p>
           </div>
+
+          <SignInLinkNotice />
 
           {error && (
             <div className="notice notice-error">

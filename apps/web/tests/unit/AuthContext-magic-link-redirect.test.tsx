@@ -29,7 +29,7 @@ vi.mock('src/services/auth', () => ({
       signInWithPassword: vi.fn(),
     },
   }),
-  waitForMagicLinkSession: vi.fn(),
+  handleSignInLink: vi.fn(async () => 'none'),
 }));
 
 describe('AuthContext magic link redirect', () => {

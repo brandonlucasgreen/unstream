@@ -8,7 +8,16 @@ import { getClient, resolveOwnedArtist } from './db';
 import { endpoint, type EndpointResult, type SignedInRequest } from './http/endpoint';
 import { cacheDeleteByArtist } from './cache';
 import { sendAdminPush } from './admin-push';
-import { isSameName, nameBelongsToAnotherArtist, NAME_TAKEN_ERROR, slugIsAnotherArtistsAlias } from './artist-rename';
+import {
+  fileRenameRequest,
+  getPendingRename,
+  isSameName,
+  nameBelongsToAnotherArtist,
+  NAME_TAKEN_ERROR,
+  slugIsAnotherArtistsAlias,
+  withdrawRename,
+  type PendingRename,
+} from './artist-rename';
 import { Sentry, withSentry } from '../lib/sentry';
 import { purgeCacheTags } from './purge-cache';
 import { buildLinkRows, DIVIDER_PLATFORM, type LinkEntry } from '../shared/link-dividers';
@@ -23,19 +32,22 @@ function getServiceClient() {
 }
 
 /**
- * Tell the admin that a claimed artist changed their name or their page's address. A name no
- * other artist on Unstream has yet can't be refused, so a person looks at each one: the claim was
- * verified for the old name. The change is already saved, so a failed push is reported and the
- * save carries on.
+ * Tell the admin a claimed artist has asked to change their name or page address, which waits
+ * for their approval at /admin/verify. The request is already filed, so a failed push is reported
+ * and the save carries on.
  */
-async function alertArtistRenamed(what: string, slug: string): Promise<void> {
+async function alertRenameRequested(name: string, slug: string, pending: PendingRename): Promise<void> {
+  const changes = [
+    pending.toName ? `to be called ${pending.toName}` : null,
+    pending.toSlug ? `to move from /a/${slug} to /a/${pending.toSlug}` : null,
+  ].filter(Boolean).join(', and ');
   const pushed = await sendAdminPush({
-    title: 'Claimed artist renamed',
-    message: `${what} Check it is still the artist who claimed the page.`,
-    url: `https://unstream.stream/a/${slug}`,
+    title: `Rename to approve: ${name}`,
+    message: `${name} asked ${changes}. Check it is still the artist who claimed the page.`,
+    url: 'https://unstream.stream/admin/verify',
   });
   if (!pushed) {
-    Sentry.captureMessage('Artist rename push failed', { level: 'warning', extra: { artistSlug: slug, what } });
+    Sentry.captureMessage('Rename request push failed', { level: 'warning', extra: { artistSlug: slug } });
   }
 }
 
@@ -186,7 +198,7 @@ function slugify(text: string): string {
 
 // Search results and the artist's server-rendered page are both cached; anything that changes
 // what the page says has to clear them or the edit looks like it didn't save.
-async function purgeArtistCaches(artistName: string, slug: string): Promise<void> {
+export async function purgeArtistCaches(artistName: string, slug: string): Promise<void> {
   try {
     await cacheDeleteByArtist(artistName);
   } catch (e) {
@@ -276,7 +288,21 @@ async function handleRequest(request: SignedInRequest): Promise<EndpointResult> 
     return handleRemoveClaim(client, slug, userId);
   }
 
-  // PUT from here on: the wrapper has already refused every other method.
+  // GET: the artist's rename request waiting for the admin, for the edit page to show.
+  // POST { action: 'withdraw-rename' }: take it back.
+  if (method === 'GET' || method === 'POST') {
+    const slug = method === 'GET' ? query.slug : (request.body.slug as string | undefined);
+    if (!slug) return { status: 400, body: { error: 'slug is required' } };
+    const owned = await resolveOwnedArtist(slug, userId);
+    if (!owned.ok) return { status: owned.status, body: { error: owned.error } };
+    if (method === 'GET') {
+      return { status: 200, body: { pendingRename: await getPendingRename(client, owned.artistId as string) } };
+    }
+    if (request.body.action !== 'withdraw-rename') return { status: 400, body: { error: 'Unknown action' } };
+    return { status: 200, body: { withdrawn: await withdrawRename(client, owned.artistId as string) } };
+  }
+
+  // PUT from here on.
   const body = request.body as {
     slug: string;
     newSlug?: string;
@@ -343,8 +369,10 @@ async function handleRequest(request: SignedInRequest): Promise<EndpointResult> 
     return { status: 403, body: { error: 'Profile not yet verified' } };
   }
 
-  // --- Update slug ---
-  let finalSlug = slug;
+  // --- Name and page address ---
+  // A real change of either waits for the admin (artist-rename.ts); everything else in this save
+  // applies now. Both are checked first, so a refusal leaves the save untouched.
+  let requestedSlug: string | null = null;
   if (body.newSlug && body.newSlug !== slug) {
     const newSlug = slugify(body.newSlug);
     if (!newSlug || newSlug.length < 2) {
@@ -362,23 +390,11 @@ async function handleRequest(request: SignedInRequest): Promise<EndpointResult> 
     if (existing || (await slugIsAnotherArtistsAlias(client, artist.id, newSlug))) {
       return { status: 409, body: { error: 'That URL slug is already taken' } };
     }
-
-    const { error: slugError } = await client
-      .from('artists')
-      .update({ slug: newSlug, updated_at: new Date().toISOString() })
-      .eq('id', artist.id);
-
-    if (slugError) {
-      console.error('[Profile] Slug update failed:', slugError);
-      return { status: 500, body: { error: 'Failed to update slug' } };
-    }
-
-    finalSlug = newSlug;
-    console.log(`[Profile] Slug changed: "${slug}" → "${newSlug}" for artist "${artist.name}"`);
-    await alertArtistRenamed(`${artist.name} moved their page from /a/${slug} to /a/${newSlug}.`, newSlug);
+    if (newSlug !== slug) requestedSlug = newSlug;
   }
 
-  // --- Update name ---
+  let requestedName: string | null = null;
+  let respelledName: string | null = null;
   if (body.newName && body.newName !== artist.name) {
     const newName = body.newName.trim();
     if (!newName || newName.length < 1) {
@@ -387,25 +403,42 @@ async function handleRequest(request: SignedInRequest): Promise<EndpointResult> 
     if (newName.length > 100) {
       return { status: 400, body: { error: 'Artist name is too long' } };
     }
-    // A claim proves one artist; it can't be renamed into another one (artist-rename.ts).
-    const realRename = !isSameName(artist.name, newName);
-    if (realRename && (await nameBelongsToAnotherArtist(client, artist.id, newName))) {
+    if (isSameName(artist.name, newName)) {
+      respelledName = newName;
+    } else if (await nameBelongsToAnotherArtist(client, artist.id, newName)) {
+      // A claim proves one artist; it can't be renamed into another one.
       return { status: 409, body: { error: NAME_TAKEN_ERROR } };
+    } else {
+      requestedName = newName;
     }
+  }
 
+  // The same name written differently isn't a rename, so it needs nobody's approval.
+  if (respelledName) {
     const { error: nameError } = await client
       .from('artists')
-      .update({ name: newName, updated_at: new Date().toISOString() })
+      .update({ name: respelledName, updated_at: new Date().toISOString() })
       .eq('id', artist.id);
 
     if (nameError) {
       console.error('[Profile] Name update failed:', nameError);
       return { status: 500, body: { error: 'Failed to update name' } };
     }
-    console.log(`[Profile] Name changed: "${artist.name}" → "${newName}" for slug "${finalSlug}"`);
-    if (realRename) {
-      await alertArtistRenamed(`${artist.name} renamed themselves to ${newName}.`, finalSlug);
-    }
+    console.log(`[Profile] Name respelled: "${artist.name}" → "${respelledName}" for slug "${slug}"`);
+  }
+
+  let pendingRename: PendingRename | null = null;
+  if (requestedName || requestedSlug) {
+    pendingRename = await fileRenameRequest(client, {
+      artistId: artist.id,
+      userId,
+      email: request.user.email,
+      fromName: artist.name,
+      fromSlug: slug,
+      toName: requestedName,
+      toSlug: requestedSlug,
+    });
+    await alertRenameRequested(artist.name, slug, pendingRename);
   }
 
   // --- Update location (city, country) ---
@@ -595,14 +628,14 @@ async function handleRequest(request: SignedInRequest): Promise<EndpointResult> 
     console.log(`[Profile] Updated ${links.length} links and ${dividers.length} dividers for artist "${artist.name}"`);
   }
 
-  await purgeArtistCaches(artist.name, finalSlug);
+  await purgeArtistCaches(artist.name, slug);
 
-  return { status: 200, body: { success: true, slug: finalSlug } };
+  return { status: 200, body: { success: true, slug, pendingRename } };
 }
 
 export const handler = withSentry(endpoint({
   cors: 'account',
-  methods: ['PUT', 'DELETE'],
+  methods: ['GET', 'POST', 'PUT', 'DELETE'],
   // Profile edits change an artist's payment links, so the token is checked against Supabase on
   // every request, and that check refuses a session that hasn't completed the account's second
   // factor (middleware.ts explains).

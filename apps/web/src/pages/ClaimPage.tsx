@@ -8,6 +8,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { Header } from '../components/Header';
 import { Footer } from '../components/Footer';
 import { ClaimStepIndicator } from '../components/ClaimStepIndicator';
+import { SignInLinkNotice } from '../components/SignInLinkNotice';
 import { ClaimEmailStep } from '../components/ClaimEmailStep';
 import { ClaimCheckEmailStep } from '../components/ClaimCheckEmailStep';
 import { ClaimWebsiteStep } from '../components/ClaimWebsiteStep';
@@ -379,6 +380,8 @@ export function ClaimPage() {
           </div>
 
           <ClaimStepIndicator step={step} authenticated={authenticated} />
+
+          <SignInLinkNotice />
 
           {error && (
             <div className="notice notice-error">

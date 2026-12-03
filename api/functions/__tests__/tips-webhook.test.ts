@@ -49,8 +49,21 @@ const paidSession = (metadata: Record<string, string> = {}, extra: Record<string
   },
 });
 
+/**
+ * The checkout tips-checkout.ts would have written when it created session `cs_1`. The webhook
+ * records only a session it finds here, and takes every figure from here, not from metadata.
+ */
+function started(overrides: Record<string, unknown> = {}) {
+  db.tables.tip_checkouts = [{
+    stripe_session_id: 'cs_1', artist_id: 'artist-1', stripe_account_id: 'acct_artist', livemode: false,
+    amount_cents: 500, gross_cents: 546, application_fee_cents: 0, goal_id: null, fan_user_id: null,
+    ...overrides,
+  }];
+}
+
 beforeEach(() => {
   db = createFakeDb();
+  started();
   db.unique.tip_payments = [['stripe_payment_intent_id']];
   db.tables.artist_tip_accounts = [{ artist_id: 'artist-1', livemode: false, stripe_account_id: 'acct_artist', fee_basis_points: 0, charges_enabled: false }];
   db.tables.saved_artists = [{ user_id: 'fan-1', artist_id: 'artist-1', supported: false }];
@@ -78,33 +91,41 @@ describe('signature', () => {
 });
 
 describe('checkout.session.completed', () => {
-  // The payment is on the artist's own Stripe account, where they can make a session with any
-  // metadata. A goal id from it must not move another artist's progress bar.
-  it('records a tip that names another artist\'s goal, but toward no goal', async () => {
-    const rivalGoal = '22222222-2222-4222-8222-222222222222';
-    db.tables.artist_goals = [{ id: rivalGoal, artist_id: 'artist-2', livemode: false }];
+  // The payment is on the artist's own Stripe account, where they can create a session with any
+  // metadata. Only a checkout Unstream started counts, with the figures Unstream computed.
+  it('takes the artist, amount, goal and fan from the checkout Unstream started, not the metadata', async () => {
+    const goal = '11111111-1111-4111-8111-111111111111';
+    started({ goal_id: goal, fan_user_id: 'fan-1' });
 
-    const res = await deliver(paidSession({ unstream_goal_id: rivalGoal }));
+    await deliver(paidSession({
+      unstream_artist_id: 'artist-2',
+      unstream_amount_cents: '50000',
+      unstream_goal_id: '22222222-2222-4222-8222-222222222222',
+      unstream_fan_user_id: 'victim',
+    }));
 
-    expect(res.statusCode).toBe(200);
-    expect(db.tables.tip_payments).toHaveLength(1);
-    expect(db.tables.support_entries).toHaveLength(1);
-    expect(db.tables.support_entries[0].goal_id).toBeNull();
+    expect(db.tables.tip_payments[0]).toMatchObject({ artist_id: 'artist-1', amount_cents: 500, fan_user_id: 'fan-1' });
+    expect(db.tables.support_entries[0]).toMatchObject({ artist_id: 'artist-1', goal_id: goal, user_id: 'fan-1' });
   });
 
-  it('does not count a tip toward a goal made in the other Stripe mode', async () => {
-    const liveGoal = '33333333-3333-4333-8333-333333333333';
-    db.tables.artist_goals = [{ id: liveGoal, artist_id: 'artist-1', livemode: true }];
+  it('records nothing for a paid checkout Unstream did not start, however its metadata reads', async () => {
+    // The artist's own session on their own account, dressed as a tip.
+    const forged = paidSession({ unstream_fan_user_id: 'victim' });
+    forged.data.object.id = 'cs_made_by_the_artist';
 
-    await deliver(paidSession({ unstream_goal_id: liveGoal }));
+    const res = await deliver(forged);
 
-    expect(db.tables.support_entries[0].goal_id).toBeNull();
+    expect(res.statusCode).toBe(200);
+    expect(JSON.parse(res.body).note).toBe('not started by Unstream');
+    expect(db.tables.tip_payments ?? []).toHaveLength(0);
+    expect(db.tables.support_entries ?? []).toHaveLength(0);
+    expect(mocks.captureMessage).toHaveBeenCalledWith('[tips-webhook] paid checkout that Unstream did not start', expect.anything());
   });
 
   it('records the payment and one ledger entry, with the goal and fan', async () => {
     const goal = '11111111-1111-4111-8111-111111111111';
-    db.tables.artist_goals = [{ id: goal, artist_id: 'artist-1', livemode: false }];
-    await deliver(paidSession({ unstream_goal_id: goal, unstream_fan_user_id: 'fan-1' }));
+    started({ goal_id: goal, fan_user_id: 'fan-1' });
+    await deliver(paidSession());
 
     expect(db.tables.tip_payments).toHaveLength(1);
     expect(db.tables.tip_payments[0]).toMatchObject({
@@ -138,7 +159,7 @@ describe('checkout.session.completed', () => {
   it('refuses a session from an account that isn’t this artist’s', async () => {
     const evt = { ...paidSession(), account: 'acct_someone_else' };
     const res = await deliver(evt);
-    expect(JSON.parse(res.body).note).toBe('account mismatch');
+    expect(JSON.parse(res.body).note).toBe('not started by Unstream');
     expect(db.tables.tip_payments ?? []).toHaveLength(0);
     expect(mocks.captureMessage).toHaveBeenCalled();
   });
@@ -156,34 +177,10 @@ describe('checkout.session.completed', () => {
 
   it('records the fee the payment was created with, even if the artist changed it since', async () => {
     // 2026-10-03 in the sandbox: checkout at 5% ($5.76, 29¢ fee), fee switched to 0%, then paid.
+    started({ gross_cents: 576, application_fee_cents: 29 });
     db.tables.artist_tip_accounts[0].fee_basis_points = 0;
-    await deliver(paidSession({ unstream_application_fee_cents: '29' }, { amount_total: 576 }));
+    await deliver(paidSession({ unstream_application_fee_cents: '0' }, { amount_total: 576 }));
     expect(db.tables.tip_payments[0].application_fee_cents).toBe(29);
-  });
-
-  it('refuses a session whose fee is unusable, so Stripe retries and Sentry hears about it', async () => {
-    for (const fee of ['abc', '-1', '9999']) {
-      expect((await deliver(paidSession({ unstream_application_fee_cents: fee }, { amount_total: 576 }))).statusCode).toBe(500);
-    }
-    expect(db.tables.tip_payments ?? []).toHaveLength(0);
-  });
-
-  it('asks Stripe for the fee when the session predates storing it (paid across a deploy)', async () => {
-    process.env.STRIPE_SECRET_KEY = 'sk_test_abc';
-    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ id: 'pi_1', application_fee_amount: 29 })));
-    vi.stubGlobal('fetch', fetchMock);
-    try {
-      const evt = paidSession({}, { amount_total: 576 });
-      delete (evt.data.object.metadata as Record<string, string>).unstream_application_fee_cents;
-      expect((await deliver(evt)).statusCode).toBe(200);
-      expect(db.tables.tip_payments[0].application_fee_cents).toBe(29);
-      const [url, init] = fetchMock.mock.calls[0];
-      expect(url).toBe('https://api.stripe.com/v1/payment_intents/pi_1');
-      expect(init.headers['Stripe-Account']).toBe('acct_artist');
-    } finally {
-      vi.unstubAllGlobals();
-      delete process.env.STRIPE_SECRET_KEY;
-    }
   });
 });
 
@@ -288,7 +285,8 @@ describe('a refund hands back Unstream’s fee', () => {
   const feeRefunds = () => fetchMock.mock.calls.filter(([url, init]) => String(url).endsWith('/v1/application_fees/fee_1/refunds') && init.method === 'POST');
 
   beforeEach(async () => {
-    await deliver(paidSession({ unstream_application_fee_cents: '29' }, { amount_total: 576 }));
+    started({ gross_cents: 576, application_fee_cents: 29 });
+    await deliver(paidSession({}, { amount_total: 576 }));
     process.env.STRIPE_SECRET_KEY = 'sk_test_abc';
     fee = { amount: 29, amount_refunded: 0 };
     fetchMock.mockReset();
@@ -459,7 +457,8 @@ describe('a lost dispute hands back Unstream’s fee', () => {
   const feeRefunds = () => fetchMock.mock.calls.filter(([url, init]) => String(url).endsWith('/v1/application_fees/fee_1/refunds') && init.method === 'POST');
 
   beforeEach(async () => {
-    await deliver(paidSession({ unstream_application_fee_cents: '29' }, { amount_total: 576 }));
+    started({ gross_cents: 576, application_fee_cents: 29 });
+    await deliver(paidSession({}, { amount_total: 576 }));
     db.tables.tip_payments[0].status = 'disputed';
     process.env.STRIPE_SECRET_KEY = 'sk_test_abc';
     fee = { amount: 29, amount_refunded: 0 };

@@ -10,6 +10,7 @@
 import { ALLOWED_RELEASE_DOMAINS } from '../lib/constants.js';
 import { getStoredSession, handleMagicLinkCallback, getAccessToken, signOut } from '../lib/supabase.js';
 import { reconcileCustomSites } from '../lib/custom-sites.js';
+import { isMessageAllowed } from '../lib/message-senders.js';
 import {
   LAST_NOW_PLAYING_SEARCH_KEY,
   isNewNowPlayingSearch,
@@ -77,6 +78,8 @@ function addNotifiedArtist(slug) {
 
 // Listen for messages from content scripts and popup
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  // A website's content script may send only what a content script needs to (lib/message-senders.js).
+  if (!isMessageAllowed(message, sender, chrome.runtime.id, chrome.runtime.getURL(''))) return;
   if (message.type === 'MUSIC_DETECTED') {
     handleMusicDetection(message.data, sender.tab?.id);
   } else if (message.type === 'GET_CURRENT_ARTIST') {

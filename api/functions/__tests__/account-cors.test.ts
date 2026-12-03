@@ -50,7 +50,8 @@ const ENDPOINTS: Endpoint[] = [
   { name: 'saved-artists', methods: 'GET, POST, OPTIONS', extension: true, load: () => import('../saved-artists') },
   { name: 'saved-artists-sync', methods: 'GET, OPTIONS', extension: true, load: () => import('../saved-artists-sync') },
   { name: 'user-sharing', methods: 'GET, POST, OPTIONS', load: () => import('../user-sharing') },
-  { name: 'artist-profile', methods: 'PUT, DELETE, OPTIONS', load: () => import('../artist-profile') },
+  // GET and POST since 2026-12-03: the artist's waiting rename request, and withdrawing it.
+  { name: 'artist-profile', methods: 'GET, POST, PUT, DELETE, OPTIONS', load: () => import('../artist-profile') },
   { name: 'claim-artist', methods: 'POST, OPTIONS', load: () => import('../claim-artist') },
   // GET only since its POST branch, which nothing called any more, was removed.
   { name: 'artist-auth', methods: 'GET, OPTIONS', load: () => import('../artist-auth') },

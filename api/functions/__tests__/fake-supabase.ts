@@ -1,5 +1,5 @@
 // A small in-memory stand-in for the Supabase client, for the tips tests. Covers the query shapes
-// those endpoints use: select/eq/lt/is/in/not/order/limit/maybeSingle/single, insert (with unique
+// those endpoints use: select/eq/neq/ilike/lt/is/in/not/order/limit/maybeSingle/single, insert (with unique
 // columns raising 23505), update and delete with filters, count heads, and rpc via handlers.
 // Embedded selects (`artists(...)`) are not modelled; tests that need them stub rpc or the row.
 
@@ -52,7 +52,8 @@ export function createFakeDb(): FakeDb {
       }
       if (op.kind === 'update') {
         for (const r of matching) Object.assign(r, op.payload);
-        return { data: returning ? matching : null, error: null, count: matching.length };
+        const updated = wantSingle ? (matching[0] ?? null) : matching;
+        return { data: returning ? updated : null, error: null, count: matching.length };
       }
       if (op.kind === 'delete') {
         db.tables[table] = rows().filter(r => !matching.includes(r));
@@ -81,6 +82,14 @@ export function createFakeDb(): FakeDb {
       delete() { op = { kind: 'delete' }; return builder; },
       upsert(payload: Row) { op = { kind: 'insert', payload }; return builder; },
       eq(c: string, v: unknown) { filters.push(r => get(r, c) === v); return builder; },
+      neq(c: string, v: unknown) { filters.push(r => get(r, c) !== v); return builder; },
+      // Equality ignoring case, which is all the code under test asks of it: a pattern's escaped
+      // wildcards are read as the characters themselves, and an unescaped one isn't modelled.
+      ilike(c: string, pattern: string) {
+        const wanted = pattern.replace(/\\([\\%_])/g, '$1').toLowerCase();
+        filters.push(r => String(get(r, c) ?? '').toLowerCase() === wanted);
+        return builder;
+      },
       lt(c: string, v: number) { filters.push(r => Number(get(r, c) ?? 0) < v); return builder; },
       is(c: string, v: null) { filters.push(r => (get(r, c) ?? null) === v); return builder; },
       in(c: string, vs: unknown[]) { filters.push(r => vs.includes(get(r, c))); return builder; },

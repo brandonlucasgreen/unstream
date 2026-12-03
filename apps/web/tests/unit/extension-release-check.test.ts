@@ -22,6 +22,9 @@ const storage: Record<string, unknown> = {};
 const notifications: { id: string; title: string; message: string }[] = [];
 const requests: { artistName: string; platforms: Record<string, string>; sinceDays: number }[] = [];
 
+// The popup, which is who asks for a release check (lib/message-senders.js).
+const POPUP_SENDER = { id: 'test', url: 'chrome-extension://test/popup/popup.html' };
+
 let messageHandler: MessageHandler;
 
 /** What the server sends for a catalogued artist: two records, one of them not out yet. */
@@ -92,6 +95,7 @@ beforeAll(async () => {
       },
       onInstalled: listener,
       onStartup: listener,
+      id: 'test',
       getURL: (p: string) => `chrome-extension://test/${p}`,
     },
     alarms: { onAlarm: listener, clear: async () => {}, create: async () => {} },
@@ -134,7 +138,7 @@ beforeAll(async () => {
   await import('../../../../apps/extension/background/service-worker.js');
 
   await new Promise<void>(resolve => {
-    messageHandler({ type: 'CHECK_RELEASES_NOW' }, {}, () => resolve());
+    messageHandler({ type: 'CHECK_RELEASES_NOW' }, POPUP_SENDER, () => resolve());
   });
 });
 

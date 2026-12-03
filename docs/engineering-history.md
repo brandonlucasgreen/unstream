@@ -814,10 +814,9 @@ Decided against, with the reason, so they aren't re-proposed without a new one:
 - **Narrowing `connect-src` to this Supabase project.** With `'unsafe-inline'` in `script-src` it
   stops nothing, and it would silently break sign-in the day a branch database or custom domain
   is used.
-- **Checking a tip's PaymentIntent was created by our Connect application.** It would close the
-  rest of "an artist forges a tip record on their own Stripe account", but it could not be tested
-  without a Stripe key, and a wrong guess about that field would stop every tip being recorded.
-  The goal check, which needs no Stripe call, shipped instead.
+- **Checking a tip's PaymentIntent was created by our Connect application.** It could not be
+  tested without a Stripe key, and a wrong guess about that field would stop every tip being
+  recorded. The same day's follow-up closed the hole another way (below).
 - **Confining `embed-bandcamp` to Bandcamp hosts.** Its header says why it isn't (Pro custom
   domains); it goes through `safeFetch` and the strict limit, which now can't be skipped.
 
@@ -826,4 +825,20 @@ sign-in to the PKCE flow (a magic link opened in a different browser would stop 
 renames should wait for approval, the Supabase Auth settings (leaked-password protection, secure
 password and email change, the redirect allowlist), and Netlify's handling of secrets for deploy
 previews from forks.
+
+### The follow-up (same day)
+
+Brandon took the dashboard settings himself and asked for the other three:
+
+- **Sign-in links moved to PKCE, on the website and in the extension.** Accepted cost: a link
+  works only in the browser that asked for it (`apps/web/CLAUDE.md`, "Sign-in"). Building it
+  turned up that the extension's email sign-in had never reached the extension: it sent its
+  redirect address in the request body, which the auth server ignores, so links landed on the home
+  page. It sends it in the query string now.
+- **Renames wait for approval** (`api/functions/CLAUDE.md`, "Claiming an artist"). An approved
+  address change now also keeps the old address working, which it didn't before.
+- **Tips are recorded only for checkouts Unstream started** (`tip_checkouts`). Rather than asking
+  Stripe which application created a payment, Unstream keeps its own list and takes every figure
+  from it, so a session's metadata is never trusted. It is testable without Stripe, and it also
+  stops an artist replaying the metadata of a real tip onto a session of their own.
 

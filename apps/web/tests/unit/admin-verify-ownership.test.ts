@@ -338,6 +338,7 @@ function makeGetClientMock(opts?: {
   profiles?: typeof GET_PROFILES;
   requestsError?: unknown;
   profilesError?: unknown;
+  pendingRenames?: number;
 }) {
   const requestsData = opts?.requests ?? GET_REQUESTS;
   const profilesData = opts?.profiles ?? GET_PROFILES;
@@ -362,6 +363,14 @@ function makeGetClientMock(opts?: {
             data: profilesData,
             error: opts?.profilesError ?? null,
           }),
+        }),
+      };
+    }
+    if (table === 'artist_rename_requests') {
+      // The pending-rename count the header's Verify badge adds to the claims.
+      return {
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockResolvedValue({ count: opts?.pendingRenames ?? 0, error: null }),
         }),
       };
     }
@@ -439,6 +448,14 @@ describe('admin-verify: GET queue', () => {
       email: 'a@example.com',
       status: 'pending',
     });
+  });
+
+  it('counts claimed artists\' renames waiting, for the header\'s Verify badge', async () => {
+    mockGetClient.mockReturnValue(makeGetClientMock({ pendingRenames: 2 }));
+
+    const body = JSON.parse((await handler(makeGetEvent())).body);
+
+    expect(body.pendingRenameCount).toBe(2);
   });
 
   it('sets link_back_completed from the separate artist_profiles query', async () => {

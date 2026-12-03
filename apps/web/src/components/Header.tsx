@@ -61,7 +61,9 @@ export function Header() {
       .then(data => {
         if (data?.requests) {
           const pending = data.requests.filter((r: { status: string }) => r.status === 'pending').length;
-          setPendingVerifyCount(pending);
+          // Claimed artists' renames wait on the same page, so they count toward the same badge.
+          const renames = typeof data.pendingRenameCount === 'number' ? data.pendingRenameCount : 0;
+          setPendingVerifyCount(pending + renames);
         }
       })
       .catch(() => { /* aborted or network error */ });

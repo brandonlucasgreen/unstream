@@ -93,9 +93,17 @@ async function handleRequest({ method, user: admin, body: parsedBody }: SignedIn
       };
     });
 
+    // Renames waiting on the admin (admin-renames.ts) are counted here too, so the header's
+    // Verify badge, which reads this list, shows them without a request of its own.
+    const { count: pendingRenameCount, error: renameCountError } = await client
+      .from('artist_rename_requests')
+      .select('id', { count: 'exact', head: true })
+      .eq('status', 'pending');
+    if (renameCountError) console.error('[Admin] Failed to count rename requests:', renameCountError);
+
     return {
       status: 200,
-      body: { requests },
+      body: { requests, pendingRenameCount: pendingRenameCount ?? 0 },
     };
   }
 

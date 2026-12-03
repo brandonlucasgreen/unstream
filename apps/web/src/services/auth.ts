@@ -36,7 +36,22 @@ export function getSupabaseClient(): SupabaseClient | null {
 
   if (!url || !anonKey) return null;
 
-  client = createClient(url, anonKey);
+  client = createClient(url, anonKey, {
+    auth: {
+      // Sign-in links carry a one-time code that only the browser which asked for the link can
+      // exchange, because only it holds the matching secret (PKCE). They used to carry the
+      // session's tokens themselves, in the address, and the app took any it was handed: a link
+      // with somebody else's tokens signed a visitor into that person's account without their
+      // noticing, so whatever they saved, connected or paid for afterwards went to the stranger
+      // (2026-12-03 audit). The cost: a link only works in the browser it was requested from.
+      flowType: 'pkce',
+      // AuthContext exchanges the code itself (handleSignInLink), because not every code that
+      // lands on this site is ours: the extension's links land on /login too, and the auth server
+      // burns a code tried with the wrong secret. Off, the client also never reads a session out
+      // of the address, which is the point of the change above.
+      detectSessionInUrl: false,
+    },
+  });
   return client;
 }
 
@@ -61,42 +76,66 @@ export async function getSession(): Promise<Session | null> {
   return data.session;
 }
 
+/** What became of a sign-in link that brought someone to this page. */
+export type SignInLinkOutcome =
+  /** Nothing in the address came from a sign-in link. */
+  | 'none'
+  /** The link signed this browser in. */
+  | 'signed-in'
+  /** A link the browser extension asked for, which the extension finishes itself. */
+  | 'extension'
+  /**
+   * The link didn't sign anyone in: opened in a browser that didn't ask for it, already used,
+   * expired, or answered with an error by the auth server.
+   */
+  | 'failed';
+
+/** The query parameter the browser extension adds to its own sign-in links (apps/extension). */
+export const EXTENSION_SIGN_IN_PARAM = 'extension_sign_in';
+
+// What a sign-in link leaves in the address, all of which is removed once it has been read.
+const SIGN_IN_LINK_PARAMS = ['code', 'error', 'error_code', 'error_description', 'sb_flow_id', EXTENSION_SIGN_IN_PARAM];
+
 /**
- * Wait for a session to be established from a magic link callback.
- * Uses onAuthStateChange to reliably detect when Supabase processes the
- * access_token hash fragment, with a timeout fallback.
+ * Finish a sign-in link that brought someone to this page, then take its traces out of the
+ * address. Called once, by AuthContext, before it says whether anyone is signed in.
+ *
+ * A link's `code` is exchanged only with the secret this browser stored when it asked for the
+ * link; with none stored the client refuses without contacting the server, so a code meant for
+ * another browser is never spent. A code the extension asked for is left alone entirely: its
+ * content script has already passed it to the extension, which holds that secret.
+ *
+ * Tokens in the address (`#access_token=…`, the old implicit flow) are never read, only removed:
+ * accepting them is how a stranger's session used to be planted.
  */
-export function waitForMagicLinkSession(timeoutMs = 5000): Promise<{ session: Session | null; error: string | null }> {
+export async function handleSignInLink(): Promise<SignInLinkOutcome> {
   const supabase = getSupabaseClient();
-  if (!supabase) return Promise.resolve({ session: null, error: 'Auth not configured' });
+  const url = new URL(window.location.href);
+  const hash = new URLSearchParams(url.hash.slice(1));
+  const code = url.searchParams.get('code');
+  const linkError = url.searchParams.get('error') ?? hash.get('error');
+  const forExtension = url.searchParams.has(EXTENSION_SIGN_IN_PARAM);
+  const hadTokens = hash.has('access_token');
 
-  return new Promise((resolve) => {
-    const timeout = setTimeout(() => {
-      subscription.unsubscribe();
-      resolve({ session: null, error: 'Sign-in link may have expired or already been used. Please request a new one.' });
-    }, timeoutMs);
+  let outcome: SignInLinkOutcome = 'none';
+  if (forExtension) {
+    outcome = 'extension';
+  } else if (code && supabase) {
+    const { data, error } = await supabase.auth.exchangeCodeForSession(code);
+    outcome = data.session && !error ? 'signed-in' : 'failed';
+    // A missing secret is the ordinary "opened in another browser" case, not worth a report.
+    if (error && error.name !== 'AuthPKCECodeVerifierMissingError') reportAuthFailure('linkExchange', error);
+  } else if (linkError || hadTokens) {
+    outcome = 'failed';
+  }
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
-      if (event === 'SIGNED_IN' && session) {
-        clearTimeout(timeout);
-        subscription.unsubscribe();
-        resolve({ session, error: null });
-      } else if (event === 'TOKEN_REFRESHED' && session) {
-        clearTimeout(timeout);
-        subscription.unsubscribe();
-        resolve({ session, error: null });
-      }
-    });
-
-    // Also check if a session is already available (processed before listener attached)
-    supabase.auth.getSession().then(({ data }) => {
-      if (data.session) {
-        clearTimeout(timeout);
-        subscription.unsubscribe();
-        resolve({ session: data.session, error: null });
-      }
-    });
-  });
+  if (outcome !== 'none') {
+    for (const param of SIGN_IN_LINK_PARAMS) url.searchParams.delete(param);
+    // A hash carrying tokens or a link error goes; any other hash (an anchor) stays.
+    if (hadTokens || hash.has('error')) url.hash = '';
+    window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+  }
+  return outcome;
 }
 
 export async function signInWithPassword(email: string, password: string): Promise<{ error: string | null }> {

@@ -127,10 +127,12 @@ export function ResetPasswordPage() {
             <div className="panel text-center space-y-4">
               <p className="font-medium">Invalid or expired link</p>
               <p className="text-sm text-text-muted">
-                This password reset link is no longer valid. Please request a new one from the login page.
+                This password reset link didn’t work here. A link works once, within an hour, and only in the
+                browser you asked for it in. Request a new one from the login page, or open the link in that
+                browser.
               </p>
               <Link
-                to="/artist-login"
+                to="/login"
                 className="inline-block text-sm text-link hover:underline"
               >
                 Back to login
