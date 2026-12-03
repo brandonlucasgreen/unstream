@@ -345,15 +345,20 @@ const CONCURRENT_SLUG_LOOKUPS = 5;
  */
 async function collectionArtistIdsForUser(
   client: NonNullable<ReturnType<typeof getClient>>,
-  userId: string
+  userId: string,
+  audience: FeedAudience,
 ): Promise<string[]> {
   const read = await readAllPages<{ artist_name: string | null; releases: { artist_id: string } | null }>(
-    (from, to) =>
-      client
+    (from, to) => {
+      const query = client
         .from('collection_items')
         .select('artist_name, releases!left (artist_id)')
-        .eq('user_id', userId)
-        .range(from, to),
+        .eq('user_id', userId);
+      // What anyone may see of a collection is what the public page shows of it
+      // (public-saved-artists.ts): purchased, and not hidden by its owner.
+      return (audience === 'public' ? query.eq('provenance', 'purchased').eq('hidden', false) : query)
+        .range(from, to);
+    },
     'collection_items (feed)'
   );
   if (!read.ok) return [];
@@ -410,7 +415,19 @@ async function collectionArtistIdsForUser(
  * an artist and must stay invisible, and a `needs_review` tier-3 fuzzy flag means we aren't sure
  * the release is distinct, which is not something to publish into someone's calendar.
  */
-export async function getFeedReleasesForUser(userId: string, now: Date = new Date()): Promise<FeedReleaseRow[]> {
+/**
+ * Who a feed is for. The owner's own feed draws on their whole collection. A public one (the
+ * calendar at /u/{handle}) draws only on what their public page shows: until the 2026-12-03 audit
+ * it used everything, so a record a fan had hidden from their page still put its artist's
+ * releases, dated, into a calendar anyone could fetch.
+ */
+export type FeedAudience = 'owner' | 'public';
+
+export async function getFeedReleasesForUser(
+  userId: string,
+  now: Date = new Date(),
+  audience: FeedAudience = 'owner',
+): Promise<FeedReleaseRow[]> {
   const client = getClient();
   if (!client) return [];
 
@@ -426,7 +443,7 @@ export async function getFeedReleasesForUser(userId: string, now: Date = new Dat
     // waits for the slower of the two chains, not both end to end.
     const [savedIds, collectionIds] = await Promise.all([
       savedArtistIdsForUser(client, userId),
-      collectionArtistIdsForUser(client, userId),
+      collectionArtistIdsForUser(client, userId, audience),
     ]);
     if (savedIds === null) return [];
     const artistIds = [...new Set([...savedIds, ...collectionIds])];
@@ -559,7 +576,7 @@ export async function getFeedReleasesForHandle(
 
     return {
       displayName: username.username,
-      releases: await getFeedReleasesForUser(username.user_id, now),
+      releases: await getFeedReleasesForUser(username.user_id, now, 'public'),
     };
   } catch (error) {
     console.error('[DB] getFeedReleasesForHandle error:', error);

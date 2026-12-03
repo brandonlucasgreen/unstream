@@ -159,6 +159,11 @@ export function sentryErrorMessage(event: Sentry.ErrorEvent, hint?: Sentry.Event
   ].join(' ')
 }
 
+/** An address without its query string or fragment: the route, and nothing a person typed or was sent. */
+export function stripQueryAndFragment(url: string): string {
+  return url.split(/[?#]/)[0]
+}
+
 export function initSentry(): void {
   const dsn = import.meta.env.VITE_SENTRY_DSN
   const environment = import.meta.env.VITE_SENTRY_ENV || import.meta.env.MODE
@@ -190,6 +195,18 @@ export function initSentry(): void {
     // Don't send request data, cookies, or headers by default
     sendDefaultPii: false,
 
+    // Breadcrumbs record each navigation and request by address. Sign-in tokens arrive in the
+    // address's fragment (see beforeSend), so query strings and fragments are cut here too.
+    beforeBreadcrumb(breadcrumb) {
+      const data = breadcrumb.data
+      if (data) {
+        for (const key of ['from', 'to', 'url']) {
+          if (typeof data[key] === 'string') data[key] = stripQueryAndFragment(data[key])
+        }
+      }
+      return breadcrumb
+    },
+
     // Filter out known non-critical errors
     beforeSend(event, hint) {
       // Don't send errors in development (let console handles it)
@@ -201,8 +218,11 @@ export function initSentry(): void {
       // to every event. Strip the query string: the route is what makes an error diagnosable,
       // and zero-result searches already report themselves server-side with a deduplicated
       // `search_query` tag, which is a better signal than a stray URL on an unrelated crash.
+      // The fragment goes too: a magic-link or password-recovery sign-in lands on
+      // /login#access_token=…&refresh_token=…, and an error captured on that page would
+      // otherwise send both tokens to Sentry.
       if (event.request?.url) {
-        event.request.url = event.request.url.split('?')[0]
+        event.request.url = stripQueryAndFragment(event.request.url)
       }
 
       const errorMessage = sentryErrorMessage(event, hint)

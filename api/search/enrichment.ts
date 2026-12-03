@@ -76,6 +76,27 @@ function hostMatchesInstance(url: string, instances: string[]): boolean {
   return instances.some(instance => host === instance || host.endsWith(`.${instance}`));
 }
 
+/**
+ * Is this an http(s) address on one of these domains, or a subdomain of one?
+ *
+ * Every "which platform is this link" question in this file and in musicbrainz-enrichment.ts
+ * goes through here. They used to ask `url.includes('patreon.com')`, which is also true of
+ * `https://attacker.example/pay?x=patreon.com`: a link on a page we scrape (an artist's site, a
+ * Linktree, a MusicBrainz relation anyone can add) could put a stranger's page on an artist's
+ * card as their Patreon or Ko-fi, payout percentage and all (2026-12-03 audit).
+ */
+export function isOnDomain(url: string, domains: string[]): boolean {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
+  const host = parsed.hostname.toLowerCase();
+  return domains.some(domain => host === domain || host.endsWith(`.${domain}`));
+}
+
 // Check if a URL belongs to a known Mastodon instance
 export function isMastodonInstance(url: string): boolean {
   return hostMatchesInstance(url, KNOWN_MASTODON_INSTANCES);
@@ -112,32 +133,32 @@ export function convertMastodonHandleToUrl(handle: string): string | null {
 export function parseSocialUrl(url: string): SocialLink | null {
   const urlLower = url.toLowerCase();
 
-  if (urlLower.includes('instagram.com')) {
+  if (isOnDomain(url, ['instagram.com'])) {
     return { platform: 'instagram', url };
   }
-  if (urlLower.includes('facebook.com')) {
+  if (isOnDomain(url, ['facebook.com'])) {
     return { platform: 'facebook', url };
   }
-  if (urlLower.includes('tiktok.com')) {
+  if (isOnDomain(url, ['tiktok.com'])) {
     return { platform: 'tiktok', url };
   }
-  if (urlLower.includes('youtube.com') || urlLower.includes('youtu.be')) {
+  if (isOnDomain(url, ['youtube.com', 'youtu.be'])) {
     return { platform: 'youtube', url };
   }
-  if (urlLower.includes('threads.net') || urlLower.includes('threads.com')) {
+  if (isOnDomain(url, ['threads.net', 'threads.com'])) {
     return { platform: 'threads', url };
   }
-  if (urlLower.includes('bsky.app') || urlLower.includes('bluesky')) {
+  if (isOnDomain(url, ['bsky.app', 'bsky.social'])) {
     return { platform: 'bluesky', url };
   }
   // Patronage platforms
-  if (urlLower.includes('patreon.com')) {
+  if (isOnDomain(url, ['patreon.com'])) {
     return { platform: 'patreon', url };
   }
-  if (urlLower.includes('ko-fi.com')) {
+  if (isOnDomain(url, ['ko-fi.com'])) {
     return { platform: 'kofi', url };
   }
-  if (urlLower.includes('buymeacoffee.com')) {
+  if (isOnDomain(url, ['buymeacoffee.com'])) {
     return { platform: 'buymeacoffee', url };
   }
 
@@ -275,7 +296,7 @@ export async function fetchLinktreeLinks(linktreeUrl: string): Promise<LinktreeR
     for (const match of linkMatches) {
       const url = match[1];
       // Skip Linktree internal links and non-http URLs
-      if (!url.startsWith('http') || url.includes('linktr.ee')) continue;
+      if (!url.startsWith('http') || isOnDomain(url, ['linktr.ee'])) continue;
 
       if (bandcampSubdomainOf(url)) {
         if (!bandcampUrls.includes(url)) bandcampUrls.push(url);
@@ -431,7 +452,7 @@ export async function fetchOfficialSiteSocialLinks(officialUrl: string): Promise
       if (!url.startsWith('http')) continue;
 
       // Check for Linktree URL (only capture first one found)
-      if (url.includes('linktr.ee') && !linktreeUrl) {
+      if (isOnDomain(url, ['linktr.ee']) && !linktreeUrl) {
         linktreeUrl = url;
         console.log(`[Official Site] Found Linktree: ${linktreeUrl}`);
         continue;
@@ -445,7 +466,7 @@ export async function fetchOfficialSiteSocialLinks(officialUrl: string): Promise
       }
 
       // Check for Ampwall artist page
-      if (url.includes('ampwall.com') && !seenDiscoveredPlatforms.has('ampwall')) {
+      if (isOnDomain(url, ['ampwall.com']) && !seenDiscoveredPlatforms.has('ampwall')) {
         seenDiscoveredPlatforms.add('ampwall');
         discoveredPlatforms.push({ platform: 'ampwall', url });
         console.log(`[Official Site] Found Ampwall: ${url}`);
@@ -453,7 +474,7 @@ export async function fetchOfficialSiteSocialLinks(officialUrl: string): Promise
       }
 
       // Check for Artcore artist page
-      if (url.includes('artcore.com') && !seenDiscoveredPlatforms.has('artcore')) {
+      if (isOnDomain(url, ['artcore.com']) && !seenDiscoveredPlatforms.has('artcore')) {
         seenDiscoveredPlatforms.add('artcore');
         discoveredPlatforms.push({ platform: 'artcore', url });
         console.log(`[Official Site] Found Artcore: ${url}`);
@@ -461,7 +482,7 @@ export async function fetchOfficialSiteSocialLinks(officialUrl: string): Promise
       }
 
       // Check for Subvert artist page
-      if (url.includes('subvert.fm') && !seenDiscoveredPlatforms.has('subvert')) {
+      if (isOnDomain(url, ['subvert.fm']) && !seenDiscoveredPlatforms.has('subvert')) {
         seenDiscoveredPlatforms.add('subvert');
         discoveredPlatforms.push({ platform: 'subvert', url });
         console.log(`[Official Site] Found Subvert: ${url}`);
@@ -733,6 +754,10 @@ export async function checkBandcampSubdomain(
   timeoutMs = 2500,
 ): Promise<BandcampSubdomainStatus> {
   if (!isUrlHostnameAllowed(bandcampUrl)) return 'unknown';
+  // The address comes from MusicBrainz or a scraped page, and the allowlist alone would also
+  // pass any host with a `faircamp` label. This asks one question about a Bandcamp subdomain, so
+  // nothing else is requested at all.
+  if (!bandcampSubdomainOf(bandcampUrl)) return 'unknown';
 
   const key = `bandcamp-subdomain:${bandcampUrl.replace(/\/+$/, '').toLowerCase()}`;
   const { data } = await cacheGetOrFetch<BandcampSubdomainStatus>(
@@ -789,14 +814,12 @@ export interface BandcampPageData {
 export async function fetchBandcampPage(bandcampUrl: string, timeoutMs = 2500): Promise<BandcampPageData | null> {
   if (!isUrlHostnameAllowed(bandcampUrl)) return null;
   try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), timeoutMs);
-    const response = await globalThis.fetch(`${new URL(bandcampUrl).origin}/music`, {
-      signal: controller.signal,
-      headers: { 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36' },
-    });
-    clearTimeout(timeout);
-    if (!response.ok) return null;
+    // safeFetch, not fetch: the address is whatever MusicBrainz lists as the artist's Bandcamp
+    // (anyone can edit that), and a Bandcamp Pro account redirects to a custom domain its owner
+    // points wherever they like. A plain fetch followed that redirect unchecked; this validates
+    // every hop and refuses one that resolves to a private address.
+    const response = await safeFetch(`${new URL(bandcampUrl).origin}/music`, timeoutMs);
+    if (!response || !response.ok) return null;
     const html = await response.text();
     const bio = parseBandcampBio(html);
     const imageUrl = parseBandcampImage(html);

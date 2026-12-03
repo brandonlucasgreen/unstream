@@ -209,6 +209,9 @@ describe('checkBandcampSubdomain', () => {
 
   it('refuses a host outside the SSRF allowlist without fetching', async () => {
     await expect(checkBandcampSubdomain('https://evil.example.com/')).resolves.toBe('unknown');
+    // On the outbound allowlist (any host with a `faircamp` label is), but not a Bandcamp
+    // subdomain, so still nothing to ask.
+    await expect(checkBandcampSubdomain('https://x.faircamp.evil.example/')).resolves.toBe('unknown');
     expect(globalThis.fetch).not.toHaveBeenCalled();
   });
 

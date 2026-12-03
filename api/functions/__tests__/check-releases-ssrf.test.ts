@@ -38,7 +38,7 @@ vi.mock('../db', () => ({
   getReleasesForAlerts: mocks.getReleasesForAlerts,
 }));
 
-import { handler } from '../check-releases';
+import { handler, sameSiteHttpUrl } from '../check-releases';
 import { answered } from './answered';
 import { isPrivateIpAddress, isSafePublicHostname, isUrlHostnameAllowed } from '../middleware';
 
@@ -573,5 +573,25 @@ describe('backward compatibility with shipped clients', () => {
     const r = await answered(handler({ httpMethod: 'OPTIONS', headers: {} }));
     expect(r.statusCode).toBe(204);
     expect(r.headers['Access-Control-Allow-Origin']).toBe('*');
+  });
+});
+
+// A release link from a self-hosted site's feed is opened by whoever gets the alert, and the
+// Mac app hands it straight to the system. So it is only ever a web address on that site.
+describe('sameSiteHttpUrl', () => {
+  const feed = 'https://music.someartist.com/feed.rss';
+
+  it('keeps a link on the feed\'s own site, absolute or relative', () => {
+    expect(sameSiteHttpUrl('https://music.someartist.com/album-one/', feed)).toBe('https://music.someartist.com/album-one/');
+    expect(sameSiteHttpUrl('/album-one/', feed)).toBe('https://music.someartist.com/album-one/');
+  });
+
+  it('drops a link that is not a web address, or is on another site', () => {
+    expect(sameSiteHttpUrl('smb://evil.example/share', feed)).toBeNull();
+    expect(sameSiteHttpUrl('file:///Applications/Calculator.app', feed)).toBeNull();
+    expect(sameSiteHttpUrl('javascript:alert(1)', feed)).toBeNull();
+    expect(sameSiteHttpUrl('someapp://do/something', feed)).toBeNull();
+    expect(sameSiteHttpUrl('https://evil.example/album-one/', feed)).toBeNull();
+    expect(sameSiteHttpUrl('https://music.someartist.com.evil.example/', feed)).toBeNull();
   });
 });

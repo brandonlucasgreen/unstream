@@ -13,6 +13,8 @@ import { withSentry } from '../lib/sentry';
 import { createClient } from '@supabase/supabase-js';
 import { createHash, timingSafeEqual } from 'crypto';
 import { getClient } from './db';
+import { escapeHtml } from '../shared/html';
+import { sendTransactionalEmail } from '../lib/resend';
 import { endpoint, type EndpointResult, type SignedInRequest } from './http/endpoint';
 
 // Tokens are minted in me-email as randomBytes(32).toString('hex') — always 64 hex chars.
@@ -24,6 +26,36 @@ const TOKEN_PATTERN = /^[0-9a-f]{64}$/;
 // ("relation ... does not exist") and cancelled a change a retry could still complete.
 const DUPLICATE_EMAIL_ERROR =
   /already[\s\S]*?(?:registered|in use|exists)|email address[\s\S]*?already/i;
+
+const SUPPORT_ADDRESS = 'support@unstream.stream';
+
+/**
+ * Tell the address the account just left that it has been replaced. The confirmation link only
+ * ever reached the NEW address, so until this existed someone holding a signed-in session could
+ * move an account to their own address and its owner would hear nothing at all (2026-12-03
+ * audit). The change is already made, so a failed send is reported by sendTransactionalEmail
+ * and the confirm still succeeds.
+ */
+async function tellOldAddress(oldEmail: string, newEmail: string): Promise<void> {
+  await sendTransactionalEmail({
+    to: oldEmail,
+    replyTo: SUPPORT_ADDRESS,
+    subject: 'Your Unstream email address was changed',
+    html:
+      `<p>Hi there,</p>` +
+      `<p>The email address on your Unstream account was just changed from this one to ` +
+      `<strong>${escapeHtml(newEmail)}</strong>. Sign-in links and notifications go there from now on.</p>` +
+      `<p>If you made this change, there's nothing to do.</p>` +
+      `<p>If you didn't, reply to this email right away and we'll help you get your account back.</p>` +
+      `<p>Unstream · <a href="https://unstream.stream">unstream.stream</a></p>`,
+    text:
+      `The email address on your Unstream account was just changed from this one to ${newEmail}. ` +
+      `Sign-in links and notifications go there from now on.\n\n` +
+      `If you made this change, there's nothing to do.\n\n` +
+      `If you didn't, reply to this email right away and we'll help you get your account back.\n\n` +
+      `Unstream · https://unstream.stream`,
+  });
+}
 
 async function handleRequest({ user, body }: SignedInRequest): Promise<EndpointResult> {
   const json = (status: number, body: unknown): EndpointResult => ({
@@ -145,6 +177,11 @@ async function handleRequest({ user, body }: SignedInRequest): Promise<EndpointR
     .eq('user_id', user.userId);
   if (cleanupError) {
     console.error('[me-email-confirm] pending-row cleanup failed', cleanupError.message);
+  }
+
+  // The token verified here still carries the address the account had until a moment ago.
+  if (user.email && user.email.toLowerCase() !== pending.new_email.toLowerCase()) {
+    await tellOldAddress(user.email, pending.new_email);
   }
 
   // The access token the client holds still carries the old email in its claims until it

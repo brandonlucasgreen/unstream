@@ -171,7 +171,9 @@ export const handler = withSentry(endpoint({
   cors: 'site',
   methods: ['POST', 'GET', 'DELETE'],
   auth: 'bearer',
-  rateLimit: 'none',
+  // Counted by IP before the token is checked: 'bearer' asks Supabase about every token it is
+  // handed, and with no limit a flood of made-up ones all reached it.
+  rateLimit: 'standard',
   // Only DELETE reads a body (the key's id, when it isn't in the query string).
   jsonBody: true,
   envelope: 'v1',

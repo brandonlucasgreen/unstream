@@ -133,8 +133,16 @@
   # that DOMAIN is what it interpolates into every @font-face src URL.
   # Getting this wrong fails silently: the faces are blocked and every page falls back to
   # system-ui without erroring.
+  #
+  # Framing note (2026-12-03 audit): no other site may put these pages in a frame
+  # (frame-ancestors, and X-Frame-Options for browsers that predate it). Nothing of ours is
+  # framed elsewhere: the embeddable widget is a script that draws into the host page, not an
+  # iframe.
   [headers.values]
-    Content-Security-Policy = "default-src 'self'; script-src 'self' 'unsafe-inline' gc.zgo.at letterbird.co; style-src 'self' 'unsafe-inline' api.fonts.coollabs.io; font-src cdn.fonts.coollabs.io; connect-src 'self' https://*.supabase.co https://unstream.goatcounter.com https://letterbird.co https://*.ingest.us.sentry.io; img-src 'self' https: data:; frame-src https:; object-src 'none'; base-uri 'self'"
+    Content-Security-Policy = "default-src 'self'; script-src 'self' 'unsafe-inline' gc.zgo.at letterbird.co; style-src 'self' 'unsafe-inline' api.fonts.coollabs.io; font-src cdn.fonts.coollabs.io; connect-src 'self' https://*.supabase.co https://unstream.goatcounter.com https://letterbird.co https://*.ingest.us.sentry.io; img-src 'self' https: data:; frame-src https:; object-src 'none'; base-uri 'self'; frame-ancestors 'self'"
+    X-Frame-Options = "SAMEORIGIN"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
 
 [[edge_functions]]
   path = "/"

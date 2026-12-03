@@ -11,8 +11,15 @@ const mocks = vi.hoisted(() => {
     mockGetClientIp: vi.fn(() => '127.0.0.1'),
     mockSendEmail: vi.fn(),
     mockSessionMissingSecondFactor: vi.fn(),
+    mockIncr: vi.fn(),
+    mockExpire: vi.fn(),
   };
 });
+
+vi.mock('../redis', () => ({
+  getRedis: () => ({ incr: mocks.mockIncr, expire: mocks.mockExpire }),
+  reportRedisFailure: vi.fn(),
+}));
 
 vi.mock('../db', () => ({
   getClient: () => ({
@@ -58,6 +65,32 @@ describe('me-email handler', () => {
     mocks.mockCheckRateLimit.mockResolvedValue({ limited: false });
     mocks.mockSendEmail.mockResolvedValue({ ok: true, messageId: 'msg_1' });
     mocks.mockSessionMissingSecondFactor.mockResolvedValue(false);
+    mocks.mockIncr.mockResolvedValue(1);
+  });
+
+  // Each request mails an address the caller picked, out of a daily allowance release alerts
+  // share. The per-minute account limit alone let one account spend all of it.
+  it('refuses a sixth request in a day, before storing or sending anything', async () => {
+    mocks.mockIncr.mockResolvedValue(6);
+    const res = await handler(validEvent);
+    expect(res!.statusCode).toBe(429);
+    expect(mocks.mockIncr).toHaveBeenCalledWith('email-change:user-1');
+    expect(mocks.mockFrom).not.toHaveBeenCalled();
+    expect(mocks.mockSendEmail).not.toHaveBeenCalled();
+  });
+
+  it('starts the day\'s count with a 24-hour expiry on the first request', async () => {
+    mocks.mockIncr.mockResolvedValue(1);
+    mocks.mockFrom.mockReturnValue({ upsert: vi.fn().mockResolvedValue({ error: null }) });
+    await handler(validEvent);
+    expect(mocks.mockExpire).toHaveBeenCalledWith('email-change:user-1', 86400);
+  });
+
+  it('still works when Redis cannot count', async () => {
+    mocks.mockIncr.mockRejectedValue(new Error('redis down'));
+    mocks.mockFrom.mockReturnValue({ upsert: vi.fn().mockResolvedValue({ error: null }) });
+    const res = await handler(validEvent);
+    expect(res!.statusCode).toBe(202);
   });
 
   it('refuses a session that has not completed the account\'s second factor', async () => {

@@ -182,4 +182,26 @@ describe('getFeedReleasesForUser — saved artists and collection artists', () =
     tables.releases = [release('illinois', 'artist-1')];
     expect(await getFeedReleasesForUser('user-1')).toEqual([]);
   });
+
+  // The calendar at /u/{handle} is fetched by anyone. A record its owner hid from their public
+  // page, or one that wasn't a purchase, must not put its artist's releases into it.
+  it('draws a public feed only from what the public page shows of the collection', async () => {
+    tables.collection_items = [
+      { user_id: 'user-1', artist_name: 'Shown', provenance: 'purchased', hidden: false, releases: { artist_id: 'artist-shown' } },
+      { user_id: 'user-1', artist_name: 'Hidden', provenance: 'purchased', hidden: true, releases: { artist_id: 'artist-hidden' } },
+      { user_id: 'user-1', artist_name: 'Listened', provenance: 'listened', hidden: false, releases: { artist_id: 'artist-listened' } },
+    ];
+    tables.releases = [
+      release('r-shown', 'artist-shown'),
+      release('r-hidden', 'artist-hidden'),
+      release('r-listened', 'artist-listened'),
+    ];
+
+    const publicRows = await getFeedReleasesForUser('user-1', new Date(), 'public');
+    expect(publicRows.map(r => r.releaseSlug)).toEqual(['r-shown']);
+
+    // The owner's own feed still draws on all of it.
+    const ownRows = await getFeedReleasesForUser('user-1');
+    expect(ownRows.map(r => r.releaseSlug).sort()).toEqual(['r-hidden', 'r-listened', 'r-shown']);
+  });
 });

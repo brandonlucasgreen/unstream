@@ -41,6 +41,10 @@ on:
         type: number
         default: 60
 
+# This job only calls our own endpoint with curl: it never checks the repository out, so the
+# workflow's token needs nothing at all.
+permissions: {}
+
 jobs:
   recap:
     runs-on: ubuntu-latest

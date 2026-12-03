@@ -315,13 +315,18 @@ export function endpoint(options: AnyOptions, respond: AnyRespond): EndpointHand
 
     // The v1 API's key decides its CORS answer, so it is read before anything is answered. A
     // request without the header costs nothing here.
-    const apiKey = options.auth === 'apiKey'
+    const apiKey = options.auth === 'apiKey' && event.httpMethod !== 'OPTIONS'
       ? await authenticateApiKey(headers['x-api-key'] || headers['X-API-Key'])
       : null;
 
     const baseHeaders: Record<string, string> = {
       ...corsHeadersFor(options, origin, allowedMethods, !!apiKey),
       ...(requestId ? { 'X-Request-Id': requestId } : {}),
+      // A v1 answer is the caller's own: its CORS origin, quota figures and request id all
+      // depend on the key and origin it came with, and several v1 endpoints let the CDN keep
+      // their answers. Without this the CDN keyed them by URL alone, so one caller's copy (a key
+      // holder's quota, or an origin another caller's browser will refuse) was served to the next.
+      ...(options.auth === 'apiKey' ? { 'Netlify-Vary': 'header=X-API-Key|Origin' } : {}),
     };
     let rateLimitInfo: { limit: number; remaining: number; reset: number } | undefined;
     let rateLimitHeaders: Record<string, string> = {};

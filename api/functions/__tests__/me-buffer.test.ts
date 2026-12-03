@@ -7,6 +7,7 @@
 // The organization is chosen, never guessed: taking the account's first one posted from the
 // wrong workspace for anyone who belongs to more than one.
 
+import { createHash } from 'node:crypto';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const getFeatureFlag = vi.fn();
@@ -42,6 +43,8 @@ vi.mock('../redis', () => ({
     get: (...a: unknown[]) => redisGet(...a),
     set: (...a: unknown[]) => redisSet(...a),
     del: (...a: unknown[]) => redisDel(...a),
+    // The callback reads and deletes in one command; the tests answer it through redisGet.
+    getdel: (...a: unknown[]) => redisGet(...a),
   }),
 }));
 
@@ -79,10 +82,22 @@ const { Sentry } = await import('../../lib/sentry');
 type Res = { statusCode: number; headers: Record<string, string>; body: string };
 
 // Routed as netlify.toml does: the callback is a function of its own, everything else is me-buffer.
-const call = (method: string, path: string, query = '', body?: unknown) =>
+// A state shaped like the ones /start mints, the value /start left in the browser's cookie, and
+// the flow Redis holds for them.
+const STATE = 's'.repeat(43);
+const BROWSER_KEY = 'b'.repeat(43);
+const FLOW_COOKIE_HEADER = `other=1; unstream_buffer_flow=${BROWSER_KEY}`;
+const pendingFlow = (extra: Record<string, unknown> = {}) => ({
+  userId: 'u1',
+  verifier: 'v',
+  browser: createHash('sha256').update(BROWSER_KEY).digest('hex'),
+  ...extra,
+});
+
+const call = (method: string, path: string, query = '', body?: unknown, cookie: string | null = FLOW_COOKIE_HEADER) =>
   (path === '/callback' ? callbackHandler : accountHandler)({
     httpMethod: method,
-    headers: { authorization: 'Bearer t' },
+    headers: { authorization: 'Bearer t', ...(cookie ? { cookie } : {}) },
     rawUrl: `https://unstream.stream/api/me/buffer${path}${query}`,
     body: body === undefined ? null : JSON.stringify(body),
   } as never) as Promise<Res>;
@@ -149,11 +164,11 @@ describe('the gate', () => {
 
   // The admin's round trip through Buffer has to land, or connecting could never be tested.
   it('redeems a state /start minted, whatever the flag says', async () => {
-    redisGet.mockResolvedValue({ userId: 'u1', verifier: 'v' });
+    redisGet.mockResolvedValue(pendingFlow());
     exchangeCode.mockResolvedValue({ accessToken: 'a', refreshToken: 'r', expiresAt: new Date() });
     listOrganizations.mockResolvedValue([{ id: 'org_1', name: 'Mine' }]);
 
-    const res = await call('GET', '/callback', '?state=s&code=c');
+    const res = await call('GET', '/callback', `?state=${STATE}&code=c`);
     expect(res.statusCode).toBe(302);
     expect(res.headers.Location).toMatch(/\/curator\/new\?buffer=connected$/);
     expect(saveBufferConnection).toHaveBeenCalledWith('u1', expect.anything(), 'org_1');
@@ -161,11 +176,11 @@ describe('the gate', () => {
 
   // A connection without a refresh token ends when its first access token does, an hour later.
   it('connects, but reports at once when Buffer granted no refresh token, with the scopes it did grant', async () => {
-    redisGet.mockResolvedValue({ userId: 'u1', verifier: 'v' });
+    redisGet.mockResolvedValue(pendingFlow());
     exchangeCode.mockResolvedValue({ accessToken: 'a', refreshToken: null, expiresAt: new Date(), scope: 'posts:write account:read' });
     listOrganizations.mockResolvedValue([{ id: 'org_1', name: 'Mine' }]);
 
-    const res = await call('GET', '/callback', '?state=s&code=c');
+    const res = await call('GET', '/callback', `?state=${STATE}&code=c`);
     expect(res.headers.Location).toMatch(/buffer=connected$/);
     expect(Sentry.captureMessage).toHaveBeenCalledWith(
       expect.stringContaining('without a refresh token'),
@@ -175,15 +190,15 @@ describe('the gate', () => {
 
   // Release autopost pauses when the connection is lost; reconnecting is all it should take.
   it('starts paused release autopost again on reconnect, and still connects if that fails', async () => {
-    redisGet.mockResolvedValue({ userId: 'u1', verifier: 'v' });
+    redisGet.mockResolvedValue(pendingFlow());
     exchangeCode.mockResolvedValue({ accessToken: 'a', refreshToken: 'r', expiresAt: new Date() });
     listOrganizations.mockResolvedValue([{ id: 'org_1', name: 'Mine' }]);
 
-    await call('GET', '/callback', '?state=s&code=c');
+    await call('GET', '/callback', `?state=${STATE}&code=c`);
     expect(resumeAfterReconnect).toHaveBeenCalledWith('u1', ['org_1']);
 
     resumeAfterReconnect.mockRejectedValueOnce(new Error('database down'));
-    const res = await call('GET', '/callback', '?state=s&code=c');
+    const res = await call('GET', '/callback', `?state=${STATE}&code=c`);
     expect(res.headers.Location).toMatch(/buffer=connected$/);
   });
 
@@ -192,15 +207,15 @@ describe('the gate', () => {
     await call('POST', '/start', '', { returnTo: '/promote/kid-lightbulbs' });
     expect(redisSet.mock.calls[0][1]).toMatchObject({ returnTo: '/promote/kid-lightbulbs' });
 
-    redisGet.mockResolvedValue({ userId: 'u1', verifier: 'v', returnTo: '/promote/kid-lightbulbs' });
+    redisGet.mockResolvedValue(pendingFlow({ returnTo: '/promote/kid-lightbulbs' }));
     exchangeCode.mockResolvedValue({ accessToken: 'a', refreshToken: 'r', expiresAt: new Date() });
-    const res = await call('GET', '/callback', '?state=s&code=c');
+    const res = await call('GET', '/callback', `?state=${STATE}&code=c`);
     expect(res.headers.Location).toBe('https://unstream.stream/promote/kid-lightbulbs?buffer=connected');
   });
 
   it('sends a declined connection back to the page that started it too', async () => {
-    redisGet.mockResolvedValue({ userId: 'u1', verifier: 'v', returnTo: '/promote/kid-lightbulbs' });
-    const res = await call('GET', '/callback', '?state=s&error=access_denied');
+    redisGet.mockResolvedValue(pendingFlow({ returnTo: '/promote/kid-lightbulbs' }));
+    const res = await call('GET', '/callback', `?state=${STATE}&error=access_denied`);
     expect(res.headers.Location).toBe('https://unstream.stream/promote/kid-lightbulbs?buffer=cancelled');
   });
 
@@ -209,9 +224,9 @@ describe('the gate', () => {
     await call('POST', '/start', '', { returnTo: '/promote/kid-lightbulbs/campaigns' });
     expect(redisSet.mock.calls[0][1]).toMatchObject({ returnTo: '/promote/kid-lightbulbs/campaigns' });
 
-    redisGet.mockResolvedValue({ userId: 'u1', verifier: 'v', returnTo: '/promote/kid-lightbulbs/campaigns' });
+    redisGet.mockResolvedValue(pendingFlow({ returnTo: '/promote/kid-lightbulbs/campaigns' }));
     exchangeCode.mockResolvedValue({ accessToken: 'a', refreshToken: 'r', expiresAt: new Date() });
-    const res = await call('GET', '/callback', '?state=s&code=c');
+    const res = await call('GET', '/callback', `?state=${STATE}&code=c`);
     expect(res.headers.Location).toBe('https://unstream.stream/promote/kid-lightbulbs/campaigns?buffer=connected');
   });
 
@@ -229,9 +244,53 @@ describe('the gate', () => {
     expect(JSON.parse((await call('GET', '')).body)).toEqual({ available: true, connected: false });
   });
 
+  // The callback carries no sign-in, so the cookie /start set is all that says the person who
+  // approved at Buffer is the person who pressed Connect. Without it, a signed-in attacker could
+  // send their own flow's Buffer address to someone else and receive that person's Buffer account.
+  it('hands the starting browser a cookie, and keeps only its hash with the flow', async () => {
+    asUser('admin@example.com');
+    const res = await call('POST', '/start', '', {});
+    const cookie = res.headers['Set-Cookie'];
+    expect(cookie).toMatch(/^unstream_buffer_flow=[A-Za-z0-9_-]{43}; Path=\/api\/me\/buffer\/callback; Max-Age=600; HttpOnly; SameSite=Lax; Secure$/);
+    const value = cookie.split(';')[0].split('=')[1];
+    const stored = redisSet.mock.calls[0][1] as { browser: string };
+    expect(stored.browser).toBe(createHash('sha256').update(value).digest('hex'));
+    expect(JSON.stringify(stored)).not.toContain(value);
+  });
+
+  it('refuses a callback from a browser that did not start the flow, before redeeming the code', async () => {
+    for (const cookie of [null, 'unstream_buffer_flow=someone-elses-value', 'unrelated=1']) {
+      redisGet.mockResolvedValue(pendingFlow({ returnTo: '/promote/kid-lightbulbs' }));
+      const res = await call('GET', '/callback', `?state=${STATE}&code=c`, undefined, cookie);
+      expect(res.headers.Location).toMatch(/\/promote\/kid-lightbulbs\?buffer=failed$/);
+    }
+    expect(exchangeCode).not.toHaveBeenCalled();
+    expect(saveBufferConnection).not.toHaveBeenCalled();
+  });
+
+  it('refuses a flow started before the cookie existed (no browser recorded)', async () => {
+    redisGet.mockResolvedValue({ userId: 'u1', verifier: 'v' });
+    const res = await call('GET', '/callback', `?state=${STATE}&code=c`);
+    expect(res.headers.Location).toMatch(/buffer=failed$/);
+    expect(exchangeCode).not.toHaveBeenCalled();
+  });
+
+  it('never asks Redis about a state that is not shaped like one of ours', async () => {
+    const res = await call('GET', '/callback', '?state=anything&code=c');
+    expect(res.headers.Location).toMatch(/buffer=failed$/);
+    expect(redisGet).not.toHaveBeenCalled();
+  });
+
+  it('clears the cookie once the flow is over', async () => {
+    redisGet.mockResolvedValue(pendingFlow());
+    exchangeCode.mockResolvedValue({ accessToken: 'a', refreshToken: 'r', expiresAt: new Date() });
+    const res = await call('GET', '/callback', `?state=${STATE}&code=c`);
+    expect(res.headers['Set-Cookie']).toMatch(/^unstream_buffer_flow=; .*Max-Age=0/);
+  });
+
   it('turns away a callback whose state nobody minted', async () => {
     redisGet.mockResolvedValue(null);
-    const res = await call('GET', '/callback', '?state=forged&code=c');
+    const res = await call('GET', '/callback', `?state=${'f'.repeat(43)}&code=c`);
     expect(res.headers.Location).toMatch(/buffer=expired$/);
     expect(exchangeCode).not.toHaveBeenCalled();
   });
@@ -247,10 +306,10 @@ describe('the organization', () => {
   });
 
   it('leaves it unchosen at connect when the account has several', async () => {
-    redisGet.mockResolvedValue({ userId: 'u1', verifier: 'v' });
+    redisGet.mockResolvedValue(pendingFlow());
     exchangeCode.mockResolvedValue({ accessToken: 'a', refreshToken: 'r', expiresAt: new Date() });
 
-    await call('GET', '/callback', '?state=s&code=c');
+    await call('GET', '/callback', `?state=${STATE}&code=c`);
     expect(saveBufferConnection).toHaveBeenCalledWith('u1', expect.anything(), null);
   });
 

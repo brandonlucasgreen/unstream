@@ -3,6 +3,7 @@
 // Supports tiered limits: anonymous (strict), free, pro, internal
 
 import { Ratelimit } from '@upstash/ratelimit';
+import { isCloudflareAddress } from '../lib/cloudflare-ips';
 import { Sentry } from '../lib/sentry';
 import { authenticateBearerFast, type ApiKeyInfo, type BearerUser } from './middleware';
 import { getRedis, reportRedisFailure } from './redis';
@@ -505,15 +506,49 @@ export async function checkSentryDedup(key: string, ttlSeconds: number): Promise
  * Extract client IP from Netlify function event headers.
  */
 export function getClientIp(headers: Record<string, string | undefined>): string {
-  // Prefer the platform's own header, which it overwrites on every request and a client
-  // therefore cannot spoof: `cf-connecting-ip` on Workers, Netlify's two before that. They are
-  // all listed because the Netlify site stays up through the cutover window for rollback, and
-  // because getting this wrong doesn't error — it collapses every visitor into one rate-limit
-  // bucket, which looks like working software until the first busy minute.
-  // `x-forwarded-for` last: it is client-supplied and only worth reading when nothing else answered.
-  return headers['cf-connecting-ip']
-    || headers['x-nf-client-connection-ip']
-    || headers['client-ip']
+  // Netlify's own header: the address that connected to Netlify. Netlify overwrites it on every
+  // request, so a caller cannot set it.
+  const connection = headers['x-nf-client-connection-ip'] || headers['client-ip'];
+  const viaCloudflare = headers['cf-connecting-ip'];
+
+  if (connection) {
+    // unstream.stream is proxied by Cloudflare, so for a visitor there `connection` is
+    // Cloudflare's address and the visitor's own is in `cf-connecting-ip`. That header is only
+    // Cloudflare's word when Cloudflare is who connected: the site also answers at its
+    // netlify.app address, outside Cloudflare, where a caller can type any `cf-connecting-ip`
+    // they like. Believing it there let anyone pick a fresh rate-limit bucket per request, which
+    // switched off every per-IP limit (search's daily quota, the tip checkout's, the Bandcamp
+    // sign-in check's). Found by the 2026-12-03 audit.
+    if (viaCloudflare && isCloudflareAddress(connection)) return viaCloudflare;
+    if (viaCloudflare) reportUnrecognisedCloudflareHeader(connection);
+    return connection;
+  }
+
+  // No Netlify header: not running on Netlify (`npm run dev`, a test). Nothing here is a
+  // security boundary, so read what there is. `x-forwarded-for` is client-supplied.
+  return viaCloudflare
     || headers['x-forwarded-for']?.split(',')[0]?.trim()
     || 'unknown';
+}
+
+let reportedUnrecognisedCloudflareHeader = false;
+
+/**
+ * A request named a visitor in `cf-connecting-ip` but didn't arrive from an address on
+ * Cloudflare's list. Usually someone calling the netlify.app address with a made-up header, which
+ * is handled (the header is ignored). But if Cloudflare has added a range that
+ * api/lib/cloudflare-ips.ts lacks, real visitors are being counted under Cloudflare's address and
+ * sharing a rate-limit bucket, and nothing else would say so. Once per container, since a
+ * scripted caller would otherwise send one report per request.
+ */
+function reportUnrecognisedCloudflareHeader(connection: string): void {
+  if (reportedUnrecognisedCloudflareHeader) return;
+  reportedUnrecognisedCloudflareHeader = true;
+  Sentry.captureMessage('cf-connecting-ip sent from an address not on the Cloudflare list', {
+    level: 'warning',
+    extra: {
+      connection,
+      hint: 'If this address is Cloudflare\'s, add its range to api/lib/cloudflare-ips.ts (https://www.cloudflare.com/ips/). If not, a caller reached the netlify.app address with a forged header, which was ignored.',
+    },
+  });
 }

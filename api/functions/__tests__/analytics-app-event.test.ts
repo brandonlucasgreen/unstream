@@ -57,4 +57,29 @@ describe('context', () => {
     await post({ event_type: 'search', app: 'web', context: { query: 'kid lightbulbs', search_kind: 'typed' } });
     expect(storedContext()).toEqual({ search_kind: 'typed' });
   });
+
+  // Anonymous, and every accepted value is stored: an unbounded string was an unbounded row.
+  it('drops an over-long string and a number that is not one', async () => {
+    await post({
+      event_type: 'page_view',
+      app: 'web',
+      context: { page: 'x'.repeat(201), platform: 'bandcamp', result_count: 'Infinity' },
+    });
+    expect(storedContext()).toEqual({ platform: 'bandcamp', result_count: 'Infinity' });
+  });
+
+  it('reads a context that is not an object as none, without throwing', async () => {
+    for (const context of [null, 'page', ['page'], 7]) {
+      mocks.mockInsert.mockClear();
+      const res = await post({ event_type: 'search', app: 'web', context });
+      expect(res.statusCode).toBe(204);
+      expect(storedContext()).toEqual({});
+    }
+  });
+
+  it('stores nothing for an event type or app that is not a string we know', async () => {
+    await post({ event_type: ['search'], app: 'web' });
+    await post({ event_type: 'search', app: { toString: 'web' } });
+    expect(mocks.mockInsert).not.toHaveBeenCalled();
+  });
 });

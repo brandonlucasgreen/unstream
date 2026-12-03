@@ -28,6 +28,7 @@ import {
   type ArtistLocation,
   type SocialPlatform,
   type MusicBrainzArea,
+  isOnDomain,
   parseSocialUrl,
   fetchDiscogsArtist,
   fetchOfficialSiteSocialLinks,
@@ -360,12 +361,12 @@ function readArtistRelations(relations: MusicBrainzRelation[]): ArtistRelations 
     if (rel.type === 'discogs') found.discogsUrl ??= url;
     // Most artists have a Wikidata relation rather than a Wikipedia one — MusicBrainz moved
     // to those years ago. lookupWikipedia resolves it to the English article.
-    if (rel.type === 'wikipedia' && url.includes('en.wikipedia.org')) found.wikipediaUrl ??= url;
+    if (rel.type === 'wikipedia' && isOnDomain(url, ['en.wikipedia.org'])) found.wikipediaUrl ??= url;
     if (rel.type === 'wikidata') found.wikidataUrl ??= url;
     if (PLATFORM_RELATION_TYPES.has(rel.type)) found.platformUrls.push(url);
 
     if (rel.type === 'social network' || rel.type === 'youtube') {
-      if (url.includes('linktr.ee')) {
+      if (isOnDomain(url, ['linktr.ee'])) {
         if (!found.linktreeUrl) console.log(`[MusicBrainz] Found Linktree: ${url}`);
         found.linktreeUrl ??= url;
         continue;

@@ -27,6 +27,7 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 import { getArtistProfileBySlug, getArtistReleases } from './db';
 import { isUrlHostnameAllowed } from './middleware';
+import { resolvesToPublicAddress, safeHostname } from './safe-fetch';
 import { Sentry, withSentry } from '../lib/sentry';
 import { endpoint, type EndpointResult, type PublicRequest } from './http/endpoint';
 import { PLATFORMS } from '../shared/platform-registry';
@@ -97,6 +98,11 @@ async function fetchCardImage(storedUrl: string): Promise<ImageResult> {
   // The stored URL can be one a claimed artist typed in (custom_image_url), so this check is
   // what stands between it and a request to anywhere.
   if (!isUrlHostnameAllowed(url)) return { missing: 'Image host not allowed' };
+  // The allowlist reads the name, and passes any host with a `faircamp` label; a name can
+  // resolve anywhere, so the addresses it resolves to have to be public too (safe-fetch.ts).
+  // "Failed", not "missing": a name that didn't resolve just now may tomorrow, and a failure
+  // isn't cached.
+  if (!(await resolvesToPublicAddress(safeHostname(url)))) return { failed: 'Image fetch failed' };
 
   let res: Response;
   try {
@@ -106,11 +112,13 @@ async function fetchCardImage(storedUrl: string): Promise<ImageResult> {
       redirect: 'error',
       signal: AbortSignal.timeout(IMAGE_TIMEOUT_MS),
     });
-  } catch (error) {
-    return { failed: `Image fetch failed: ${error instanceof Error ? error.message : String(error)}` };
+  } catch {
+    // One answer for every failure: this endpoint is anonymous, and the error's own text or
+    // the host's status code told a caller what was listening at an address they had chosen.
+    return { failed: 'Image fetch failed' };
   }
   if (res.status === 404 || res.status === 410) return { missing: 'Image not found' };
-  if (!res.ok) return { failed: `Image host returned ${res.status}` };
+  if (!res.ok) return { failed: 'Image fetch failed' };
 
   const bytes = new Uint8Array(await res.arrayBuffer());
   if (bytes.length > MAX_IMAGE_BYTES) return { missing: 'Image too large' };

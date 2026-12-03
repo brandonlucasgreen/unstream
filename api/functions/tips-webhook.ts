@@ -96,6 +96,42 @@ export async function handleEvent(client: SupabaseClient, evt: StripeEvent): Pro
   }
 }
 
+/**
+ * The goal a tip counts toward: the one named in the session's metadata, if it is this artist's
+ * and in this Stripe mode; otherwise none.
+ *
+ * Metadata is not only ours to write. The payment is on the artist's own Stripe account, where
+ * they can create a Checkout Session with any metadata they like, so a goal id from it was a way
+ * to credit a payment to ANOTHER artist's goal and move the progress bar on their page
+ * (2026-12-03 audit). tips-checkout.ts checks the goal when it creates a session; this is the
+ * same check at the point the money is recorded. The tip is still recorded without a goal: the
+ * payment was real.
+ */
+async function ownGoalId(
+  client: SupabaseClient,
+  goalId: string | null,
+  artistId: string,
+  livemode: boolean,
+): Promise<string | null> {
+  if (!goalId) return null;
+  const { data, error } = await client
+    .from('artist_goals')
+    .select('id')
+    .eq('id', goalId)
+    .eq('artist_id', artistId)
+    .eq('livemode', livemode)
+    .maybeSingle();
+  if (error) throw new Error(`artist_goals read failed: ${error.message}`);
+  if (!data) {
+    Sentry.captureMessage('[tips-webhook] tip named a goal that is not the artist’s', {
+      level: 'warning',
+      extra: { artistId, goalId },
+    });
+    return null;
+  }
+  return goalId;
+}
+
 async function recordCheckout(client: SupabaseClient, evt: StripeEvent, session: Obj): Promise<string> {
   const metadata = (session.metadata ?? {}) as Record<string, string>;
   if (metadata.unstream_kind !== 'one_off') return 'not an Unstream tip';
@@ -139,6 +175,7 @@ async function recordCheckout(client: SupabaseClient, evt: StripeEvent, session:
   }
 
   const fanUserId = str(metadata.unstream_fan_user_id);
+  const goalId = await ownGoalId(client, str(metadata.unstream_goal_id), artistId, evt.livemode);
 
   const { data: payment, error: insertError } = await client
     .from('tip_payments')
@@ -171,7 +208,7 @@ async function recordCheckout(client: SupabaseClient, evt: StripeEvent, session:
     artist_id: artistId,
     amount_cents: Math.min(amountCents, grossCents),
     source: 'checkout',
-    goal_id: str(metadata.unstream_goal_id),
+    goal_id: goalId,
     payment_id: paymentId,
   });
   if (entryError) throw new Error(`support_entries insert failed: ${entryError.message}`);

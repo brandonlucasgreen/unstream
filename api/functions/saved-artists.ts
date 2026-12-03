@@ -215,10 +215,34 @@ async function findExistingArtist(
   return exact || ciData;
 }
 
+const MAX_SAVED_NAME_LENGTH = 200;
+const MAX_SAVED_IMAGE_URL_LENGTH = 2000;
+const MAX_SAVED_NOTES_LENGTH = 5000;
+
+/** A client-supplied artist name, or undefined when it isn't a usable one. */
+export function cleanSavedName(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const name = value.replace(/[\x00-\x1F\x7F]/g, ' ').trim();
+  return name && name.length <= MAX_SAVED_NAME_LENGTH ? name : undefined;
+}
+
+/** A client-supplied artist photo address, or undefined unless it is an https URL. */
+export function cleanSavedImageUrl(value: unknown): string | undefined {
+  if (typeof value !== 'string' || value.length > MAX_SAVED_IMAGE_URL_LENGTH) return undefined;
+  try {
+    return new URL(value).protocol === 'https:' ? value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 async function handleSave(user: { userId: string; email: string }, body: Record<string, unknown>, client: ServiceClient): Promise<EndpointResult> {
   const artistSlug = (body.artistId as string) || (body.slug as string);
-  const artistName = body.name as string | undefined;
-  const artistImageUrl = body.imageUrl as string | undefined;
+  // The name and photo a client sends are stored only when we hold no row for the artist, and
+  // then they are what the fan's public /u/<handle> page shows for that save. So they are
+  // bounded here: a name is a short line of text, and a photo is an https address.
+  const artistName = cleanSavedName(body.name);
+  const artistImageUrl = cleanSavedImageUrl(body.imageUrl);
 
   if (!artistSlug) {
     await reportSavedArtistFailure('save-missing-artist-id', 'Save rejected — no artistId in the body', {
@@ -258,7 +282,7 @@ async function handleSave(user: { userId: string; email: string }, body: Record<
       artist_slug: slug,
       artist_name: name,
       artist_image_url: imageUrl,
-      notes: (body.notes as string) || null,
+      notes: typeof body.notes === 'string' && body.notes ? body.notes.slice(0, MAX_SAVED_NOTES_LENGTH) : null,
       last_modified: serverNow,
       // Clear tombstone if re-saving a previously-removed artist
       deleted: false,

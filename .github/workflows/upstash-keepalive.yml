@@ -16,6 +16,10 @@ on:
     - cron: '0 6 * * 1,4' # Mondays and Thursdays, 06:00 UTC
   workflow_dispatch:
 
+# This job only calls our own endpoint with curl: it never checks the repository out, so the
+# workflow's token needs nothing at all.
+permissions: {}
+
 jobs:
   ping:
     runs-on: ubuntu-latest

@@ -43,7 +43,7 @@ import {
 } from './buffer-db';
 import { canUseReleaseAutopost } from './release-autopost-access';
 import { Sentry, withSentry } from '../lib/sentry';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 
 /** Long enough to sign in to Buffer and approve, short enough that a leaked state is useless. */
 const FLOW_TTL_SECONDS = 600;
@@ -65,8 +65,38 @@ export function isAllowedReturnPath(path: unknown): path is string {
     && (path === DEFAULT_RETURN_PATH || /^\/promote\/[A-Za-z0-9_-]+(\/campaigns)?$/.test(path));
 }
 
-/** What /start keeps for the callback to redeem. */
-export interface PendingFlow { userId: string; verifier: string; returnTo?: string }
+/**
+ * What /start keeps for the callback to redeem. `browser` ties the flow to the browser that
+ * started it: the SHA-256 of a random value that browser alone holds, in FLOW_COOKIE.
+ */
+export interface PendingFlow { userId: string; verifier: string; browser: string; returnTo?: string }
+
+// The callback carries no sign-in, so without this nothing said the person approving at Buffer
+// was the person who pressed Connect. Anyone signed in could start a flow, send its Buffer
+// address to someone else, and have THAT person's Buffer account (their Instagram and Facebook
+// channels) saved to their own Unstream account when the other person approved (2026-12-03
+// audit). The cookie is set on the response to /start and sent back with the callback, which is
+// a top-level navigation from Buffer, so SameSite=Lax lets it through; a browser that never
+// called /start has no cookie and its callback is refused.
+export const FLOW_COOKIE = 'unstream_buffer_flow';
+
+/** The value stored against the flow: never the cookie itself. */
+export function flowBrowserHash(cookieValue: string): string {
+  return createHash('sha256').update(cookieValue).digest('hex');
+}
+
+/** The shape of a `state` /start mints (32 random bytes, base64url). Nothing else is looked up. */
+export const FLOW_STATE_PATTERN = /^[A-Za-z0-9_-]{43}$/;
+
+/**
+ * The Set-Cookie header for the flow cookie. An empty value clears it. Sent only to the callback
+ * path, never readable by page script, and Secure everywhere but `npm run dev` on http://localhost.
+ */
+export function flowCookieHeader(value: string): string {
+  const secure = (process.env.URL ?? 'https://unstream.stream').startsWith('https:') ? '; Secure' : '';
+  const maxAge = value ? FLOW_TTL_SECONDS : 0;
+  return `${FLOW_COOKIE}=${value}; Path=/api/me/buffer/callback; Max-Age=${maxAge}; HttpOnly; SameSite=Lax${secure}`;
+}
 
 /** The last path segment after `/buffer`: `start`, `organization`, `channels`, or `''` for the bare path. */
 function actionFrom(path: string, rawUrl: string | undefined): string {
@@ -143,12 +173,18 @@ async function handleRequest({ method, user, body, path, rawUrl }: SignedInReque
 
       const state = randomBytes(32).toString('base64url');
       const { verifier, challenge } = createPkcePair();
-      const flow: PendingFlow = { userId, verifier, ...(body.returnTo ? { returnTo: body.returnTo as string } : {}) };
+      const browserKey = randomBytes(32).toString('base64url');
+      const flow: PendingFlow = {
+        userId,
+        verifier,
+        browser: flowBrowserHash(browserKey),
+        ...(body.returnTo ? { returnTo: body.returnTo as string } : {}),
+      };
       await redis.set(flowKey(state), flow, { ex: FLOW_TTL_SECONDS });
 
       const authorizeUrl = buildAuthorizeUrl(state, challenge);
       if (!isUrlHostnameAllowed(authorizeUrl)) return respond(500, { error: 'Buffer auth host not allowed' });
-      return respond(200, { authorizeUrl });
+      return { status: 200, body: { authorizeUrl }, headers: { 'Set-Cookie': flowCookieHeader(browserKey) } };
     }
 
     if (method === 'POST' && action === 'channels') {

@@ -275,6 +275,9 @@ export interface ApiKeyInfo {
   ownerEmail: string;
 }
 
+/** The shape of every key api-key-generate.ts has issued. */
+const API_KEY_PATTERN = /^usk_[0-9a-f]{32}$/;
+
 /** How often an API key's last_used_at is refreshed. See the stamp in authenticateApiKey. */
 const API_KEY_LAST_USED_STAMP_MS = 60 * 60 * 1000;
 
@@ -287,13 +290,16 @@ export async function authenticateApiKey(
   apiKeyHeader: string | undefined,
 ): Promise<ApiKeyInfo | null> {
   if (!apiKeyHeader) return null;
+  // Only something shaped like a key we issue (api-key-generate.ts: "usk_" + 32 hex) is looked
+  // up. The lookup runs before any rate limit, so without this every request carrying any
+  // 12 characters in the header cost a database query.
+  if (!API_KEY_PATTERN.test(apiKeyHeader)) return null;
 
   const client = getClient();
   if (!client) return null;
 
   // Extract the prefix (first 12 chars: "usk_" + 8 hex) for lookup
   const prefix = apiKeyHeader.slice(0, 12);
-  if (prefix.length < 12) return null;
 
   // Hash the full key with SHA-256
   const keyHash = createHash('sha256').update(apiKeyHeader).digest('hex');

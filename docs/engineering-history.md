@@ -762,3 +762,68 @@ On 2026-09-28 Buffer rejected a Bluesky post for length, and the run still repor
 Instagram posts with no artist image were logged as drafts but actually scheduled, carrying the
 generic Unstream image. The run now exits non-zero when any post isn't sent, and the workflow
 still commits history after a partial failure.
+
+## The security audit of 2026-12-03
+
+Brandon asked for the whole codebase to be searched for vulnerabilities and for what was found to
+be fixed. Six read-only reviews ran side by side (authorization, outbound fetches, output
+encoding, the database, money and tokens, clients and CI), and each finding was then checked in
+the code, or against production's catalog, before anything was changed. What held up: no secret in
+the repository, every ownership check on a signed-in endpoint, the Stripe signature check, RLS on
+every table, and no function callable by the public key. What didn't, most serious first:
+
+- **Every per-IP rate limit could be skipped.** `getClientIp` read `cf-connecting-ip` first. That
+  is Cloudflare's word only on unstream.stream; the site also answers at its netlify.app address,
+  which the internal calls use precisely because it is outside Cloudflare, and there the header
+  is the caller's own. A new value per request was a new bucket per request. Now believed only
+  when the connecting address is in Cloudflare's published ranges (`api/lib/cloudflare-ips.ts`).
+- **A claim could be verified on an artist's real site without controlling it.** The link-back
+  check fell back to finding the address anywhere in the page's HTML, the claimant chose the path
+  and query, and "the artist's site" meant the hostname. So `realartist.com/?s=unstream.stream/a/x`
+  (a search page printing its query) verified instantly, as would a fan review on a Bandcamp
+  album. On shared hosts the first path segment was the identity, which made every Google Site
+  (`/view/…`) and YouTube channel (`/channel/…`) one site. The rules are in
+  `api/functions/CLAUDE.md`, "Claiming an artist"; anything short of them goes to review, so no
+  claimant is refused who would have been approved, only delayed.
+- **A verified claim could be renamed into another artist.** Name and address were free text
+  checked only against live slugs. A claimed row is shown first for an exact-name search, so the
+  cheapest possible claim could become a well-known name's first result with its own payment
+  links. A name another row has is now refused; any other real rename is pushed to the admin.
+  What that leaves: a name Unstream has no row for yet can still be taken, and is caught by a
+  person, not by code.
+- **The embed filter checked text the browser reads differently.** `https://evil.example&sol;.bandcamp.com/`
+  ends in `.bandcamp.com` as a string and is `evil.example/.bandcamp.com/` once HTML decodes
+  `&sol;`. The pasted `allow` attribute (camera, microphone) was copied through. The sanitizer now
+  writes back the parsed address, escaped, and filters `allow` to playback features.
+- **The Buffer callback didn't know whose browser it was in.** It carries no sign-in, so a
+  signed-in person could send their own flow's Buffer address to someone else and receive that
+  person's Buffer account. `/start` now sets a cookie the callback requires.
+- **Hidden releases were public through Supabase's API**, with the admin's notes on merge rules
+  and on a claimant's own claim. `20261203120000_close-unused-anon-reads.sql`.
+- Smaller: `curator-compose` posted to social accounts without the second sign-in step; the
+  email-change request had no daily cap and the old address was never told; the app-event beacon
+  stored strings of any length; a tip could name another artist's goal; scraped links were
+  classified by substring (`…?x=patreon.com` was "Patreon"); two Bandcamp fetches and the social
+  card image fetch skipped the resolved-address check; `safeFetch`'s timeout stopped at the
+  headers; the artist-name cache purge pasted the name into a Redis pattern; v1 answers were
+  CDN-cached without regard to the key they were for; the public calendar feed ignored `hidden`
+  on collection items.
+
+Decided against, with the reason, so they aren't re-proposed without a new one:
+
+- **Narrowing `connect-src` to this Supabase project.** With `'unsafe-inline'` in `script-src` it
+  stops nothing, and it would silently break sign-in the day a branch database or custom domain
+  is used.
+- **Checking a tip's PaymentIntent was created by our Connect application.** It would close the
+  rest of "an artist forges a tip record on their own Stripe account", but it could not be tested
+  without a Stripe key, and a wrong guess about that field would stop every tip being recorded.
+  The goal check, which needs no Stripe call, shipped instead.
+- **Confining `embed-bandcamp` to Bandcamp hosts.** Its header says why it isn't (Pro custom
+  domains); it goes through `safeFetch` and the strict limit, which now can't be skipped.
+
+Left for Brandon, because each changes what a person experiences or lives in a dashboard: moving
+sign-in to the PKCE flow (a magic link opened in a different browser would stop working), whether
+renames should wait for approval, the Supabase Auth settings (leaked-password protection, secure
+password and email change, the redirect allowlist), and Netlify's handling of secrets for deploy
+previews from forks.
+

@@ -63,4 +63,47 @@ describe('sanitizeEmbed', () => {
     const html = '<iframe style="width: calc(100vw); height: 120px" src="https://bandcamp.com/EmbeddedPlayer/album=1/"></iframe>';
     expect(sanitizeEmbed(html)).toContain('style="height: 120px"');
   });
+
+  // The embed is set as HTML in the browser, so the address that matters is the one the browser
+  // decodes. `&sol;` is "/" there, which turned an attacker's host into "a Bandcamp host" for a
+  // check that read the attribute as text (2026-12-03 audit).
+  it('rejects a host that only looks allowed until the browser decodes an entity', () => {
+    for (const entity of ['&sol;', '&quest;', '&bsol;', '&num;', '&#47;', '&#x2f;']) {
+      const html = `<iframe src="https://evil.example${entity}.bandcamp.com/x"></iframe>`;
+      expect(sanitizeEmbed(html), entity).toBeNull();
+    }
+    expect(sanitizeEmbed('<iframe src="https://user:pw@bandcamp.com/x"></iframe>')).toBeNull();
+  });
+
+  it('writes the parsed address back out escaped, so entities in a path stay literal', () => {
+    const html = '<iframe src="https://bandcamp.com/EmbeddedPlayer/x&sol;y?a=1&b=2"></iframe>';
+    const out = sanitizeEmbed(html);
+    expect(out).toContain('src="https://bandcamp.com/EmbeddedPlayer/x&amp;sol;y?a=1&amp;b=2"');
+  });
+
+  it('gives the same result when its own output is sanitized again (the read path does that)', () => {
+    const html = '<iframe src="https://w.soundcloud.com/player/?url=https%3A//api.soundcloud.com/tracks/1&color=%23ff5500" width="100%" height="166" allow="autoplay"></iframe>';
+    const once = sanitizeEmbed(html);
+    expect(once).toContain('&amp;color=%23ff5500');
+    expect(sanitizeEmbed(once)).toBe(once);
+  });
+
+  it('keeps only playback features from a pasted allow list', () => {
+    const html = '<iframe src="https://www.youtube.com/embed/abc" allow="accelerometer; autoplay; camera; microphone *; geolocation; display-capture; payment; encrypted-media"></iframe>';
+    const out = sanitizeEmbed(html) ?? '';
+    expect(out).toContain('allow="accelerometer; autoplay; encrypted-media"');
+    expect(out).not.toMatch(/camera|microphone|geolocation|display-capture|payment/);
+  });
+
+  it('drops the allow attribute when nothing on it is a playback feature', () => {
+    const html = '<iframe src="https://www.youtube.com/embed/abc" allow="camera; microphone"></iframe>';
+    expect(sanitizeEmbed(html)).not.toContain('allow=');
+  });
+
+  it('cannot be broken out of through width or height', () => {
+    const html = `<iframe src="https://www.youtube.com/embed/abc" width="1'><script>alert(1)</script>" height='2"onload="x'></iframe>`;
+    const out = sanitizeEmbed(html) ?? '';
+    expect(out).not.toContain('<script>');
+    expect(out.match(/<iframe/g)).toHaveLength(1);
+  });
 });

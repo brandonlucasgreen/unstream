@@ -100,7 +100,7 @@ function renderResultCard(result: SearchResult): string {
       ${result.imageUrl ? `<img src="${escapeHtml(result.imageUrl)}" alt="${name}" class="result-image" loading="lazy">` : ''}
       <div>
         <h2 class="result-name">${name} ${badge}</h2>
-        <span class="result-type">${result.type}</span>
+        <span class="result-type">${escapeHtml(String(result.type ?? ''))}</span>
       </div>
     </div>
     ${platformsHtml}
