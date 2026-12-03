@@ -33,7 +33,7 @@ vi.mock('src/services/auth', () => ({
       signInWithPassword: vi.fn(),
     },
   }),
-  waitForMagicLinkSession: vi.fn(),
+  handleSignInLink: vi.fn(async () => 'none'),
 }));
 
 function makeSession(accessToken: string, userMetadata: Record<string, unknown> = {}) {

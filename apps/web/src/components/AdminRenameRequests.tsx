@@ -6,7 +6,7 @@
 // site their claim was verified on. Approval checks again that the name and address are free,
 // keeps the old address working, and emails the artist; so does a decline, with the note.
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import * as Sentry from '@sentry/react';
 import { apiRequest } from '../services/api';
@@ -48,35 +48,42 @@ function Change({ request }: { request: RenameRequest }) {
   );
 }
 
+interface RenameLists {
+  pending: RenameRequest[];
+  decided: RenameRequest[];
+  error: string | null;
+}
+
+/** Both lists, or why they couldn't be read. Never throws. */
+async function readRenameRequests(token: string): Promise<RenameLists> {
+  try {
+    const data = await apiRequest<{ pending?: RenameRequest[]; decided?: RenameRequest[] }>(token, '/api/admin/renames', {
+      failureMessage: status => `Couldn’t load rename requests (${status})`,
+    });
+    return { pending: data.pending ?? [], decided: data.decided ?? [], error: null };
+  } catch (err) {
+    Sentry.captureException(err, { extra: { context: 'admin.renames.load' } });
+    return { pending: [], decided: [], error: err instanceof Error ? err.message : 'Couldn’t load rename requests.' };
+  }
+}
+
 export function AdminRenameRequests({ session }: { session: Session | null }) {
   const token = session?.access_token;
-  const [pending, setPending] = useState<RenameRequest[]>([]);
-  const [decided, setDecided] = useState<RenameRequest[]>([]);
-  const [loaded, setLoaded] = useState(false);
+  const [lists, setLists] = useState<RenameLists | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [notes, setNotes] = useState<Record<string, string>>({});
 
-  const load = useCallback(async () => {
-    if (!token) return;
-    try {
-      const data = await apiRequest<{ pending?: RenameRequest[]; decided?: RenameRequest[] }>(token, '/api/admin/renames', {
-        failureMessage: status => `Couldn’t load rename requests (${status})`,
-      });
-      setPending(data.pending ?? []);
-      setDecided(data.decided ?? []);
-      setError(null);
-    } catch (err) {
-      Sentry.captureException(err, { extra: { context: 'admin.renames.load' } });
-      setError(err instanceof Error ? err.message : 'Couldn’t load rename requests.');
-    } finally {
-      setLoaded(true);
-    }
-  }, [token]);
-
   useEffect(() => {
-    load();
-  }, [load]);
+    if (!token) return;
+    let cancelled = false;
+    readRenameRequests(token).then(result => {
+      if (cancelled) return;
+      setLists(result);
+      setError(result.error);
+    });
+    return () => { cancelled = true; };
+  }, [token]);
 
   async function decide(id: string, action: 'approve' | 'reject') {
     if (!token) return;
@@ -88,7 +95,9 @@ export function AdminRenameRequests({ session }: { session: Session | null }) {
         body: { action, requestId: id, reviewerNotes: notes[id]?.trim() || undefined },
         failureMessage: status => `Couldn’t ${action === 'approve' ? 'approve' : 'decline'} (${status})`,
       });
-      await load();
+      const result = await readRenameRequests(token);
+      setLists(result);
+      setError(result.error);
     } catch (err) {
       Sentry.captureException(err, { extra: { context: `admin.renames.${action}` } });
       setError(err instanceof Error ? err.message : 'Something went wrong.');
@@ -97,7 +106,8 @@ export function AdminRenameRequests({ session }: { session: Session | null }) {
     }
   }
 
-  if (!loaded) return null;
+  if (!lists) return null;
+  const { pending, decided } = lists;
 
   return (
     <section className="space-y-4">

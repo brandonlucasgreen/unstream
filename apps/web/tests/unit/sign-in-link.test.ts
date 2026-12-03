@@ -9,10 +9,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const exchangeCodeForSession = vi.fn();
 const captureMessage = vi.fn();
-const createClient = vi.fn((..._args: unknown[]) => ({ auth: { exchangeCodeForSession } }));
+const createClient = vi.fn<(url: string, key: string, options: unknown) => unknown>(() => ({ auth: { exchangeCodeForSession } }));
 
 vi.mock('@sentry/react', () => ({ captureMessage: (...args: unknown[]) => captureMessage(...args) }));
-vi.mock('@supabase/supabase-js', () => ({ createClient: (...args: unknown[]) => createClient(...args) }));
+vi.mock('@supabase/supabase-js', () => ({
+  createClient: (url: string, key: string, options: unknown) => createClient(url, key, options),
+}));
 
 vi.stubEnv('VITE_SUPABASE_URL', 'https://example.supabase.co');
 vi.stubEnv('VITE_SUPABASE_ANON_KEY', 'anon-key');

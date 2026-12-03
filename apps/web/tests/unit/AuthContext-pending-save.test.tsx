@@ -34,7 +34,7 @@ vi.mock('src/services/auth', () => ({
       signInWithPassword: vi.fn(),
     },
   }),
-  waitForMagicLinkSession: vi.fn(),
+  handleSignInLink: vi.fn(async () => 'none'),
 }));
 
 const session = {
