@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   mockCheckRateLimit: vi.fn(() => Promise.resolve({ limited: false })),
   mockGetClientIp: vi.fn(() => '127.0.0.1'),
   mockCacheDeleteByArtist: vi.fn(() => Promise.resolve()),
+  mockCacheDelete: vi.fn(() => Promise.resolve(true)),
   mockCaptureException: vi.fn(),
 }));
 
@@ -28,6 +29,7 @@ vi.mock('../ratelimit', () => ({
 }));
 vi.mock('../cache', () => ({
   cacheDeleteByArtist: mocks.mockCacheDeleteByArtist,
+  cacheDelete: mocks.mockCacheDelete,
 }));
 vi.mock('../../lib/sentry', () => ({
   withSentry: (handler: unknown) => handler,
@@ -148,6 +150,8 @@ describe('artist-profile DELETE (remove claim)', () => {
       expect.objectContaining({ match_confidence: 'unverified', source: 'auto' })
     );
     expect(mocks.mockCacheDeleteByArtist).toHaveBeenCalledWith('Example Artist');
+    // They leave /artists at once, not when the directory's hour-long cache runs out.
+    expect(mocks.mockCacheDelete).toHaveBeenCalledWith('artist-directory:claimed');
   });
 
   it('returns 409 and leaves the artist row alone when nothing was deleted', async () => {

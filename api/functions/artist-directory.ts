@@ -4,6 +4,7 @@ import { isDirectLink, readAllPages } from './db';
 import { cacheGetOrFetch } from './cache';
 import { PLATFORMS } from '../shared/platform-registry';
 import { endpoint, type EndpointResult, type PublicRequest } from './http/endpoint';
+import { ARTIST_DIRECTORY_CACHE_TAG, ARTIST_DIRECTORY_CLAIMED_KEY } from './purge-cache';
 
 /**
  * Platforms where a fan's money reaches the artist, derived from the registry rather than listed
@@ -51,17 +52,63 @@ async function readVerifiedArtists(supabase: SupabaseClient): Promise<KnownArtis
   return null;
 }
 
-/**
- * `.in()` on a list of primary keys, chunked.
- *
- * Two hazards in one call: PostgREST caps any response at 1,000 rows, and the id list travels in
- * the query string, so a few thousand ids is a 414 rather than a slow query. 200 keeps both away —
- * `id` is unique, so a 200-id chunk can match at most 200 rows and can never reach the row cap,
- * which is why the chunks below don't need paging on top of this.
- */
-const ID_CHUNK = 200;
+interface DirectoryArtist {
+  slug: string;
+  name: string;
+  imageUrl: string | null;
+}
 
+interface ClaimedProfileRow {
+  custom_image_url: string | null;
+  artists: { slug: string; name: string; image_url: string | null } | null;
+}
+
+/**
+ * Every claimed (verified-profile) artist, in one embedded read rather than profiles first and
+ * then their artists by id: that was two database round trips in a row on every uncached visit.
+ * Null when the read failed, which is never the same as "nobody has claimed a page".
+ */
+async function readClaimedArtists(supabase: SupabaseClient): Promise<DirectoryArtist[] | null> {
+  const result = await readAllPages<ClaimedProfileRow>(
+    (from, to) =>
+      supabase
+        .from('artist_profiles')
+        .select('custom_image_url, artists!inner(slug, name, image_url)')
+        .not('verified_at', 'is', null)
+        .range(from, to),
+    'claimed artist profiles'
+  );
+  if (!result.ok) return null;
+
+  return result.rows
+    .filter(row => row.artists)
+    .map(row => ({
+      slug: row.artists!.slug,
+      name: row.artists!.name,
+      imageUrl: row.custom_image_url || row.artists!.image_url || null,
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/**
+ * Browsers keep an answer five minutes. The CDN keeps it an hour, in Netlify's durable cache
+ * (one copy shared by every region, instead of one per region: at our traffic most visits used
+ * to land on a region with nothing cached and wait 1-1.5s for the database), and serves a stale
+ * copy instantly for a day while one background request refreshes it. The writes that change
+ * the claimed list purge the tag (invalidateArtistDirectory in purge-cache.ts); the known list
+ * tolerates the hour, as its Redis entry already does.
+ *
+ * `durable` is a Netlify directive, so this one is the Netlify-specific header; the edge
+ * functions' plain `CDN-Cache-Control` doesn't need it.
+ */
 const CACHE_HEADERS = {
+  'Cache-Control': 'public, max-age=300',
+  'Netlify-CDN-Cache-Control': 'public, durable, s-maxage=3600, stale-while-revalidate=86400',
+  'Cache-Tag': ARTIST_DIRECTORY_CACHE_TAG,
+};
+
+/** The aliases list is read once a week by an Action: the old five-minute window is plenty. */
+const ALIAS_CACHE_HEADERS = {
   'Cache-Control': 'public, max-age=300, s-maxage=300',
 };
 
@@ -112,7 +159,7 @@ async function handleRequest({ query }: PublicRequest): Promise<EndpointResult> 
     const aliases = result.rows
       .filter(row => row.alias && row.artists?.slug)
       .map(row => ({ alias: row.alias, slug: row.artists!.slug }));
-    return { status: 200, body: { aliases }, headers: CACHE_HEADERS };
+    return { status: 200, body: { aliases }, headers: ALIAS_CACHE_HEADERS };
   }
 
   if (query.scope === 'known') {
@@ -146,56 +193,21 @@ async function handleRequest({ query }: PublicRequest): Promise<EndpointResult> 
     return { status: 200, body: { artists }, headers: CACHE_HEADERS };
   }
 
-  // Fetch all verified (claimed) artist profiles — 128 today, so the paging is headroom rather
-  // than a live fix, but the failure mode is identical and invisible.
-  const profiles = await readAllPages<{ artist_id: string; custom_image_url: string | null }>(
-    (from, to) =>
-      supabase
-        .from('artist_profiles')
-        .select('artist_id, custom_image_url')
-        .not('verified_at', 'is', null)
-        .range(from, to),
-    'verified artist profiles'
+  // The default scope: claimed artists, behind /artists. Redis-cached for the same reasons as the
+  // known list, and cleared by every write that changes it (invalidateArtistDirectory), so the
+  // hour is only a ceiling. A failed read is never cached: it answers 500, which neither Redis
+  // nor the CDN keeps, and ArtistIndexPage retries it. It used to answer 200 with an empty list,
+  // which pinned a blank directory long after the error cleared.
+  const { data: artists } = await cacheGetOrFetch(
+    ARTIST_DIRECTORY_CLAIMED_KEY,
+    () => readClaimedArtists(supabase),
+    3600,
+    result => result !== null
   );
 
-  // A read failure is not "there are no claimed artists". This used to answer 200 with an empty
-  // list, which the Cache-Control above then pinned for five minutes — a blank directory served
-  // long after the transient error cleared. 5xx isn't cached, and ArtistIndexPage retries it.
-  if (!profiles.ok) {
+  if (!artists) {
     return { status: 500, body: { error: 'Failed to fetch artists' } };
   }
-
-  if (profiles.rows.length === 0) {
-    return { status: 200, body: { artists: [] }, headers: CACHE_HEADERS };
-  }
-
-  // Fetch artist details
-  const artistIds = profiles.rows.map(p => p.artist_id);
-  const artistRows: { id: string; name: string; slug: string; image_url: string | null }[] = [];
-
-  for (let i = 0; i < artistIds.length; i += ID_CHUNK) {
-    const { data, error } = await supabase
-      .from('artists')
-      .select('id, name, slug, image_url')
-      .in('id', artistIds.slice(i, i + ID_CHUNK));
-
-    if (error) {
-      return { status: 500, body: { error: 'Failed to fetch artists' } };
-    }
-    artistRows.push(...(data || []));
-  }
-
-  const customImageMap = new Map(
-    profiles.rows.filter(p => p.custom_image_url).map(p => [p.artist_id, p.custom_image_url])
-  );
-
-  const artists = artistRows
-    .map(a => ({
-      slug: a.slug,
-      name: a.name,
-      imageUrl: customImageMap.get(a.id) || a.image_url || null,
-    }))
-    .sort((a, b) => a.name.localeCompare(b.name));
 
   return { status: 200, body: { artists }, headers: CACHE_HEADERS };
 }

@@ -11,7 +11,16 @@
 // artist's release pages in a single call.
 
 import { getClient } from './db';
+import { cacheDelete } from './cache';
 import { isUrlHostnameAllowed } from './middleware';
+
+/**
+ * The artist directory (`/api/artist-directory`, behind `/artists` and `/known-artists`) is held
+ * an hour in Redis and an hour at the CDN, under this key and tag. That is only fine because the
+ * writes that change who is listed, or how, clear both: see invalidateArtistDirectory.
+ */
+export const ARTIST_DIRECTORY_CACHE_TAG = 'artist-directory';
+export const ARTIST_DIRECTORY_CLAIMED_KEY = 'artist-directory:claimed';
 
 /**
  * Fire the purge and report what happened, without ever throwing at the caller.
@@ -69,6 +78,18 @@ async function purgeNetlify(tags: string[], label: string): Promise<string | nul
  */
 export async function purgeArtistReleaseCaches(slug: string, label = 'PurgeCache'): Promise<void> {
   await purgeCacheTags([`artist-${slug}`, `artist-releases-${slug}`], label);
+}
+
+/**
+ * Clear the claimed-artist directory after a write that changes it: an artist verified, a claim
+ * removed, a name or photo changed. One Redis delete and one purge, per write, so a newly
+ * verified artist is listed within seconds instead of within the hour. Never throws, like the
+ * rest of this file.
+ */
+export async function invalidateArtistDirectory(label: string): Promise<void> {
+  // cacheDelete reports its own failures and never throws.
+  await cacheDelete(ARTIST_DIRECTORY_CLAIMED_KEY);
+  await purgeCacheTags([ARTIST_DIRECTORY_CACHE_TAG], label);
 }
 
 /**

@@ -19,7 +19,7 @@ import {
   type PendingRename,
 } from './artist-rename';
 import { Sentry, withSentry } from '../lib/sentry';
-import { purgeCacheTags } from './purge-cache';
+import { invalidateArtistDirectory, purgeCacheTags } from './purge-cache';
 import { buildLinkRows, DIVIDER_PLATFORM, type LinkEntry } from '../shared/link-dividers';
 import { safeEmbedStyle } from '../shared/embed-style';
 import { escapeHtml } from '../shared/html';
@@ -211,6 +211,10 @@ export async function purgeArtistCaches(artistName: string, slug: string): Promi
   // after the Cloudflare cutover, leaving an artist's own edit stale for the whole TTL.
   // `artist-page-${slug}` is purged nowhere else.
   await purgeCacheTags([`artist-${slug}`, `artist-page-${slug}`], 'Profile');
+
+  // The directory lists each claimed artist's name and photo, and a removed claim drops them.
+  // Cheaper to clear it on every edit than to work out which edits touched those.
+  await invalidateArtistDirectory('Profile');
 }
 
 // Removing a claim un-verifies the artist rather than deleting them. The artists row is public

@@ -3,10 +3,24 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const mocks = vi.hoisted(() => ({
   mockFrom: vi.fn(),
   mockCreateClient: vi.fn(() => ({ from: mocks.mockFrom })),
+  cacheGet: vi.fn(),
+  cacheSet: vi.fn(),
 }));
 
 vi.mock('@supabase/supabase-js', () => ({
   createClient: mocks.mockCreateClient,
+}));
+
+// A Redis that misses unless a test says otherwise, so the real cacheGetOrFetch runs and what it
+// writes can be checked. Never the real one: the environment may hold production credentials.
+vi.mock('../redis', () => ({
+  getRedis: () => ({ get: mocks.cacheGet, set: mocks.cacheSet }),
+  reportRedisFailure: vi.fn(),
+}));
+
+vi.mock('../ratelimit', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../ratelimit')>()),
+  checkRateLimit: vi.fn(async () => ({ limited: false })),
 }));
 
 import { handler } from '../artist-directory';
@@ -50,6 +64,8 @@ describe('artist-directory handler', () => {
   beforeEach(() => {
     vi.resetAllMocks();
     mocks.mockCreateClient.mockReturnValue({ from: mocks.mockFrom });
+    mocks.cacheGet.mockResolvedValue(null);
+    mocks.cacheSet.mockResolvedValue('OK');
     process.env.SUPABASE_URL = 'https://test.supabase.co';
     process.env.SUPABASE_SERVICE_KEY = 'service-key';
   });
@@ -184,72 +200,86 @@ describe('artist-directory handler', () => {
     expect(selects[selects.length - 1]).not.toContain('died_on');
   });
 
-  it('default scope lists claimed (verified profile) artists via the artist_profiles join', async () => {
-    mocks.mockFrom
-      .mockReturnValueOnce({
-        select: vi.fn(() => ({
-          not: vi.fn(() => cappedQuery([{ artist_id: 'a1', custom_image_url: null }])),
-        })),
-      })
-      .mockReturnValueOnce({
-        select: vi.fn(() => ({
-          in: vi.fn(() => Promise.resolve({
-            data: [{ id: 'a1', name: 'Kid Lightbulbs', slug: 'kid-lightbulbs', image_url: 'https://img/k.jpg' }],
-            error: null,
-          })),
-        })),
-      });
+  /** A claimed profile row as the embedded read returns it. */
+  function claimedProfile(slug: string, name: string, imageUrl: string | null, customImageUrl: string | null = null) {
+    return { custom_image_url: customImageUrl, artists: { slug, name, image_url: imageUrl } };
+  }
 
-    const res = await handler({ httpMethod: 'GET' });
-    expect(res.statusCode).toBe(200);
-    const body = JSON.parse(res.body);
-    expect(body.artists).toEqual([
-      { slug: 'kid-lightbulbs', name: 'Kid Lightbulbs', imageUrl: 'https://img/k.jpg' },
-    ]);
-    expect(mocks.mockFrom).toHaveBeenCalledWith('artist_profiles');
-    expect(mocks.mockFrom).toHaveBeenCalledWith('artists');
-  });
-
-  // Same cap on artist_profiles, plus the id list going into a query string: 1,150 claimed
-  // profiles must come back as 1,150 artists, fetched in bounded .in() chunks.
-  it('default scope pages the profile read and chunks the id lookup', async () => {
-    const profiles = Array.from({ length: 1150 }, (_, i) => ({
-      artist_id: `id-${String(i).padStart(4, '0')}`,
-      custom_image_url: null,
-    }));
-
-    const inCalls: string[][] = [];
-    mocks.mockFrom.mockImplementation((table: string) => {
-      if (table === 'artist_profiles') {
-        return { select: vi.fn(() => ({ not: vi.fn(() => cappedQuery(profiles)) })) };
-      }
-      return {
-        select: vi.fn(() => ({
-          in: vi.fn((column: string, ids: string[]) => {
-            expect(column).toBe('id');
-            inCalls.push(ids);
-            return Promise.resolve({
-              // Capped like the real thing, so an unchunked .in() over every id loses the tail.
-              data: ids.slice(0, CAP).map(id => ({
-                id,
-                name: `Artist ${id.slice(3)}`,
-                slug: `artist-${id.slice(3)}`,
-                image_url: null,
-              })),
-              error: null,
-            });
+  it('default scope lists claimed artists in one embedded read, sorted, custom photo first', async () => {
+    const selects: string[] = [];
+    mocks.mockFrom.mockReturnValue({
+      select: vi.fn((columns: string) => {
+        selects.push(columns);
+        return {
+          not: vi.fn((column: string) => {
+            expect(column).toBe('verified_at');
+            return cappedQuery([
+              claimedProfile('zola', 'Zola', null),
+              claimedProfile('kid-lightbulbs', 'Kid Lightbulbs', 'https://img/k.jpg', 'https://img/custom.jpg'),
+              claimedProfile('beths', 'The Beths', 'https://img/b.jpg'),
+            ]);
           }),
-        })),
-      };
+        };
+      }),
     });
 
     const res = await handler({ httpMethod: 'GET' });
     expect(res.statusCode).toBe(200);
-    expect(JSON.parse(res.body).artists).toHaveLength(1150);
+    expect(JSON.parse(res.body).artists).toEqual([
+      { slug: 'kid-lightbulbs', name: 'Kid Lightbulbs', imageUrl: 'https://img/custom.jpg' },
+      { slug: 'beths', name: 'The Beths', imageUrl: 'https://img/b.jpg' },
+      { slug: 'zola', name: 'Zola', imageUrl: null },
+    ]);
+    // One table, one select: profiles-then-artists was two database round trips per visit.
+    expect(mocks.mockFrom).toHaveBeenCalledTimes(1);
+    expect(mocks.mockFrom).toHaveBeenCalledWith('artist_profiles');
+    expect(selects).toEqual(['custom_image_url, artists!inner(slug, name, image_url)']);
+  });
 
-    // Every id asked about exactly once, and no chunk large enough to hit the cap or a 414.
-    expect(inCalls.flat()).toEqual(profiles.map(p => p.artist_id));
-    expect(Math.max(...inCalls.map(c => c.length))).toBeLessThanOrEqual(200);
+  it('default scope pages past the 1,000-row PostgREST cap instead of truncating', async () => {
+    const profiles = Array.from({ length: 1150 }, (_, i) =>
+      claimedProfile(`artist-${String(i).padStart(4, '0')}`, `Artist ${String(i).padStart(4, '0')}`, null),
+    );
+    mocks.mockFrom.mockReturnValue({ select: vi.fn(() => ({ not: vi.fn(() => cappedQuery(profiles)) })) });
+
+    const res = await handler({ httpMethod: 'GET' });
+    expect(res.statusCode).toBe(200);
+    expect(JSON.parse(res.body).artists).toHaveLength(1150);
+  });
+
+  it('default scope caches the list under its own key, and answers from it without the database', async () => {
+    mocks.mockFrom.mockReturnValue({
+      select: vi.fn(() => ({ not: vi.fn(() => cappedQuery([claimedProfile('zola', 'Zola', null)])) })),
+    });
+    await handler({ httpMethod: 'GET' });
+    expect(mocks.cacheSet).toHaveBeenCalledWith(
+      'artist-directory:claimed',
+      [{ slug: 'zola', name: 'Zola', imageUrl: null }],
+      { ex: 3600 },
+    );
+
+    mocks.mockFrom.mockClear();
+    mocks.cacheGet.mockResolvedValue([{ slug: 'cached', name: 'Cached', imageUrl: null }]);
+    const res = await handler({ httpMethod: 'GET' });
+    expect(JSON.parse(res.body).artists).toEqual([{ slug: 'cached', name: 'Cached', imageUrl: null }]);
+    expect(mocks.mockFrom).not.toHaveBeenCalled();
+  });
+
+  it('serves both lists from one durable, tagged CDN entry that a purge can clear', async () => {
+    mocks.mockFrom.mockReturnValue({
+      select: vi.fn(() => ({
+        not: vi.fn(() => cappedQuery([claimedProfile('zola', 'Zola', null)])),
+        eq: vi.fn(() => cappedQuery(verifiedArtists(1))),
+      })),
+    });
+
+    for (const scope of [undefined, 'known']) {
+      const res = await handler({ httpMethod: 'GET', queryStringParameters: scope ? { scope } : {} });
+      expect(res.statusCode).toBe(200);
+      expect(res.headers['Netlify-CDN-Cache-Control']).toBe('public, durable, s-maxage=3600, stale-while-revalidate=86400');
+      expect(res.headers['Cache-Tag']).toBe('artist-directory');
+      expect(res.headers['Cache-Control']).toBe('public, max-age=300');
+    }
   });
 
   it('default scope returns an uncacheable 500 when the profile read fails, not an empty list', async () => {
@@ -263,8 +293,11 @@ describe('artist-directory handler', () => {
 
     const res = await handler({ httpMethod: 'GET' });
     expect(res.statusCode).toBe(500);
-    // A 200 here would be cached for five minutes as "there are no claimed artists".
+    // A 200 here would be cached for an hour as "there are no claimed artists".
     expect(res.headers['Cache-Control']).toBeUndefined();
+    expect(res.headers['Netlify-CDN-Cache-Control']).toBeUndefined();
+    // And nothing went to Redis: a failed read is not a result.
+    expect(mocks.cacheSet).not.toHaveBeenCalled();
   });
 
   it('an unrecognized scope value falls back to the claimed (default) path', async () => {
