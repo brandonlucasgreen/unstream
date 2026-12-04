@@ -10,6 +10,7 @@ import {
   connectCustomDomain,
   createTrackedLink,
   disconnectCustomDomain,
+  setCustomDomainBranding,
   exportFanList,
   formatPlanPrice,
   getArtistPlan,
@@ -385,6 +386,18 @@ function CustomDomainSection({ slug, token }: { slug: string; token: string }) {
     }
   };
 
+  const setBranding = async (hideBranding: boolean) => {
+    setBusy(true);
+    setError(null);
+    try {
+      setState(await setCustomDomainBranding(token, slug, hideBranding));
+    } catch (err) {
+      setError(errorText(err, "Couldn't save that."));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const recheck = async () => {
     setBusy(true);
     setError(null);
@@ -419,6 +432,22 @@ function CustomDomainSection({ slug, token }: { slug: string; token: string }) {
           {!state.domain.live && (
             <DnsInstructions hostname={state.domain.hostname} target={state.cnameTarget} />
           )}
+          <label className="flex items-start gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={state.domain.hideBranding}
+              disabled={busy}
+              onChange={e => setBranding(e.target.checked)}
+              className="w-4 h-4 mt-0.5 rounded accent-accent-primary flex-shrink-0"
+            />
+            <span className="text-sm text-text-primary">
+              Hide Unstream branding
+              <span className="block text-xs text-text-muted">
+                Leaves Unstream's header, footer and name off your page and release pages on this domain, so it can
+                stand as your own website. Fans can still sign up to your list and reach your support links.
+              </span>
+            </span>
+          </label>
           {state.domain.errors.length > 0 && (
             <ul className="notice notice-warning list-disc pl-6 text-sm">
               {state.domain.errors.map(e => <li key={e}>{e}</li>)}

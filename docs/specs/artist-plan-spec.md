@@ -108,11 +108,31 @@ the site already sits behind: 100 hostnames are included and each one after that
   status on load and on "Check again"; one domain per artist.
 - `workers/custom-domains` is the fallback origin's Worker. For a custom host it asks
   `/api/custom-domain/resolve` which slug the host serves (live on Cloudflare and on the plan,
-  CDN-cached five minutes), serves the SPA's `index.html` at `/` with the slug injected, proxies
-  `/api/`, `/assets/` and root files to unstream.stream, and redirects every other path to the same
-  path on unstream.stream. The page's canonical URL stays on unstream.stream.
-- In custom-domain mode the SPA renders only the artist page; any other route leaves for
-  unstream.stream, and no service worker registers.
+  CDN-cached five minutes) and whether branding is on, then:
+  - `/` serves the artist page (`/a/<slug>`) with the slug injected;
+  - `/<release>` serves that release's page (`/a/<slug>/<release>`), only when the release
+    renderer drew it (its `X-Unstream-Page: release` header). A name with no release behind it
+    lands back on `/`, because the release page sends it to the artist page;
+  - `/a/<slug>` and `/a/<slug>/<release>` redirect to their place on the domain; any other `/a/`
+    path goes to unstream.stream;
+  - `/api/`, `/assets/` and files (icons, the release feeds) are proxied to unstream.stream;
+  - everything else redirects to the same path on unstream.stream.
+
+  On the pages it serves it rewrites links (`customDomainHref` in `api/shared/custom-domain.ts`):
+  the artist's own page and releases stay on the domain, every other site link goes to
+  unstream.stream. Canonical URLs stay on unstream.stream.
+- **Hide Unstream branding** (Brandon, 2026-12-04: artists should be able to "remove unstream
+  branding" to use the domain as their own website). A checkbox under the domain on `/plan/:slug`,
+  off by default, stored as `artist_custom_domains.hide_branding` and set with
+  `PUT /api/custom-domain`. With it on, the Worker drops the release pages' site header and footer,
+  the crawler artist page's header, footer and "Powered by Unstream" line, `og:site_name`, and
+  Unstream's name from titles; the SPA leaves out its `Header` and `Footer` and titles the page
+  with the artist's name alone. It only applies on the custom domain: unstream.stream/a/<slug>
+  keeps Unstream's chrome. The fan list signup still says it runs through Unstream, since that's
+  who holds the addresses. Trade-off, said to Brandon: an unbranded page is one fewer path for a
+  fan to find Unstream, so it stays a paid perk and off by default.
+- In custom-domain mode the SPA renders only the artist page; release links point at `/<release>`
+  (`releaseHref`), any other route leaves for unstream.stream, and no service worker registers.
 - When the plan ends the domain stops serving at once (resolve 404s, so the Worker redirects).
   The daily sweep (`custom-domain-sweep.ts`, GitHub workflow) notes the date, and removes the
   hostname from Cloudflare and the row 14 days later. Re-subscribing inside that window needs no

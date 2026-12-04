@@ -3,6 +3,7 @@
 //
 //   GET ?slug=            the domain and where it stands (re-read from Cloudflare until it's live)
 //   POST   { slug, hostname }   connect a domain (artist plan required; one per artist)
+//   PUT    { slug, hideBranding }   show or hide Unstream's header, footer and name on the domain
 //   DELETE { slug }             disconnect it: removed from Cloudflare at once
 //
 // The artist points a CNAME at the target this returns; Cloudflare then validates the hostname and
@@ -37,6 +38,7 @@ async function handleRequest({ method, user, query, body }: SignedInRequest): Pr
   try {
     if (method === 'GET') return respond(200, await readDomain(client, artistId));
     if (method === 'POST') return await connectDomain(client, artistId, user.userId, body.hostname);
+    if (method === 'PUT') return await setBranding(client, artistId, body.hideBranding);
     return await disconnectDomain(client, artistId);
   } catch (err) {
     Sentry.captureException(err, { extra: { context: `custom-domain.${method}` } });
@@ -56,6 +58,7 @@ function present(row: CustomDomainRow | null, onPlan: boolean) {
           // What the artist sees: waiting on their DNS, Cloudflare checking, live, or a problem.
           state: isDomainLive(row) ? 'live' : row.status === 'blocked' || row.status === 'moved' ? 'problem' : 'pending',
           errors: row.verification_errors ?? [],
+          hideBranding: row.hide_branding === true,
         }
       : null,
   };
@@ -116,6 +119,23 @@ async function connectDomain(client: SupabaseClient, artistId: string, userId: s
   return respond(200, present(row, true));
 }
 
+// A plan perk like the domain itself: without the plan the domain doesn't serve at all, so the
+// check here only stops a lapsed artist changing a setting that has no effect.
+async function setBranding(client: SupabaseClient, artistId: string, input: unknown) {
+  if (typeof input !== 'boolean') return respond(400, { error: 'hideBranding must be true or false' });
+  const row = await getCustomDomain(client, artistId);
+  if (!row) return respond(404, { error: 'Connect a domain first' });
+  if (!(await hasArtistPlan(client, artistId))) return respond(402, { error: 'Custom domains come with the artist plan' });
+  const { error } = await client
+    .from('artist_custom_domains')
+    .update({ hide_branding: input, updated_at: new Date().toISOString() })
+    .eq('artist_id', artistId);
+  if (error) throw new Error(`artist_custom_domains update failed: ${error.message}`);
+  // The resolve answer carries the setting; the Worker's own copy expires within five minutes.
+  await purgeCacheTags([`custom-domain-${row.hostname}`], 'CustomDomain');
+  return respond(200, present({ ...row, hide_branding: input }, true));
+}
+
 async function disconnectDomain(client: SupabaseClient, artistId: string) {
   const row = await getCustomDomain(client, artistId);
   if (!row) return respond(200, present(null, await hasArtistPlan(client, artistId)));
@@ -128,7 +148,7 @@ async function disconnectDomain(client: SupabaseClient, artistId: string) {
 
 export const handler = withSentry(endpoint({
   cors: 'account',
-  methods: ['GET', 'POST', 'DELETE'],
+  methods: ['GET', 'POST', 'PUT', 'DELETE'],
   auth: 'bearer',
   rateLimit: 'account',
   jsonBody: true,

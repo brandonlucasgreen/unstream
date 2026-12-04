@@ -13,8 +13,18 @@ Spec: `docs/specs/artist-plan-spec.md`, "Custom domains".
    `/api/custom-domain/resolve?host=` which artist the domain serves (cached five minutes), then:
    - `/` → the HTML of `unstream.stream/a/<slug>`, with `window.__UNSTREAM_CUSTOM_DOMAIN__` added to
      `<head>` so the app shows that artist's page at the root;
-   - `/api/*`, `/assets/*` and root files → fetched from unstream.stream at the same path;
+   - `/<release>` → the HTML of `unstream.stream/a/<slug>/<release>`, served only when the response
+     carries `X-Unstream-Page: release` (set by `api/edge/release-page.ts`); a redirect from it is
+     followed to its place on the domain, and anything else goes to unstream.stream;
+   - `/a/<slug>` and `/a/<slug>/<release>` → redirected to `/` and `/<release>`; other `/a/` paths
+     to unstream.stream;
+   - `/api/*`, `/assets/*` and files → fetched from unstream.stream at the same path;
    - any other path → a redirect to the same path on unstream.stream.
+
+   On every page it serves, links to the artist's page and releases are pointed at the domain and
+   other site links at unstream.stream. When the artist hides Unstream branding (resolve answers
+   `branding: false`), the site's header, footer, `og:site_name` and Unstream's name in titles come
+   out too.
 3. A domain that isn't live, or whose artist left the plan, redirects to unstream.stream.
 
 ## One-time setup (Brandon's, in Cloudflare)
@@ -44,4 +54,5 @@ Spec: `docs/specs/artist-plan-spec.md`, "Custom domains".
   others). Cloudflare's own A-record "apex proxying" is Enterprise-only.
 - The page keeps `unstream.stream/a/<slug>` as its canonical address, so search engines don't see two
   copies of it.
-- Links on the page to releases or other artists go to unstream.stream.
+- Links to other artists, search and sign-in go to unstream.stream.
+- The Worker isn't in `npm run verify`. Run `npm install && npm run typecheck` here before deploying.

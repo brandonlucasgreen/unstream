@@ -13,6 +13,7 @@ export interface CustomDomainRow {
   ssl_status: string | null;
   verification_errors: string[] | null;
   plan_ended_at: string | null;
+  hide_branding: boolean;
   created_at: string;
   updated_at: string;
 }
