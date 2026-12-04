@@ -37,6 +37,15 @@ Two more traps belong to `dev:fast`:
 - **The stale port.** `dev:fast` passes `--strictPort` on purpose; the `[dev]` block in `netlify.toml` says why removing it lets another checkout's leftover server answer everything.
 - **The shim is not the backend.** Only `dev:fast` uses `apps/web/server/`, whose search implementation has drifted. Editing `search-sources.ts` does not change what `dev:fast` returns; editing `apps/web/server/*` does not change production. Concretely, the shim's `/api/suggest` returns a hardcoded empty list where `npm run dev` returns real `artists` rows.
 
+### Reviewing through Rex
+
+The root `CLAUDE.md`, "Reviewing a change", says how Brandon looks at a change. What trips it up:
+
+- **Sign in with a password** in Rex's browser. A sign-in link opens in Mail or another browser, where PKCE can't finish it ("Sign-in, two-step verification and passkeys", below), and passkeys work only on unstream.stream.
+- **Writes are real** (production Supabase), so test in his own account or a test account.
+- **A taken port means another server is running.** If :8888 or :5173 is busy, another session's stack or a stale one holds it. Say so and stop it or ask; don't move ports (the stale port, above).
+- **No `allowedHosts` entry is needed.** Through Rex the browser still asks for `localhost`, so Vite's host check passes. Only opening it by a tailnet name (`*.ts.net`, `tailscale serve`) would need `server.allowedHosts`; don't add that unless he asks to share it that way.
+
 ## Tests
 
 Where the suites live and what CI runs is in the root `CLAUDE.md`, "Testing". For the tests here: Default environment is `node` — add `// @vitest-environment jsdom` atop a `.tsx` test needing a DOM. Both alias `src` → `apps/web/src`.
