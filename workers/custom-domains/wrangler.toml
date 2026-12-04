@@ -1,0 +1,10 @@
+# The custom-domains Worker (README.md). Deployed by hand with `npx wrangler deploy` from this
+# folder. Routes are set in the Cloudflare dashboard (README step 4), not here, so a deploy can never
+# capture unstream.stream's own traffic by accident.
+name = "unstream-custom-domains"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+workers_dev = false
+
+[vars]
+# UNSTREAM_ORIGIN = "https://unstream.stream"

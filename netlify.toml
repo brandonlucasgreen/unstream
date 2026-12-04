@@ -277,6 +277,53 @@
   to = "/.netlify/functions/tips-connect"
   status = 200
 
+# The artist plan (docs/specs/artist-plan-spec.md). The webhook and resolve lines sit above their
+# shorter siblings so the longer path wins.
+[[redirects]]
+  from = "/api/artist-plan/webhook"
+  to = "/.netlify/functions/artist-plan-webhook"
+  status = 200
+
+[[redirects]]
+  from = "/api/artist-plan"
+  to = "/.netlify/functions/artist-plan"
+  status = 200
+
+[[redirects]]
+  from = "/api/tracked-links"
+  to = "/.netlify/functions/tracked-links"
+  status = 200
+
+[[redirects]]
+  from = "/api/artist-fans"
+  to = "/.netlify/functions/artist-fans"
+  status = 200
+
+[[redirects]]
+  from = "/api/fan-list/signup"
+  to = "/.netlify/functions/fan-list-signup"
+  status = 200
+
+[[redirects]]
+  from = "/api/fan-list/confirm"
+  to = "/.netlify/functions/fan-list-confirm"
+  status = 200
+
+[[redirects]]
+  from = "/api/fan-list/unsubscribe"
+  to = "/.netlify/functions/fan-list-unsubscribe"
+  status = 200
+
+[[redirects]]
+  from = "/api/custom-domain/resolve"
+  to = "/.netlify/functions/custom-domain-resolve"
+  status = 200
+
+[[redirects]]
+  from = "/api/custom-domain"
+  to = "/.netlify/functions/custom-domain"
+  status = 200
+
 [[redirects]]
   from = "/api/tips/settings"
   to = "/.netlify/functions/tips-settings"

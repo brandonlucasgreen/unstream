@@ -39,7 +39,7 @@ vi.mock('src/components/Footer', () => ({
 
 // Mock analytics
 vi.mock('src/services/analytics', () => ({
-  analytics: { trackArtistPageView: vi.fn(), trackArtistLinkClick: vi.fn(), trackDownload: vi.fn() },
+  analytics: { trackArtistPageView: vi.fn(), trackTrackedLinkVisit: vi.fn(), trackArtistLinkClick: vi.fn(), trackDownload: vi.fn() },
 }));
 
 // Mock AuthContext

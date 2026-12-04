@@ -48,8 +48,12 @@ import { FLAGS_HASH_KEY as SHARED_FLAGS_HASH_KEY, flagIsOn } from '../shared/tip
  * musicbrainz-index.ts) instead of musicbrainz.org. Unlike the others it has no admin
  * exception: search requests carry no sign-in, so on means on for everyone. Turn it on only
  * once the index refresh has loaded the table (.github/workflows/mb-index-refresh.yml).
+ *
+ * `artistPlan` gates the paid artist plan end to end (docs/specs/artist-plan-spec.md): buying it,
+ * the plan page, the fan list and tracked links, and the free plan's 30-day analytics limit. Off,
+ * only the admin account sees any of it (`artistPlanOpenTo`), so no artist's analytics change.
  */
-export const FEATURE_FLAGS = ['tipsArtists', 'tipsFans', 'curatorPosts', 'releaseAutopost', 'imageCredits', 'mbIndex'] as const;
+export const FEATURE_FLAGS = ['tipsArtists', 'tipsFans', 'curatorPosts', 'releaseAutopost', 'imageCredits', 'mbIndex', 'artistPlan'] as const;
 
 export type FeatureFlag = (typeof FEATURE_FLAGS)[number];
 

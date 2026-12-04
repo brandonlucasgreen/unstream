@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { useState, useEffect } from 'react';
 import * as Sentry from '@sentry/react';
 import { useAuth } from '../contexts/AuthContext';
@@ -30,6 +31,11 @@ export interface AnalyticsData {
   clicksByPlatform: Record<string, number>;
   releaseViews: Array<{ title: string; slug: string; views: number }>;
   activity: ActivityItem[];
+  /**
+   * True when 90 days or all time was asked for and the artist isn't on the artist plan, so the
+   * totals are the last 30 days (`period` says so). Absent before the plan existed.
+   */
+  historyLimited?: boolean;
 }
 
 const PERIOD_LABELS: Record<Period, string> = {
@@ -110,6 +116,14 @@ export function ArtistAnalytics({ slug, onLoaded }: { slug: string; onLoaded?: (
           <SkeletonScreen label="Loading analytics">
             <StatTilesSkeleton />
           </SkeletonScreen>
+        )}
+
+        {data?.historyLimited && (
+          <p className="notice notice-info" role="status">
+            These are the last 30 days. Your history is kept, and the{' '}
+            <Link to={`/plan/${encodeURIComponent(slug)}`} className="text-link underline">artist plan</Link>{' '}
+            shows all of it.
+          </p>
         )}
 
         {data && (

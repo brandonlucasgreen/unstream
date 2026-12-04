@@ -481,6 +481,9 @@ export const ALLOWED_OUTBOUND_HOSTNAMES = new Set([
   // the dashboard are hosted pages the fan or artist's browser opens, never fetched server-side,
   // and there is no Stripe.js — see docs/specs/artist-patronage-spec.md §4.
   'api.stripe.com',
+  // Cloudflare's API, for the artist plan's custom domains (api/functions/cloudflare-saas.ts):
+  // custom hostnames on the unstream.stream zone. Constant host, checked like Stripe's.
+  'api.cloudflare.com',
   // Netlify's CDN purge API (api/functions/purge-cache.ts). Fetched at a constant URL, so there is
   // no host anything could redirect; listed and checked anyway, because that is what the other
   // constant-URL fetches here do (stripe.ts) and because this set is the

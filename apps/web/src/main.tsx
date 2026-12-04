@@ -20,6 +20,8 @@ import { StaleBuildBanner } from './components/StaleBuildBanner'
 import { PendingSaveNotice } from './components/PendingSaveNotice'
 import { RouteOrientation } from './components/RouteOrientation'
 import { SkipLink } from './components/SkipLink'
+import { customDomainSlug } from './customDomain'
+import { LeaveCustomDomain } from './components/LeaveCustomDomain'
 
 initSentry()
 
@@ -27,7 +29,11 @@ initSentry()
 // declined registration as an unhandled rejection. Guarded on PROD because the
 // plugin only emits /sw.js for a build, exactly as the injected script was — which
 // is also the only place the `api-cache` bucket being cleared here ever existed.
-if (import.meta.env.PROD) {
+// On an artist's custom domain (customDomain.ts) the app is that one page: no service worker,
+// whose cache would be the site's, and every other path is unstream.stream's.
+const customDomainArtist = customDomainSlug()
+
+if (import.meta.env.PROD && !customDomainArtist) {
   registerServiceWorker()
   clearApiResponseCache()
 }
@@ -47,6 +53,9 @@ const ArtistPromotePage = lazyWithRetry(() => import('./pages/ArtistPromotePage.
 const PromoteTabsLayout = lazyWithRetry(() => import('./components/PromoteTabs.tsx').then(m => ({ default: m.PromoteTabsLayout })))
 const PromoteCampaignsPage = lazyWithRetry(() => import('./pages/PromoteCampaignsPage.tsx').then(m => ({ default: m.PromoteCampaignsPage })))
 const PromoteAssetsPage = lazyWithRetry(() => import('./pages/PromoteAssetsPage.tsx').then(m => ({ default: m.PromoteAssetsPage })))
+const ArtistPlanPage = lazyWithRetry(() => import('./pages/ArtistPlanPage.tsx').then(m => ({ default: m.ArtistPlanPage })))
+const FanListConfirmPage = lazyWithRetry(() => import('./pages/FanListPage.tsx').then(m => ({ default: m.FanListConfirmPage })))
+const FanListLeavePage = lazyWithRetry(() => import('./pages/FanListPage.tsx').then(m => ({ default: m.FanListLeavePage })))
 const PromoteEmbedPage = lazyWithRetry(() => import('./pages/PromoteEmbedPage.tsx').then(m => ({ default: m.PromoteEmbedPage })))
 // One frame per page an artist manages from /my-artists, each knowing which page it is.
 const loadSettingsLayout = () => import('./pages/ArtistSettingsLayout.tsx')
@@ -55,6 +64,7 @@ const EditProfileLayout = lazyWithRetry(() => loadSettingsLayout().then(m => ({ 
 const ReleasesLayout = lazyWithRetry(() => loadSettingsLayout().then(m => ({ default: () => <m.ArtistSettingsLayout section="releases" /> })))
 const TipsLayout = lazyWithRetry(() => loadSettingsLayout().then(m => ({ default: () => <m.ArtistSettingsLayout section="tips" /> })))
 const PromoteLayout = lazyWithRetry(() => loadSettingsLayout().then(m => ({ default: () => <m.ArtistSettingsLayout section="promote" /> })))
+const PlanLayout = lazyWithRetry(() => loadSettingsLayout().then(m => ({ default: () => <m.ArtistSettingsLayout section="plan" /> })))
 const RedirectToReleases = lazyWithRetry(() => loadSettingsLayout().then(m => ({ default: () => <m.RedirectToSection to="releases" /> })))
 const RedirectToTips = lazyWithRetry(() => loadSettingsLayout().then(m => ({ default: () => <m.RedirectToSection to="tips" /> })))
 const RedirectToPromote = lazyWithRetry(() => loadSettingsLayout().then(m => ({ default: () => <m.RedirectToSection to="promote" /> })))
@@ -124,6 +134,12 @@ createRoot(document.getElementById('root')!).render(
           <ScrollToTop />
           <RouteOrientation />
           <Suspense fallback={<AppLoadingFallback />}>
+            {customDomainArtist ? (
+              <Routes>
+                <Route path="/" element={<ArtistPage />} />
+                <Route path="*" element={<LeaveCustomDomain />} />
+              </Routes>
+            ) : (
             <Routes>
               <Route path="/" element={<App />} />
               <Route path="/artist/:slug" element={<ArtistPage />} />
@@ -161,6 +177,14 @@ createRoot(document.getElementById('root')!).render(
                   <Route path="embed" element={<PromoteEmbedPage />} />
                 </Route>
               </Route>
+              {/* The artist plan (docs/specs/artist-plan-spec.md), behind the artistPlan flag. */}
+              <Route path="/plan/:slug" element={<PlanLayout />}>
+                <Route index element={<ArtistPlanPage />} />
+              </Route>
+              {/* The links in a fan-list email. They POST from the page, so a mail scanner opening
+                  the link can't confirm or unsubscribe anyone. */}
+              <Route path="/fan-list/confirm" element={<FanListConfirmPage />} />
+              <Route path="/fan-list/leave" element={<FanListLeavePage />} />
               <Route path="/artist-edit/:slug/releases" element={<RedirectToReleases />} />
               <Route path="/artist-edit/:slug/tips" element={<RedirectToTips />} />
               <Route path="/artist-edit/:slug/promote" element={<RedirectToPromote />} />
@@ -203,6 +227,7 @@ createRoot(document.getElementById('root')!).render(
               */}
               <Route path="*" element={<NotFoundPage />} />
             </Routes>
+            )}
           </Suspense>
         </BrowserRouter>
       </AuthProvider>

@@ -8,6 +8,7 @@ import { getClient } from './db';
 import { endpoint, type EndpointResult, type PublicRequest } from './http/endpoint';
 import { CURATED_PLATFORMS, SEARCH_ONLY_PLATFORMS } from './search-utils';
 import { RELEASE_VIEW_PREFIX, STREAMING_METRIC } from './artist-activity';
+import { LINK_CLICK_PREFIX, LINK_VISIT_PREFIX, TRACKED_LINK_CODE_REGEX } from '../shared/artist-plan';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -35,9 +36,19 @@ const VALID_SOURCE_IDS = new Set<string>([
 
 // Valid metrics (see artist-activity.ts for what each one means): 'search', 'streaming', 'view',
 // 'click:{valid_source_id}', and 'release_view:{release id}' — the last checked against the
-// artist below, since its id can't be checked against a fixed list.
+// artist below, since its id can't be checked against a fixed list. Tracked links (the artist
+// plan) add 'link:{code}' and 'link_click:{code}', checked the same way against the artist's own
+// live links.
+function trackedLinkCode(metric: string): string | null {
+  const code = metric.startsWith(LINK_CLICK_PREFIX) ? metric.slice(LINK_CLICK_PREFIX.length)
+    : metric.startsWith(LINK_VISIT_PREFIX) ? metric.slice(LINK_VISIT_PREFIX.length)
+    : null;
+  return code !== null && TRACKED_LINK_CODE_REGEX.test(code) ? code : null;
+}
+
 function isValidMetric(metric: string): boolean {
   if (metric === 'search' || metric === 'view' || metric === STREAMING_METRIC) return true;
+  if (trackedLinkCode(metric)) return true;
   if (metric.startsWith(RELEASE_VIEW_PREFIX)) return UUID_REGEX.test(metric.slice(RELEASE_VIEW_PREFIX.length));
   if (metric.startsWith('click:')) {
     const sourceId = metric.slice(6);
@@ -51,6 +62,11 @@ const slugCache = new Map<string, string>();
 
 // `${artistId}:${releaseId}` pairs already confirmed to belong together.
 const releaseOwnerCache = new Set<string>();
+
+// `${artistId}:${code}` tracked links already confirmed live. Briefly: an archived link stops
+// counting once warm instances forget it, which is soon enough for a count.
+const trackedLinkCache = new Map<string, number>();
+const TRACKED_LINK_CACHE_MS = 5 * 60 * 1000;
 
 // More slugs than any real search renders is abuse, not analytics.
 const MAX_BATCH_SLUGS = 24;
@@ -115,6 +131,25 @@ async function handleRequest({ body }: PublicRequest): Promise<EndpointResult> {
         .maybeSingle();
       if (!release) return { status: 204 };
       releaseOwnerCache.add(key);
+    }
+  }
+
+  // A tracked link must be one of this artist's live links, for the same reason.
+  const linkCode = trackedLinkCode(metric);
+  if (linkCode) {
+    if (ids.length !== 1) return { status: 204 };
+    const key = `${ids[0]}:${linkCode}`;
+    const seen = trackedLinkCache.get(key);
+    if (!seen || Date.now() - seen > TRACKED_LINK_CACHE_MS) {
+      const { data: link } = await client
+        .from('tracked_links')
+        .select('id')
+        .eq('artist_id', ids[0])
+        .eq('code', linkCode)
+        .is('archived_at', null)
+        .maybeSingle();
+      if (!link) return { status: 204 };
+      trackedLinkCache.set(key, Date.now());
     }
   }
 

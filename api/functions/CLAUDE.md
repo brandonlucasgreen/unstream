@@ -201,6 +201,10 @@ A Bandcamp import (`bandcamp-sync-background.ts`) writes a `collection_items` ro
 
 Matching is exact on `releases.match_key` via `releaseMatchKey`, the function that produced the column. **Use that one, never `normalizeForComparison`**: it strips to `[a-z0-9]`, so a title with no Latin characters normalizes to empty and can never match. A near-miss stays unlinked on purpose — a collection page asserts a specific person bought a specific record.
 
+## The artist plan
+
+$8 a month or $80 a year on Unstream's own Stripe account, not Connect (spec: `docs/specs/artist-plan-spec.md`). Behind the `artistPlan` flag, the admin always (`artistPlanOpenTo`). Who is on it is `hasArtistPlan` (`artist-plan-db.ts`): a row in `artist_plan_subscriptions` for the current Stripe mode whose status is active, trialing or past_due. The row is written only from Stripe's current state (`artist-plan-webhook.ts` re-reads the subscription for every event), so order and replays don't matter. What it gates: `fan-list-*` and `artist-fans.ts` (double opt-in, tokens kept as hashes, the signup answer never says whether an address is on a list), `tracked-links.ts` (counts are `link:` and `link_click:` rows in `artist_analytics`), the 30-day free analytics window in `analytics-stats.ts` (a read limit only, and only for accounts the plan is open to), and custom domains (`custom-domain*.ts`, `cloudflare-saas.ts`; served by `workers/custom-domains`, swept daily with a 14-day grace period). Direct support links stay free; never gate them.
+
 ## Artist patronage (tips)
 
 **Patronage (tips).** One-off tips through each artist's own Stripe account, live on `main` since #575 and open to artists since the `tipsArtists` and `tipsFans` flags went on (several artists have enrolled); see "Artist patronage (tips)" below. A fan's own tips are the **Tip History** section of `/settings` (`me-tips.ts`); `/tip/thanks` deep-links to `/settings#tips`.

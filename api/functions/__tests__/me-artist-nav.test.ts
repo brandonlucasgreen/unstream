@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   tipsOpenToArtist: vi.fn(),
   canUseReleaseAutopost: vi.fn(),
   canUseImageCredits: vi.fn(),
+  artistPlanOpenTo: vi.fn(),
 }));
 
 vi.mock('../db', () => ({ getClient: () => db.client }));
@@ -22,6 +23,7 @@ vi.mock('../ratelimit', () => ({
 vi.mock('../tips-db', () => ({ tipsOpenToArtist: mocks.tipsOpenToArtist }));
 vi.mock('../release-autopost-access', () => ({ canUseReleaseAutopost: mocks.canUseReleaseAutopost }));
 vi.mock('../image-credits-access', () => ({ canUseImageCredits: mocks.canUseImageCredits }));
+vi.mock('../artist-plan-db', () => ({ artistPlanOpenTo: mocks.artistPlanOpenTo }));
 vi.mock('../../lib/sentry', () => ({ withSentry: (h: unknown) => h, Sentry: { captureException: vi.fn() } }));
 
 import { handler } from '../me-artist-nav';
@@ -45,7 +47,7 @@ describe('me-artist-nav', () => {
 
   it('answers a fan with no artists, without reading any flag', async () => {
     db.tables.artist_profiles = [];
-    expect((await get()).body).toEqual({ artists: [], tips: false, promote: false, imageCredits: false });
+    expect((await get()).body).toEqual({ artists: [], tips: false, promote: false, imageCredits: false, plan: false });
     expect(mocks.tipsOpenToArtist).not.toHaveBeenCalled();
     expect(mocks.canUseReleaseAutopost).not.toHaveBeenCalled();
     expect(mocks.canUseImageCredits).not.toHaveBeenCalled();
@@ -69,8 +71,10 @@ describe('me-artist-nav', () => {
     mocks.tipsOpenToArtist.mockResolvedValue(true);
     mocks.canUseReleaseAutopost.mockResolvedValue(true);
     mocks.canUseImageCredits.mockResolvedValue(true);
+    mocks.artistPlanOpenTo.mockResolvedValue(true);
     const { body } = await get();
-    expect(body).toMatchObject({ tips: true, promote: true, imageCredits: true });
+    expect(body).toMatchObject({ tips: true, promote: true, imageCredits: true, plan: true });
+    expect(mocks.artistPlanOpenTo).toHaveBeenCalledWith('artist@example.com');
     expect(mocks.tipsOpenToArtist).toHaveBeenCalledWith('artist@example.com');
     expect(mocks.canUseReleaseAutopost).toHaveBeenCalledWith('artist@example.com');
     expect(mocks.canUseImageCredits).toHaveBeenCalledWith('artist@example.com');

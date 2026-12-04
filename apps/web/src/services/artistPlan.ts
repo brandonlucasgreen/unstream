@@ -1,0 +1,184 @@
+// Client for the artist plan (docs/specs/artist-plan-spec.md): the plan and its billing
+// (/api/artist-plan), the fan list (/api/artist-fans), tracked links (/api/tracked-links) and the
+// custom domain (/api/custom-domain). Every call is the signed-in owner's; the server decides
+// whether the plan is open to them (the `artistPlan` flag, the admin always).
+
+import { ApiError, apiRequest, type ApiRequestOptions } from './api';
+
+export type PlanInterval = 'month' | 'year';
+
+export interface ArtistPlanState {
+  /** Whether the plan is open to this account at all (flag or admin). */
+  open: boolean;
+  /** Whether billing is set up on the server (both prices configured). */
+  available: boolean;
+  artistName: string;
+  livemode?: boolean;
+  active?: boolean;
+  /** True when someone else on this page started the plan, so only they can manage billing. */
+  foreignSubscription?: boolean;
+  plan?: {
+    status: string;
+    interval: PlanInterval | null;
+    currentPeriodEnd: string | null;
+    cancelAtPeriodEnd: boolean;
+  } | null;
+  prices?: { monthCents: number; yearCents: number };
+}
+
+export interface FanListState {
+  onPlan: boolean;
+  confirmed: number;
+  pending: number;
+  fans: Array<{ id: string; email: string; source: 'artist_page' | 'release_page'; joinedAt: string | null }>;
+}
+
+export interface TrackedLink {
+  id: string;
+  code: string;
+  label: string;
+  url: string;
+  createdAt: string;
+  visits: number;
+  clicks: number;
+}
+
+export interface CustomDomainState {
+  /** Whether custom domains are set up on the server (Cloudflare configured). */
+  available: boolean;
+  cnameTarget: string;
+  onPlan: boolean;
+  domain: {
+    hostname: string;
+    live: boolean;
+    state: 'live' | 'pending' | 'problem';
+    errors: string[];
+    /** Unstream's header, footer and name left off the pages on this domain. */
+    hideBranding: boolean;
+  } | null;
+}
+
+export class ArtistPlanApiError extends Error {
+  readonly status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
+async function call<T>(token: string, url: string, options: ApiRequestOptions = {}): Promise<T> {
+  try {
+    return await apiRequest<T>(token, url, options);
+  } catch (err) {
+    if (!(err instanceof ApiError)) throw err;
+    const { error } = err.body as { error?: string };
+    throw new ArtistPlanApiError(error ?? `HTTP ${err.status}`, err.status);
+  }
+}
+
+const q = (slug: string) => `slug=${encodeURIComponent(slug)}`;
+
+/** Whether the plan page and menu item show for this account. */
+export async function getArtistPlanOpen(token: string): Promise<boolean> {
+  const { open } = await call<{ open: boolean }>(token, '/api/artist-plan?summary=1');
+  return open;
+}
+
+export function getArtistPlan(token: string, slug: string): Promise<ArtistPlanState> {
+  return call(token, `/api/artist-plan?${q(slug)}`);
+}
+
+/** A Stripe Checkout address to send the artist to. */
+export async function startPlanCheckout(token: string, slug: string, interval: PlanInterval): Promise<string> {
+  const { url } = await call<{ url: string }>(token, '/api/artist-plan', { method: 'POST', body: { slug, action: 'checkout', interval } });
+  return url;
+}
+
+/** A Stripe customer portal address: change card, switch interval, cancel. */
+export async function openPlanPortal(token: string, slug: string): Promise<string> {
+  const { url } = await call<{ url: string }>(token, '/api/artist-plan', { method: 'POST', body: { slug, action: 'portal' } });
+  return url;
+}
+
+export function getFanList(token: string, slug: string): Promise<FanListState> {
+  return call(token, `/api/artist-fans?${q(slug)}`);
+}
+
+export function removeFan(token: string, slug: string, id: string): Promise<{ ok: true }> {
+  return call(token, '/api/artist-fans', { method: 'DELETE', body: { slug, id } });
+}
+
+/** The confirmed list as CSV text, for a download. */
+export async function exportFanList(token: string, slug: string): Promise<string> {
+  const res = await fetch(`/api/artist-fans?${q(slug)}&format=csv`, { headers: { Authorization: `Bearer ${token}` } });
+  if (!res.ok) throw new ArtistPlanApiError(`Couldn't export the list (${res.status})`, res.status);
+  return res.text();
+}
+
+export async function getTrackedLinks(token: string, slug: string): Promise<TrackedLink[]> {
+  const { links } = await call<{ links: TrackedLink[] }>(token, `/api/tracked-links?${q(slug)}`);
+  return links;
+}
+
+export async function createTrackedLink(token: string, slug: string, label: string): Promise<TrackedLink[]> {
+  const { links } = await call<{ links: TrackedLink[] }>(token, '/api/tracked-links', { method: 'POST', body: { slug, label } });
+  return links;
+}
+
+export async function archiveTrackedLink(token: string, slug: string, id: string): Promise<TrackedLink[]> {
+  const { links } = await call<{ links: TrackedLink[] }>(token, '/api/tracked-links', { method: 'DELETE', body: { slug, id } });
+  return links;
+}
+
+export function getCustomDomain(token: string, slug: string): Promise<CustomDomainState> {
+  return call(token, `/api/custom-domain?${q(slug)}`);
+}
+
+export function connectCustomDomain(token: string, slug: string, hostname: string): Promise<CustomDomainState> {
+  return call(token, '/api/custom-domain', { method: 'POST', body: { slug, hostname } });
+}
+
+export function setCustomDomainBranding(token: string, slug: string, hideBranding: boolean): Promise<CustomDomainState> {
+  return call(token, '/api/custom-domain', { method: 'PUT', body: { slug, hideBranding } });
+}
+
+export function disconnectCustomDomain(token: string, slug: string): Promise<CustomDomainState> {
+  return call(token, '/api/custom-domain', { method: 'DELETE', body: { slug } });
+}
+
+/** "$8" or "$80", from cents. */
+export function formatPlanPrice(cents: number): string {
+  return `$${(cents / 100).toFixed(cents % 100 === 0 ? 0 : 2)}`;
+}
+
+/** The fan-facing public endpoints: no sign-in. */
+export async function joinFanList(slug: string, email: string, releaseId?: string): Promise<void> {
+  const res = await fetch('/api/fan-list/signup', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ slug, email, ...(releaseId ? { releaseId } : {}) }),
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({})) as { error?: string };
+    throw new ArtistPlanApiError(body.error ?? "Couldn't join right now. Try again.", res.status);
+  }
+}
+
+export async function confirmFanList(token: string): Promise<{ artistName: string; slug: string }> {
+  return postToken<{ artistName: string; slug: string }>('/api/fan-list/confirm', token);
+}
+
+export async function leaveFanList(token: string): Promise<{ artistName: string }> {
+  return postToken<{ artistName: string }>('/api/fan-list/unsubscribe', token);
+}
+
+async function postToken<T>(path: string, token: string): Promise<T> {
+  const res = await fetch(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token }),
+  });
+  const body = await res.json().catch(() => ({})) as T & { error?: string };
+  if (!res.ok) throw new ArtistPlanApiError(body.error ?? `HTTP ${res.status}`, res.status);
+  return body;
+}
