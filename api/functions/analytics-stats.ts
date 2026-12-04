@@ -9,6 +9,8 @@ import { isLiveMode } from './stripe';
 import { keptAfterRefund } from '../shared/tips';
 import { buildActivity, summarizeAnalytics, RELEASE_VIEW_PREFIX, type AnalyticsRow } from './artist-activity';
 import { endpoint, type EndpointResult, type SignedInRequest } from './http/endpoint';
+import { artistPlanOpenTo, hasArtistPlan } from './artist-plan-db';
+import { FREE_ANALYTICS_DAYS } from '../shared/artist-plan';
 
 /** How far back the activity list reaches, whatever period the totals cover (Brandon, 2026-11-08). */
 const ACTIVITY_DAYS = 30;
@@ -65,9 +67,23 @@ async function handleRequest({ user, query }: SignedInRequest): Promise<Endpoint
     return { status: 403, body: { error: 'Not authorized to view analytics for this artist' } };
   }
 
-  const periodSince = period === 'all'
+  // The free plan reads the last 30 days (docs/specs/artist-plan-spec.md). A read limit, not a
+  // delete: the artist plan shows the whole history again. Only applied to an account the plan is
+  // open to, so with the `artistPlan` flag off nobody but the admin sees a change. A failed plan
+  // read leaves the history visible rather than hiding it by mistake.
+  let historyLimited = false;
+  if ((period === '90d' || period === 'all') && await artistPlanOpenTo(user.email)) {
+    try {
+      historyLimited = !(await hasArtistPlan(client, artist.id));
+    } catch (err) {
+      Sentry.captureException(err, { extra: { context: 'analytics-stats.plan', slug } });
+    }
+  }
+  const effectivePeriod = historyLimited ? `${FREE_ANALYTICS_DAYS}d` : period;
+
+  const periodSince = effectivePeriod === 'all'
     ? '1970-01-01'
-    : isoDay(period === '7d' ? 7 : period === '30d' ? 30 : 90);
+    : isoDay(effectivePeriod === '7d' ? 7 : effectivePeriod === '30d' ? 30 : 90);
   const activitySince = isoDay(ACTIVITY_DAYS);
   const readSince = periodSince < activitySince ? periodSince : activitySince;
 
@@ -194,7 +210,9 @@ async function handleRequest({ user, query }: SignedInRequest): Promise<Endpoint
       },
       body: {
         artistName: artist.name,
-        period,
+        period: effectivePeriod,
+        // True when the period asked for reached past the free plan's 30 days and was cut to them.
+        historyLimited,
         totals: summary.totals,
         // All-time, not the period's: how many fans follow you now.
         fans: {

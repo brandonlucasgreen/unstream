@@ -182,6 +182,7 @@ export function Header() {
     releases: 'Releases',
     tips: 'Tips',
     promote: 'Promote',
+    plan: 'Artist plan',
   });
 
   // Shared by the inline desktop nav and the mobile hamburger menu, so new

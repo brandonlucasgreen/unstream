@@ -14,6 +14,7 @@ import { mainLinkDividerIndexes } from '../shared/link-dividers';
 import { sanitizeEmbed } from './artist-profile';
 import { getGoals, getTipsLiveSlugs } from './tips-db';
 import { getFeatureFlag } from './feature-flags';
+import { hasArtistPlan } from './artist-plan-db';
 import { groupLinksIntoSections, resolveSectionOrder, type PageSectionKey } from '../shared/page-sections';
 import { SearchTimer } from './search-timing';
 import { endpoint, type EndpointResult, type PublicRequest } from './http/endpoint';
@@ -187,7 +188,10 @@ async function handleRequest({ query, rateLimitMs }: PublicRequest): Promise<End
   // fetching them.
   const [{ releases, total: releaseCount }, tipsLive] = await Promise.all([releasesRead, tipsLiveRead]);
   const tipsEnabled = tipsLive?.has(artistRow.slug) ?? false;
-  const goals = tipsEnabled ? await timer.time('goals', readOpenGoals(artistRow.id)) : [];
+  const [goals, fanList] = await Promise.all([
+    tipsEnabled ? timer.time('goals', readOpenGoals(artistRow.id)) : Promise.resolve([]),
+    isClaimed ? timer.time('plan', readFanListOpen(artistRow.id)) : Promise.resolve(false),
+  ]);
 
   // "from $8 · ≈$6.80 to artist", and the platforms ordered artist-paying-first.
   //
@@ -248,6 +252,9 @@ async function handleRequest({ query, rateLimitMs }: PublicRequest): Promise<End
     bandcampFriday: bcFriday,
     // Tip links to /tip/{slug} when true. Goals only while taking tips.
     tips: { enabled: tipsEnabled, goals },
+    // The artist plan's fan list form (docs/specs/artist-plan-spec.md): shown while the artist is
+    // on the plan. The webhook purges this page's cache when that changes.
+    fanList,
   };
 
   return {
@@ -263,6 +270,18 @@ async function handleRequest({ query, rateLimitMs }: PublicRequest): Promise<End
     },
   };
 }
+/** Whether the fan list form shows. Decoration too: a failed read shows no form. */
+async function readFanListOpen(artistId: string): Promise<boolean> {
+  const client = getClient();
+  if (!client) return false;
+  try {
+    return await hasArtistPlan(client, artistId);
+  } catch (err) {
+    Sentry.captureException(err, { extra: { context: 'artist-page.fanList' } });
+    return false;
+  }
+}
+
 /** Open goals for the page. Decoration: a failed read shows none rather than failing the page. */
 async function readOpenGoals(artistId: string) {
   const client = getClient();

@@ -9,10 +9,12 @@ import { LoadErrorCard } from '../components/LoadErrorCard';
 import { RichArtistProfile } from '../components/RichArtistProfile';
 import { UnclaimedQuietCard } from '../components/UnclaimedQuietCard';
 import { AdminCatalogButton } from '../components/AdminCatalogButton';
+import { FanListSignup } from '../components/FanListSignup';
 import { analytics } from '../services/analytics';
 import { useAuth } from '../contexts/AuthContext';
 import type { ArtistPagePayload } from '../types/artist-page';
 import { pageTitle } from '../data/seo';
+import { customDomainSlug } from '../customDomain';
 
 // Opens only when a signed-out visitor presses Save; this page is in the entry chunk.
 const LoginInterstitial = lazy(() =>
@@ -20,7 +22,9 @@ const LoginInterstitial = lazy(() =>
 );
 
 export function ArtistPage() {
-  const { slug } = useParams<{ slug: string }>();
+  // On an artist's custom domain the page is at `/`, with no slug in the path (customDomain.ts).
+  const params = useParams<{ slug: string }>();
+  const slug = params.slug ?? customDomainSlug() ?? undefined;
   const [searchParams, setSearchParams] = useSearchParams();
   // `?claimed` arrives from the claim-approved emails and opens the "put it in your bio" card.
   // Read once, then dropped from the address bar, so an artist who copies the page's address from
@@ -78,6 +82,12 @@ export function ArtistPage() {
   useEffect(() => {
     if (slug) analytics.trackArtistPageView(slug);
   }, [slug]);
+
+  // A tracked link (`?l=<code>`, the artist plan) counts this visit and its store clicks.
+  const trackedLink = searchParams.get('l');
+  useEffect(() => {
+    if (slug) analytics.trackTrackedLinkVisit(slug, trackedLink);
+  }, [slug, trackedLink]);
 
   useEffect(() => {
     if (payload?.artist.name) {
@@ -153,6 +163,9 @@ export function ArtistPage() {
               isSaved={isSaved}
               disabledSave={!artistId}
             />
+          )}
+          {payload?.fanList && payload.profile?.verifiedAt && slug && (
+            <FanListSignup slug={slug} artistName={artistName} />
           )}
           {/* Renders nothing unless a signed-in admin is looking. */}
           {artistUuid && <AdminCatalogButton artistId={artistUuid} />}

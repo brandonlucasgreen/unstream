@@ -1,5 +1,5 @@
 // GET /api/me/artist-nav — what the header's artist menu needs: the artists this account has a
-// verified claim on, and whether Tips and Promote are open to it.
+// verified claim on, and whether Tips, Promote and the artist plan are open to it.
 //
 // The menu lists, per artist, Analytics, View page, Edit profile, Releases, Tips and Promote
 // (Brandon, 2026-11-08). Tips and Promote are behind flags, and only the server reads flags, so
@@ -17,6 +17,7 @@ import { endpoint, type EndpointResult, type SignedInRequest } from './http/endp
 import { tipsOpenToArtist } from './tips-db';
 import { canUseReleaseAutopost } from './release-autopost-access';
 import { canUseImageCredits } from './image-credits-access';
+import { artistPlanOpenTo } from './artist-plan-db';
 
 async function handleRequest({ user }: SignedInRequest): Promise<EndpointResult> {
   const client = getClient();
@@ -37,16 +38,18 @@ async function handleRequest({ user }: SignedInRequest): Promise<EndpointResult>
       .map(artist => ({ name: artist.name, slug: artist.slug }));
 
     // A fan with no artist gets no menu, so the flag reads would be wasted on them.
-    if (artists.length === 0) return { status: 200, body: { artists, tips: false, promote: false, imageCredits: false } };
+    if (artists.length === 0) return { status: 200, body: { artists, tips: false, promote: false, imageCredits: false, plan: false } };
 
     // imageCredits isn't a menu item: the Edit page reads it here, to know whether to offer a
     // photo credit, rather than ask the server again on every visit.
-    const [tips, promote, imageCredits] = await Promise.all([
+    // plan: the artist plan's page (/plan/:slug), behind the `artistPlan` flag.
+    const [tips, promote, imageCredits, plan] = await Promise.all([
       tipsOpenToArtist(user.email),
       canUseReleaseAutopost(user.email),
       canUseImageCredits(user.email),
+      artistPlanOpenTo(user.email),
     ]);
-    return { status: 200, body: { artists, tips, promote, imageCredits } };
+    return { status: 200, body: { artists, tips, promote, imageCredits, plan } };
   } catch (err) {
     Sentry.captureException(err, { extra: { context: 'me-artist-nav' } });
     return { status: 500, body: { error: 'Something went wrong' } };

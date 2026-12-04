@@ -159,6 +159,8 @@ git history. A few things from the port stay, because they hold on Netlify too:
 - A live Stripe key under `npm run dev` switches tips off: `api/functions/CLAUDE.md`, "Artist patronage (tips)".
 - Netlify keeps secret-flagged env vars write-only: `supabase/CLAUDE.md`, "Plan and provider decisions".
 
+**One small Worker is back on purpose (2026-12-04): `workers/custom-domains`**, for the artist plan's custom domains (`docs/specs/artist-plan-spec.md`). It serves only artists' own hostnames through Cloudflare for SaaS, and only proxies or redirects to unstream.stream, so every Bandcamp request still leaves from Netlify. It is not a step toward moving the site; keep it that thin. Deployed by hand (`workers/custom-domains/README.md`), outside `npm run verify`.
+
 Where the database is hosted, and the written plans for moving it or the app, are in `supabase/CLAUDE.md`, "Plan and provider decisions". Read it before proposing any hosting or provider change.
 
 ## Never cache uncertainty

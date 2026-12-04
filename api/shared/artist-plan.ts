@@ -1,0 +1,50 @@
+// The artist plan's fixed numbers and names (docs/specs/artist-plan-spec.md), shared by the
+// functions and the web app so a price or a limit can't say one thing on the page and another on
+// the server.
+
+/** What the plan costs, in US cents. Display only: what Stripe charges is the price object's. */
+export const ARTIST_PLAN_MONTHLY_CENTS = 800;
+export const ARTIST_PLAN_YEARLY_CENTS = 8000;
+
+export type ArtistPlanInterval = 'month' | 'year';
+
+/**
+ * Stripe subscription statuses that count as on the plan. past_due is Stripe's retry window after
+ * a failed renewal: the artist keeps the plan while Stripe retries, and loses it when Stripe gives
+ * up (unpaid or canceled).
+ */
+export const ARTIST_PLAN_ACTIVE_STATUSES: readonly string[] = ['active', 'trialing', 'past_due'];
+
+export function isArtistPlanActiveStatus(status: string | null | undefined): boolean {
+  return !!status && ARTIST_PLAN_ACTIVE_STATUSES.includes(status);
+}
+
+/** How far back the free plan's analytics reach. History is kept; this is a read limit. */
+export const FREE_ANALYTICS_DAYS = 30;
+
+/** Live (not archived) tracked links an artist can have at once. */
+export const MAX_TRACKED_LINKS = 50;
+
+export const MAX_TRACKED_LINK_LABEL_LENGTH = 80;
+
+/** A tracked link's code: what goes after `?l=`. Lower-case letters, digits and hyphens. */
+export const TRACKED_LINK_CODE_REGEX = /^[a-z0-9-]{1,32}$/;
+
+/** artist_analytics metrics for a tracked link: a visit, and a store click during that visit. */
+export const LINK_VISIT_PREFIX = 'link:';
+export const LINK_CLICK_PREFIX = 'link_click:';
+
+/**
+ * A code from a label: "Instagram bio" → "instagram-bio". Empty when nothing usable is left, so
+ * the caller can fall back to a random one.
+ */
+export function trackedLinkCodeFromLabel(label: string): string {
+  return label
+    .normalize('NFKD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 32)
+    .replace(/-+$/g, '');
+}

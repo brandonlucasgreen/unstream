@@ -1,0 +1,43 @@
+name: Custom domain sweep
+
+# Daily housekeeping for the artist plan's custom domains (api/functions/custom-domain-sweep.ts):
+# starts a 14-day grace period for a domain whose artist left the plan, removes the hostname from
+# Cloudflare once it runs out, and re-reads domains that aren't live yet. A domain stops serving the
+# moment the plan ends whatever this does; this only cleans up. Answers "skipped" until the
+# Cloudflare token and zone are set.
+#
+# A GitHub Actions cron, like tips-review-notify.yml: there are no scheduled Netlify functions for
+# work like this in this repo, and a run that is hours late costs nothing here.
+
+on:
+  schedule:
+    - cron: '17 9 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Sweep custom domains
+        env:
+          INTERNAL_FUNCTION_SECRET: ${{ secrets.INTERNAL_FUNCTION_SECRET }}
+        run: |
+          if [ -z "$INTERNAL_FUNCTION_SECRET" ]; then
+            echo "::error::INTERNAL_FUNCTION_SECRET secret is not set"
+            exit 1
+          fi
+
+          response=$(curl -sS -X POST -w '\n%{http_code}' \
+            -H "Authorization: Bearer $INTERNAL_FUNCTION_SECRET" \
+            https://unstream.netlify.app/.netlify/functions/custom-domain-sweep)
+
+          status=$(echo "$response" | tail -n1)
+          body=$(echo "$response" | sed '$d')
+          echo "$body"
+
+          case "$status" in
+            200) echo "::notice::sweep completed: $body" ;;
+            *)   echo "::error::custom-domain-sweep responded $status: $body"; exit 1 ;;
+          esac
