@@ -125,12 +125,12 @@ export function DownloadGrid() {
 
   return (
     <>
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-w-md mx-auto items-stretch">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-xl mx-auto items-stretch">
         {buttons.map((btn) => {
           const isPrimary = btn.key === primaryKey;
           const className = isPrimary
-            ? 'btn btn-lg px-4 btn-primary border border-transparent whitespace-nowrap' // the border matches the quiet buttons' height
-            : 'btn btn-lg px-4 btn-secondary bg-bg-card hover:bg-bg-hover whitespace-nowrap';
+            ? 'btn btn-lg btn-primary border border-transparent whitespace-nowrap' // the border matches the quiet buttons' height
+            : 'btn btn-lg btn-secondary bg-bg-card hover:bg-bg-hover whitespace-nowrap';
           // The primary button's logo takes the button's text colour; an orange logo on orange disappears
           const icon = <span aria-hidden="true" className="flex" style={isPrimary ? undefined : { color: btn.iconColor }}>{btn.icon}</span>;
 
