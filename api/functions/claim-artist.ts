@@ -11,6 +11,7 @@ import { sendNotificationOnce, notifySavedArtistsOfNewLinks, claimApprovedEmail 
 import { safeFetch } from './safe-fetch';
 import { findLinkBack, websiteMatchesKnownLink, websiteUrlHasQuery } from './claim-verification';
 import { sendAdminPush } from './admin-push';
+import { invalidateArtistDirectory } from './purge-cache';
 
 const PLATFORM_PATTERNS: [string, RegExp][] = [
   ['bandcamp', /([a-z0-9-]+)\.bandcamp\.com/i],
@@ -745,6 +746,9 @@ async function handleRequest(request: SignedInRequest): Promise<EndpointResult> 
     }
 
     console.log(`[Claim] Verified "${artist.name}" — discovered ${discoveredLinks.length} platform links from website`);
+
+    // They belong on /artists now, not in an hour.
+    await invalidateArtistDirectory('Claim');
 
     const notifyEmail = (profile.email || authUser.email || '').trim();
     if (notifyEmail) {

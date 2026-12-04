@@ -26,7 +26,7 @@ vi.mock('../ratelimit', () => ({
   getClientIp: () => '127.0.0.1',
 }));
 vi.mock('../cache', () => ({ cacheDeleteByArtist: () => Promise.resolve() }));
-vi.mock('../purge-cache', () => ({ purgeCacheTags: () => Promise.resolve() }));
+vi.mock('../purge-cache', () => ({ purgeCacheTags: () => Promise.resolve(), invalidateArtistDirectory: () => Promise.resolve() }));
 vi.mock('../admin-push', () => ({ sendAdminPush: mocks.sendAdminPush }));
 vi.mock('../../lib/sentry', () => ({
   withSentry: (handler: unknown) => handler,

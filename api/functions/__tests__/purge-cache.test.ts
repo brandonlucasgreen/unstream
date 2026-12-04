@@ -1,8 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-vi.mock('../db', () => ({ getClient: () => null }));
+const cacheDelete = vi.hoisted(() => vi.fn(async () => true));
 
-import { purgeCacheTags } from '../purge-cache';
+vi.mock('../db', () => ({ getClient: () => null }));
+vi.mock('../cache', () => ({ cacheDelete }));
+
+import { invalidateArtistDirectory, purgeCacheTags } from '../purge-cache';
 
 const saved = {
   NETLIFY_SITE_ID: process.env.NETLIFY_SITE_ID,
@@ -116,5 +119,17 @@ describe('the purge host is on the outbound allowlist', () => {
     } finally {
       spy.mockRestore();
     }
+  });
+});
+
+describe('invalidateArtistDirectory', () => {
+  it('clears the Redis entry and the CDN tag the directory is served under', async () => {
+    setNetlifyCredentials();
+
+    await invalidateArtistDirectory('Test');
+
+    expect(cacheDelete).toHaveBeenCalledWith('artist-directory:claimed');
+    const init = fetchMock.mock.calls[0][1] as RequestInit;
+    expect(JSON.parse(String(init.body))).toEqual({ site_id: 'site123', cache_tags: ['artist-directory'] });
   });
 });

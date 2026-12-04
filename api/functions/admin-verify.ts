@@ -6,6 +6,7 @@ import { endpoint, type EndpointResult, type SignedInRequest } from './http/endp
 import { Sentry, withSentry } from '../lib/sentry';
 import { sendNotificationOnce, claimApprovedEmail } from './notifications';
 import { escapeHtml } from '../shared/html';
+import { invalidateArtistDirectory } from './purge-cache';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -272,6 +273,9 @@ async function handleRequest({ method, user: admin, body: parsedBody }: SignedIn
         body: { error: 'Failed to update verification request' },
       };
     }
+
+    // The approved artist belongs on /artists now, not in an hour.
+    await invalidateArtistDirectory('Admin');
 
     Sentry.captureMessage('Verification request approved', {
       level: 'info',

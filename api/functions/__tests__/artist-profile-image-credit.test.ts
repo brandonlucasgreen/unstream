@@ -21,7 +21,7 @@ vi.mock('../ratelimit', () => ({
   checkRateLimit: mocks.mockCheckRateLimit,
   getClientIp: vi.fn(() => '127.0.0.1'),
 }));
-vi.mock('../cache', () => ({ cacheDeleteByArtist: mocks.mockCacheDeleteByArtist }));
+vi.mock('../cache', () => ({ cacheDeleteByArtist: mocks.mockCacheDeleteByArtist, cacheDelete: async () => true }));
 vi.mock('../image-credits-access', () => ({ canUseImageCredits: mocks.canUseImageCredits }));
 vi.mock('../../lib/sentry', () => ({ withSentry: (handler: unknown) => handler, Sentry: { captureException: vi.fn() } }));
 
