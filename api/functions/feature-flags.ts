@@ -49,6 +49,10 @@ import { FLAGS_HASH_KEY as SHARED_FLAGS_HASH_KEY, flagIsOn } from '../shared/tip
  * exception: search requests carry no sign-in, so on means on for everyone. Turn it on only
  * once the index refresh has loaded the table (.github/workflows/mb-index-refresh.yml).
  *
+ * `artistPlan` gates the paid artist plan end to end (docs/specs/artist-plan-spec.md): buying it,
+ * the plan page, the fan list and tracked links, and the free plan's 30-day analytics limit. Off,
+ * only the admin account sees any of it (`artistPlanOpenTo`), so no artist's analytics change.
+ *
  * `mcpServer` opens the MCP endpoint (api/functions/mcp.ts, unstream.stream/mcp) to everyone.
  * Off, it answers 404 in production; under `npm run dev` it is always open, so it can be tried
  * locally without touching this store. No admin exception: the endpoint has no sign-in yet.
@@ -59,7 +63,7 @@ import { FLAGS_HASH_KEY as SHARED_FLAGS_HASH_KEY, flagIsOn } from '../shared/tip
  * whole endpoint. tools-adoption.test.ts keeps this list and api/lib/tools/registry.ts in step.
  */
 export const FEATURE_FLAGS = [
-  'tipsArtists', 'tipsFans', 'curatorPosts', 'releaseAutopost', 'imageCredits', 'mbIndex',
+  'tipsArtists', 'tipsFans', 'curatorPosts', 'releaseAutopost', 'imageCredits', 'mbIndex', 'artistPlan',
   'mcpServer',
   'mcpOff:search_artists', 'mcpOff:lookup_artists', 'mcpOff:get_artist', 'mcpOff:list_artist_releases',
   'mcpOff:get_release', 'mcpOff:resolve_link', 'mcpOff:suggest_artists', 'mcpOff:browse_artists',

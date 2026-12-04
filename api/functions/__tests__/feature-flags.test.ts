@@ -57,7 +57,7 @@ describe('the registry', () => {
   it('knows exactly the two tips flags UNS-215 ships, and nothing else', () => {
     // UNS-215 split the single `tips` flag into these two orthogonal ones and dropped the dead
     // `emailChange` entry. Neither of those names is a flag any more.
-    expect([...FEATURE_FLAGS].filter((f) => !f.startsWith('mcp'))).toEqual(['tipsArtists', 'tipsFans', 'curatorPosts', 'releaseAutopost', 'imageCredits', 'mbIndex']);
+    expect([...FEATURE_FLAGS].filter((f) => !f.startsWith('mcp'))).toEqual(['tipsArtists', 'tipsFans', 'curatorPosts', 'releaseAutopost', 'imageCredits', 'mbIndex', 'artistPlan']);
     // The MCP endpoint's gate and its per-tool kill switches; tools-adoption.test.ts pins those to the registry.
     expect(FEATURE_FLAGS).toContain('mcpServer');
   });

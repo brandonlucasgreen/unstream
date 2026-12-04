@@ -33,6 +33,10 @@ const FLAG_COPY: Record<string, { title: string; caption: string }> = {
     title: 'Image credits',
     caption: 'artists can credit whoever made their cover, photo and uploads, and give uploads alt text; off, only the admin can',
   },
+  artistPlan: {
+    title: 'Artist plan',
+    caption: 'artists can buy the $8 plan (fan list, tracked links, all-time analytics), and free analytics show the last 30 days; off, only the admin sees any of it',
+  },
   mbIndex: {
     title: 'MusicBrainz index',
     caption: 'search reads MusicBrainz from our own copy of its data instead of musicbrainz.org; applies to everyone, including the admin, as cached searches expire within a day',

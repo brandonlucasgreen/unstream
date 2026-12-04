@@ -87,7 +87,34 @@ function trackAppEvent(
   }).catch(() => {});
 }
 
+/**
+ * Tracked links (the artist plan): a visit that arrived on `/a/<slug>?l=<code>` counts once per
+ * browser session as `link:<code>`, and each store click in that visit also counts as
+ * `link_click:<code>`. Held in memory and sessionStorage only, never a cookie, and only for the
+ * artist whose page carried the code. The server ignores a code the artist doesn't own.
+ */
+const TRACKED_LINK_CODE = /^[a-z0-9-]{1,32}$/;
+let trackedVisit: { slug: string; code: string } | null = null;
+
+function rememberTrackedVisit(slug: string, code: string): boolean {
+  const key = `unstream:tracked-link:${slug}:${code}`;
+  try {
+    if (sessionStorage.getItem(key)) return false;
+    sessionStorage.setItem(key, '1');
+  } catch {
+    // Storage blocked: count it; a reload may count it again.
+  }
+  return true;
+}
+
 export const analytics = {
+  /** Call on an artist page with the `?l=` value from its address. */
+  trackTrackedLinkVisit: (slug: string, code: string | null) => {
+    if (!code || !TRACKED_LINK_CODE.test(code)) return;
+    trackedVisit = { slug, code };
+    if (rememberTrackedVisit(slug, code)) trackArtistEvent(slug, `link:${code}`);
+  },
+
   // Download events (GoatCounter + product analytics)
   trackDownload: () => {
     trackEvent('/download');
@@ -145,6 +172,7 @@ export const analytics = {
   trackArtistLinkClick: (slug: string, platform: string) => {
     trackEvent(`/artist-click/${platform.toLowerCase()}`);
     trackArtistEvent(slug, `click:${platform.toLowerCase()}`);
+    if (trackedVisit?.slug === slug) trackArtistEvent(slug, `link_click:${trackedVisit.code}`);
     trackAppEvent('platform_click', { platform: platform.toLowerCase() });
   },
 

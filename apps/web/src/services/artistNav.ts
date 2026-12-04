@@ -20,6 +20,8 @@ export interface ArtistNav {
    * the Edit page to offer a photo credit.
    */
   imageCredits: boolean;
+  /** Whether the artist plan's page is open to this account (the `artistPlan` flag, the admin always). */
+  plan?: boolean;
 }
 
 const STORAGE_KEY = 'unstream:artist-nav';
@@ -96,6 +98,7 @@ export interface ArtistMenuLabels {
   releases: string;
   tips: string;
   promote: string;
+  plan: string;
 }
 
 /**
@@ -122,6 +125,7 @@ export function buildArtistMenu(nav: ArtistNav | null, labels: ArtistMenuLabels)
       { to: `/releases/${s}`, label: labels.releases, section },
       ...(nav.tips ? [{ to: `/tips/${s}`, label: labels.tips, section }] : []),
       ...(nav.promote ? [{ to: `/promote/${s}`, label: labels.promote, section }] : []),
+      ...(nav.plan ? [{ to: `/plan/${s}`, label: labels.plan, section }] : []),
     ];
   });
 
