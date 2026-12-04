@@ -28,6 +28,17 @@ describe('isInjectedNativeBridgeError', () => {
     )).toBe(true);
   });
 
+  // Android's counterpart (UNSTREAM-WEB-2S): Instagram's Android in-app browser
+  // injects `iabjs://navigation_performance_logger_android`, which posts to a Java
+  // object the app bound with `addJavascriptInterface`. When its beforeunload
+  // listener runs after the webview has released that object, Android WebView
+  // throws this.
+  it('matches the Android WebView bridge being torn down', () => {
+    expect(isInjectedNativeBridgeError(
+      'Error: Error invoking postMessage: Java object is gone'
+    )).toBe(true);
+  });
+
   it('leaves our own errors alone', () => {
     expect(isInjectedNativeBridgeError(
       'TypeError: Failed to fetch dynamically imported module: https://unstream.stream/assets/LoginPage-DWG6zFx3.js'

@@ -63,13 +63,20 @@ export function isStaleBuildAssetError(message: string): boolean {
  * firing after the webview has already torn it down. The frame names in those
  * traces (`sendDataToNative`, `sendPageHideMessage`) exist nowhere in this repo.
  *
+ * Android in-app browsers do the same over a Java object bound with
+ * `addJavascriptInterface`. Instagram's injects
+ * `iabjs://navigation_performance_logger_android`, whose `beforeunload` listener
+ * posts to that object; when the webview has already released it, Android WebView
+ * throws "Error invoking postMessage: Java object is gone" (UNSTREAM-WEB-2S). Only
+ * that bridge produces the phrase, so matching it can't swallow an error of ours.
+ *
  * Nothing we ship causes it and nothing we ship can fix it, so it's noise. If
- * Unstream ever loads itself in a WKWebView of its own (the Apple app is native
- * SwiftUI today, with no webview anywhere), delete this filter — at that point it
- * would be hiding a real bug.
+ * Unstream ever loads itself in a webview of its own (the Apple app is native
+ * SwiftUI today, with no webview anywhere, and there is no Android app), delete
+ * this filter — at that point it would be hiding a real bug.
  */
 export function isInjectedNativeBridgeError(message: string): boolean {
-  return message.includes('webkit.messageHandlers')
+  return message.includes('webkit.messageHandlers') || message.includes('Java object is gone')
 }
 
 /**
