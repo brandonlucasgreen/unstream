@@ -155,7 +155,7 @@ the site already sits behind: 100 hostnames are included and each one after that
 ## Before launch (Brandon's)
 
 1. Create the product and two prices in Stripe (test, then live), and set the two price env vars.
-2. Add the platform webhook endpoint `/api/artist-plan/webhook` in Stripe with the five events
+2. Add the platform webhook endpoint `/api/artist-plan/webhook` in Stripe with the four events
    above, and set `STRIPE_ARTIST_PLAN_WEBHOOK_SECRET`.
 3. Turn on Stripe's customer portal (cancel at period end, switch between the two prices).
 4. Apply the migration (merging runs `supabase-migrate.yml`).
