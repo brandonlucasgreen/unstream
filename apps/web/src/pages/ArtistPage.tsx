@@ -14,7 +14,7 @@ import { analytics } from '../services/analytics';
 import { useAuth } from '../contexts/AuthContext';
 import type { ArtistPagePayload } from '../types/artist-page';
 import { pageTitle } from '../data/seo';
-import { customDomainSlug } from '../customDomain';
+import { customDomainSlug, showSiteBranding } from '../customDomain';
 
 // Opens only when a signed-out visitor presses Save; this page is in the entry chunk.
 const LoginInterstitial = lazy(() =>
@@ -91,7 +91,10 @@ export function ArtistPage() {
 
   useEffect(() => {
     if (payload?.artist.name) {
-      document.title = pageTitle(`${payload.artist.name} on Bandcamp & alternative platforms`);
+      // On an artist's own domain with branding off, the page is their website: their name alone.
+      document.title = showSiteBranding()
+        ? pageTitle(`${payload.artist.name} on Bandcamp & alternative platforms`)
+        : payload.artist.name;
       const metaDesc = document.querySelector('meta[name="description"]');
       if (metaDesc) {
         const desc = payload.profile?.bio
@@ -132,9 +135,11 @@ export function ArtistPage() {
     if (artistId) await removeSavedArtist(artistId);
   };
 
+  const branding = showSiteBranding();
+
   return (
     <div className="min-h-screen">
-      <Header />
+      {branding && <Header />}
       <main className="px-4 pb-16">
         <div className="max-w-4xl mx-auto">
           {isLoading ? (
@@ -171,7 +176,7 @@ export function ArtistPage() {
           {artistUuid && <AdminCatalogButton artistId={artistUuid} />}
         </div>
       </main>
-      <Footer />
+      {branding && <Footer />}
       {showLoginInterstitial && artistId && (
         <Suspense fallback={null}>
           <LoginInterstitial

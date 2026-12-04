@@ -34,19 +34,63 @@ export function normalizeCustomHostname(input: unknown): string | null {
 
 /**
  * What the Worker does with a request to an artist's domain:
- *   'page'     the artist's page: the root, and nothing else, serves it
- *   'proxy'    what the page itself loads (the app's files and its API calls), fetched from
- *              unstream.stream at the same path
- *   'redirect' everything else: the same path on unstream.stream, so a link on the page to a
- *              release or another artist leaves the artist's domain for Unstream's
+ *   'page'        the artist's page: the root serves it
+ *   'release'     one of the artist's release pages: `/<release>` serves unstream.stream's
+ *                 `/a/<artist>/<release>`, when the artist has one by that name
+ *   'artist-path' an unstream.stream artist address (`/a/...`): this artist's own page and
+ *                 releases move to their place on the domain, anyone else's go to unstream.stream
+ *   'proxy'       what the pages themselves load (the app's files, its API calls, the release
+ *                 feeds), fetched from unstream.stream at the same path
+ *   'redirect'    everything else: the same path on unstream.stream
  */
-export type CustomDomainRoute = 'page' | 'proxy' | 'redirect';
+export type CustomDomainRoute = 'page' | 'release' | 'artist-path' | 'proxy' | 'redirect';
 
 export function routeCustomDomainPath(pathname: string): CustomDomainRoute {
   if (pathname === '/' || pathname === '') return 'page';
   if (pathname.startsWith('/api/') || pathname.startsWith('/assets/')) return 'proxy';
-  // Files at the site's root the page loads by name: icons, the manifest, fonts, build-id.json.
+  // Files the pages load by name: icons, the manifest, fonts, build-id.json, and an artist's
+  // releases.ics and releases.xml under /a/.
   const last = pathname.slice(pathname.lastIndexOf('/') + 1);
   if (/\.[a-z0-9]{1,12}$/i.test(last)) return 'proxy';
+  if (pathname.startsWith('/a/')) return 'artist-path';
+  // One segment with no dot: a release slug, or a name the release page doesn't know, which it
+  // answers by sending the visitor to the artist's page.
+  if (/^\/[^/.]+\/?$/.test(pathname)) return 'release';
   return 'redirect';
+}
+
+/**
+ * Where a link on a page served on an artist's domain should point. Links to that artist's own
+ * page and releases (`/a/<slug>`, `/a/<slug>/<release>`) stay on the domain, at `/` and
+ * `/<release>`; files and API calls stay relative, since the Worker fetches them; any other
+ * address on unstream.stream becomes absolute, so it leaves for the site. Off-site links and
+ * fragments are returned as they are.
+ */
+export function customDomainHref(href: string, slug: string, origin: string): string {
+  let rest: string;
+  if (href.startsWith(`${origin}/`) || href === origin) rest = href.slice(origin.length) || '/';
+  else if (href.startsWith('/') && !href.startsWith('//')) rest = href;
+  else return href;
+
+  const cut = rest.search(/[?#]/);
+  const path = cut === -1 ? rest : rest.slice(0, cut);
+  const tail = cut === -1 ? '' : rest.slice(cut);
+
+  const own = `/a/${slug}`;
+  if (path === own || path === `${own}/`) return `/${tail}`;
+  if (path.startsWith(`${own}/`)) {
+    const release = path.slice(own.length + 1).replace(/\/$/, '');
+    if (release && !release.includes('/') && !release.includes('.')) return `/${release}${tail}`;
+  }
+  if (path !== '/' && routeCustomDomainPath(path) === 'proxy') return rest;
+  return `${origin}${rest}`;
+}
+
+/**
+ * A page title without Unstream's name, for a domain whose artist turned branding off:
+ * "Lux by Ana - Unstream | Where to buy" -> "Lux by Ana", "Ana | Unstream" -> "Ana".
+ */
+export function stripSiteName(title: string): string {
+  const stripped = title.replace(/\s+[-|]\s+Unstream\b.*$/s, '').trim();
+  return stripped || title;
 }

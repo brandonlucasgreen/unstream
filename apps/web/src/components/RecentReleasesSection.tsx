@@ -3,6 +3,7 @@ import { leadingOfferSummary, orderedSourcePlatforms, formatReleaseDate } from '
 import { PLATFORMS } from '../../../../api/shared/platform-registry';
 import { PlatformIcon } from './PlatformIcon';
 import type { SourceId } from '../types';
+import { releaseHref } from '../customDomain';
 
 /** One row of either list returned by `/api/me/recent-releases`. */
 export interface RecentRelease {
@@ -130,7 +131,7 @@ function ReleaseRow({ release }: { release: RecentRelease }) {
   // viewport — and the whole page scrolls sideways.
   return (
     <a
-      href={`/a/${encodeURIComponent(release.artistSlug)}/${encodeURIComponent(release.releaseSlug)}`}
+      href={releaseHref(release.artistSlug, release.releaseSlug)}
       className="flex items-center gap-3 p-3 min-w-0 rounded-lg bg-bg-secondary border border-border hover:border-border-hover transition-colors"
     >
       {release.artworkUrl ? (

@@ -482,6 +482,9 @@ export default async function handler(request: Request, context: Context) {
     return new Response(html, {
       headers: {
         'Content-Type': 'text/html; charset=utf-8',
+        // How the custom-domain Worker (workers/custom-domains) tells a drawn release page from
+        // anything else this URL can answer with, so it serves only these on an artist's domain.
+        'X-Unstream-Page': 'release',
         'Cache-Control': 'public, max-age=0, must-revalidate',
         // Unlike the artist page, this route is pure SSR for *everyone* — there is no SPA
         // fallback — so every human view and every crawler hit that misses the CDN costs two

@@ -122,6 +122,9 @@ CREATE TABLE IF NOT EXISTS public.artist_custom_domains (
   -- Cloudflare's own words when activation fails, shown to the artist as they are.
   verification_errors text[],
   plan_ended_at timestamptz,
+  -- The artist's choice to drop Unstream's header, footer and name from the pages on their domain,
+  -- so it can stand as their own website. Off by default.
+  hide_branding boolean NOT NULL DEFAULT false,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (hostname)

@@ -53,6 +53,8 @@ export interface CustomDomainState {
     live: boolean;
     state: 'live' | 'pending' | 'problem';
     errors: string[];
+    /** Unstream's header, footer and name left off the pages on this domain. */
+    hideBranding: boolean;
   } | null;
 }
 
@@ -134,6 +136,10 @@ export function getCustomDomain(token: string, slug: string): Promise<CustomDoma
 
 export function connectCustomDomain(token: string, slug: string, hostname: string): Promise<CustomDomainState> {
   return call(token, '/api/custom-domain', { method: 'POST', body: { slug, hostname } });
+}
+
+export function setCustomDomainBranding(token: string, slug: string, hideBranding: boolean): Promise<CustomDomainState> {
+  return call(token, '/api/custom-domain', { method: 'PUT', body: { slug, hideBranding } });
 }
 
 export function disconnectCustomDomain(token: string, slug: string): Promise<CustomDomainState> {
