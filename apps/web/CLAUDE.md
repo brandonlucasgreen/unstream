@@ -45,6 +45,8 @@ The root `CLAUDE.md`, "Reviewing a change", says how Brandon looks at a change. 
 - **Writes are real** (production Supabase), so test in his own account or a test account.
 - **A taken port means another server is running.** If :8888 or :5173 is busy, another session's stack or a stale one holds it. Say so and stop it or ask; don't move ports (the stale port, above).
 - **No `allowedHosts` entry is needed.** Through Rex the browser still asks for `localhost`, so Vite's host check passes. Only opening it by a tailnet name (`*.ts.net`, `tailscale serve`) would need `server.allowedHosts`; don't add that unless he asks to share it that way.
+- **Run the server in a Rex tab, not as an agent's background job.** `rex window new Review`, then `rex send` the start command. Claude Code kills background jobs after its time limit (30 minutes by default, two hours at most), and the link dies with them.
+- **From the Claude app, `localhost` is the phone.** Rex forwards a `localhost` link only to a phone attached to Rex (`rex client ls` lists it). When he follows the session from the Claude app's Remote Control instead, forward the server's port (8888 for `npm run dev`, 5173 for `dev:fast`) on the Mac Studio's tailnet address only, in a pane beside the server: `rex forward new -v -L "$(tailscale ip -4):8888:localhost:8888"`, and give him `http://<that address>:8888/<path>`. Vite's host check accepts an IP, so this needs no `allowedHosts` change, and the home Wi-Fi address stays closed. Look the address up each time and **never write it into this public repo**, a commit or a PR; the placeholder above is the form to use.
 
 ## Tests
 

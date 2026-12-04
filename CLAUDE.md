@@ -122,7 +122,7 @@ Four traps, all producing a *silently wrong* result rather than an error: one he
 
 ### Reviewing a change: Rex, not a Deploy Preview
 
-Brandon reviews on the Mac Studio's dev server through Rex: its phone app opens a `localhost` link printed on the Mac Studio, through a port forward. When a change is ready to look at, or he asks to see it, start `npm run dev` in the background (in a worktree, mind `--functions` above), then give him the full page address as plain text, e.g. `http://localhost:8888/a/<slug>`, never a `.ts.net` name or an IP, and say what to check. Leave it running until he's done. Signing in there, port clashes and `allowedHosts`: `apps/web/CLAUDE.md`, "Reviewing through Rex".
+Brandon reviews on the Mac Studio's dev server through Rex: its phone app opens a `localhost` link printed on the Mac Studio, through a port forward. When a change is ready to look at, or he asks to see it, start `npm run dev` in a Rex tab (in a worktree, mind `--functions` above), then give him the full page address as plain text, e.g. `http://localhost:8888/a/<slug>`, and say what to check. Leave it running until he's done. Following from the Claude app instead, signing in, port clashes and `allowedHosts`: `apps/web/CLAUDE.md`, "Reviewing through Rex".
 
 ## Testing
 
