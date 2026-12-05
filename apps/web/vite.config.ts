@@ -24,6 +24,10 @@ if (sentryEnabled && sentryDsn && !sentryDsn.startsWith('https://')) {
   console.warn('⚠️  Sentry DSN should start with https://')
 }
 
+// Source maps are built and uploaded only when the Sentry plugin runs: a production build
+// with a DSN, i.e. Netlify's.
+const uploadSourceMaps = sentryEnabled && process.env.NODE_ENV === 'production'
+
 // Warn if Sentry is enabled but auth token is missing
 if (sentryEnabled && !env.SENTRY_AUTH_TOKEN) {
   console.warn('⚠️  SENTRY_AUTH_TOKEN is not set. Source map upload will fail.')
@@ -116,6 +120,9 @@ export default defineConfig({
       workbox: {
         skipWaiting: true,
         clientsClaim: true,
+        // Workbox follows `build.sourcemap`, and writes sw.js after the Sentry plugin has
+        // deleted the app's maps, so its own would ship. It's Workbox's code, not ours.
+        sourcemap: false,
         // What each entry is for, and why missing one fails silently: pwa-navigate-denylist.ts.
         navigateFallbackDenylist,
         // The per-page copies of index.html (page-shells.ts) are for whatever reads the HTML as
@@ -150,11 +157,16 @@ export default defineConfig({
       },
     }),
     // Sentry plugin for source map upload (only if DSN is configured and in production)
-    ...(sentryEnabled && process.env.NODE_ENV === 'production' ? [sentryVitePlugin({
+    // The plugin uploads whatever maps the build wrote; it doesn't turn them on. Until
+    // `build.sourcemap` below was set it uploaded bundles with debug IDs and no maps,
+    // so every web stack trace in Sentry was minified. The maps are deleted once
+    // uploaded: Sentry needs them, visitors don't.
+    ...(uploadSourceMaps ? [sentryVitePlugin({
       org: env.SENTRY_ORG,
       project: env.SENTRY_PROJECT || 'unstream-web',
       authToken: env.SENTRY_AUTH_TOKEN,
       release: { name: release },
+      sourcemaps: { filesToDeleteAfterUpload: ['./dist/**/*.map'] },
     })] : []),
     {
       name: 'api-server',
@@ -179,6 +191,11 @@ export default defineConfig({
       },
     },
   ],
+  build: {
+    // 'hidden' writes the maps without a `sourceMappingURL` comment in the bundles, so
+    // browsers never ask for the files deleted after upload (see sentryVitePlugin above).
+    sourcemap: uploadSourceMaps ? 'hidden' : false,
+  },
   define: {
     'import.meta.env.VITE_APP_VERSION': JSON.stringify(release),
   },

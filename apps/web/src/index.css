@@ -399,12 +399,15 @@
     }
   }
 
-  /* Bandcamp Friday badge */
+  /* Bandcamp Friday badge. It used to pulse between 70% and full opacity, and at
+     the faint end the text fell below AA in both themes (3.6:1 dark, 3.0:1
+     light), caught by the a11y pass on a Bandcamp Friday (2026-12-04). It also
+     broke DESIGN.md's rule that motion confirms something rather than decorates.
+     The colour carries it now, at full strength. */
   .bandcamp-friday-label {
     font-size: 12px;
     font-weight: 700;
     color: #1da0c3;
-    animation: bc-friday-pulse 2s ease-in-out infinite;
   }
 
   /* #1da0c3 reads at ~2.7:1 on the light theme's white cards, so the Friday
@@ -414,11 +417,6 @@
     .bandcamp-friday-label {
       color: #0e7490;
     }
-  }
-
-  @keyframes bc-friday-pulse {
-    0%, 100% { opacity: 0.7; }
-    50% { opacity: 1; }
   }
 }
 
