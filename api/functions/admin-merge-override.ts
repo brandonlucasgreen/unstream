@@ -70,6 +70,7 @@ async function handleRequest({ body }: SignedInRequest): Promise<EndpointResult>
 }
 
 export const handler = withSentry(endpoint({
+  mcp: { exclude: "admin only: the admin's own tools" },
   // The site and the local dev origins, never '*': this endpoint takes a Bearer token
   // (account-cors.ts says why).
   cors: 'account',

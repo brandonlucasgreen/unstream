@@ -198,6 +198,7 @@ async function handleRequest({ path, query }: PublicRequest): Promise<EndpointRe
 }
 
 export const handler = withSentry(endpoint({
+  mcp: { exclude: 'an image proxy; get_public_list already carries the pages these images belong to' },
   // Any origin, deliberately. The answer is an image that browsers load through <img>, which
   // never consults CORS, and it is cached at the CDN by URL for a month, so an origin echoed per
   // request (account-cors.ts) would be frozen into the cache for whoever asked first. It takes

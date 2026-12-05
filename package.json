@@ -46,6 +46,7 @@
     "@dnd-kit/core": "6.3.1",
     "@dnd-kit/sortable": "10.0.0",
     "@dnd-kit/utilities": "3.2.2",
+    "@modelcontextprotocol/server": "2.4.0",
     "@resvg/resvg-wasm": "^2.6.2",
     "@sentry/node": "^10.56.0",
     "@sentry/react": "^10.56.0",
@@ -62,7 +63,8 @@
     "react-markdown": "^10.1.0",
     "react-router-dom": "^7.18.7",
     "remark-gfm": "^4.0.1",
-    "sharp": "^0.35.6"
+    "sharp": "^0.35.6",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.1",

@@ -17,6 +17,7 @@ async function handleRequest(): Promise<EndpointResult> {
 }
 
 export const handler = withSentry(endpoint({
+  mcp: { exclude: 'a health check for monitors, nothing a person asks' },
   cors: 'public',
   methods: ['GET'],
   auth: 'none',

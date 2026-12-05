@@ -260,6 +260,7 @@ async function closeGoal(client: SupabaseClient, artistId: string, body: Record<
 }
 
 export const handler = withSentry(endpoint({
+  mcp: { exclude: "money: an artist's payout and tips settings" },
   cors: 'account',
   methods: ['GET', 'PUT'],
   auth: 'bearer',

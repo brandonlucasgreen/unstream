@@ -383,6 +383,7 @@ async function handleRequest({ method, user, query, body }: SignedInRequest): Pr
 }
 
 export const handler = withSentry(endpoint({
+  mcp: { exclude: "public posting: sends posts to an artist's social accounts" },
   cors: 'site',
   methods: ['GET', 'PUT'],
   auth: 'accountWithSecondStep',

@@ -29,7 +29,7 @@ import { Sentry, withSentry } from '../lib/sentry';
 import { PLATFORMS } from '../shared/platform-registry';
 import { isBandcampFriday } from '../shared/bandcamp-friday';
 import { AVAILABILITY_ORDER, payoutRank } from '../shared/release-display';
-import { endpoint, type EndpointResult, type PublicRequest } from './http/endpoint';
+import { endpoint, type PlainResult, type PublicRequest } from './http/endpoint';
 
 /**
  * Both slug generators — `artistSlug()` and `releaseSlug()` in release-utils.ts — emit only
@@ -42,7 +42,7 @@ import { endpoint, type EndpointResult, type PublicRequest } from './http/endpoi
  */
 const SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{0,119}$/;
 
-function json(status: number, body: unknown, extraHeaders: Record<string, string> = {}): EndpointResult {
+function json(status: number, body: unknown, extraHeaders: Record<string, string> = {}): PlainResult {
   return { status, body, headers: extraHeaders };
 }
 
@@ -102,13 +102,19 @@ function sortedOffers(source: ReleaseDetailSource) {
   });
 }
 
-async function handleRequest({ path, rawUrl, query }: PublicRequest): Promise<EndpointResult> {
+async function handleRequest({ path, rawUrl, query }: PublicRequest): Promise<PlainResult> {
   const slugs = parseSlugs({ path, rawUrl, queryStringParameters: query });
   if (!slugs) {
     return json(400, { error: 'artist and release are required' });
   }
-  const { artist, release } = slugs;
+  return releaseDetail(slugs.artist, slugs.release);
+}
 
+/**
+ * One release's buying guide. The endpoint above is this behind its rate limit; the MCP tool
+ * `get_release` (api/lib/tools/) calls it directly, behind its own.
+ */
+export async function releaseDetail(artist: string, release: string): Promise<PlainResult> {
   if (!SLUG_PATTERN.test(artist) || !SLUG_PATTERN.test(release)) {
     return json(404, { error: 'Release not found' });
   }

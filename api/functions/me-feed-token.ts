@@ -76,6 +76,7 @@ async function handleRequest({ method, user }: SignedInRequest): Promise<Endpoin
 }
 
 export const handler = withSentry(endpoint({
+  mcp: { later: 'stage 2 (fan tools, with sign-in)' },
   cors: 'account',
   methods: ['GET', 'POST', 'DELETE'],
   auth: 'account',

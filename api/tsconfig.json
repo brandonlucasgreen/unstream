@@ -34,6 +34,7 @@
     "functions/__tests__/*.ts",
     "shared/*.ts",
     "lib/*.ts",
+    "lib/tools/*.ts",
     "search/*.ts"
   ]
 }

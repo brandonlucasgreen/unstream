@@ -109,4 +109,15 @@ describe('every function exports its handler through withSentry', () => {
     const source = readFileSync(join(functionsDir, name), 'utf8');
     expect(source).toMatch(/export const handler = withSentry\(/);
   });
+  // Netlify's modern format (a default export taking a Request, e.g. mcp.ts) needs the same flush.
+  const modernFiles = files.filter((name) => /^export default /m.test(readFileSync(join(functionsDir, name), 'utf8')));
+
+  it('finds the modern-format functions', () => {
+    expect(modernFiles).toContain('mcp.ts');
+  });
+
+  it.each(modernFiles)('%s (default export)', (name) => {
+    const source = readFileSync(join(functionsDir, name), 'utf8');
+    expect(source).toMatch(/^export default withSentry\(/m);
+  });
 });

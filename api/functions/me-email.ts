@@ -169,6 +169,7 @@ async function handleRequest({ method, user, body }: SignedInRequest): Promise<E
 }
 
 export const handler = withSentry(endpoint({
+  mcp: { exclude: 'account security: changes how someone signs in or who they are' },
   cors: 'account',
   methods: ['POST', 'DELETE'],
   // Changing the sign-in email changes the account: a stolen password alone must not be able

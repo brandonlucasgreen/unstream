@@ -154,6 +154,7 @@ async function handleRequest(): Promise<EndpointResult> {
 // The scheduler's request carries only `{ next_run }`, which this doesn't need. Both methods are
 // listed so a scheduler that sent GET couldn't be turned away with a 405 nobody would see.
 export const handler = withSentry(endpoint({
+  mcp: { exclude: 'internal job: our own functions and workflows call it, with the internal secret' },
   cors: 'none',
   methods: ['GET', 'POST'],
   auth: 'none',

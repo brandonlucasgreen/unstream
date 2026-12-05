@@ -48,8 +48,23 @@ import { FLAGS_HASH_KEY as SHARED_FLAGS_HASH_KEY, flagIsOn } from '../shared/tip
  * musicbrainz-index.ts) instead of musicbrainz.org. Unlike the others it has no admin
  * exception: search requests carry no sign-in, so on means on for everyone. Turn it on only
  * once the index refresh has loaded the table (.github/workflows/mb-index-refresh.yml).
+ *
+ * `mcpServer` opens the MCP endpoint (api/functions/mcp.ts, unstream.stream/mcp) to everyone.
+ * Off, it answers 404 in production; under `npm run dev` it is always open, so it can be tried
+ * locally without touching this store. No admin exception: the endpoint has no sign-in yet.
+ *
+ * `mcpOff:<tool>` are kill switches, one per MCP tool, and read the other way round: **on means
+ * that one tool is switched off** (unlisted and uncallable) while the rest keep working. They are
+ * still safe under fail-closed: an unreadable store reads `mcpServer` as off too, which closes the
+ * whole endpoint. tools-adoption.test.ts keeps this list and api/lib/tools/registry.ts in step.
  */
-export const FEATURE_FLAGS = ['tipsArtists', 'tipsFans', 'curatorPosts', 'releaseAutopost', 'imageCredits', 'mbIndex'] as const;
+export const FEATURE_FLAGS = [
+  'tipsArtists', 'tipsFans', 'curatorPosts', 'releaseAutopost', 'imageCredits', 'mbIndex',
+  'mcpServer',
+  'mcpOff:search_artists', 'mcpOff:lookup_artists', 'mcpOff:get_artist', 'mcpOff:list_artist_releases',
+  'mcpOff:get_release', 'mcpOff:resolve_link', 'mcpOff:suggest_artists', 'mcpOff:browse_artists',
+  'mcpOff:get_public_list', 'mcpOff:get_tip_link', 'mcpOff:list_platforms',
+] as const;
 
 export type FeatureFlag = (typeof FEATURE_FLAGS)[number];
 

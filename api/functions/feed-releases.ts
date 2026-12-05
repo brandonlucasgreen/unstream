@@ -241,6 +241,7 @@ async function handleRequest({ path, rawUrl }: PublicRequest): Promise<EndpointR
 }
 
 export const handler = withSentry(endpoint({
+  mcp: { exclude: 'calendar and RSS files for feed readers, not something to call' },
   // Any origin: a calendar client fetching cross-origin (some web clients do) needs it, and the
   // body is already public-by-token, so there is nothing further to protect with an origin check.
   cors: 'public',

@@ -191,6 +191,7 @@ async function handleRequest({ user, body }: SignedInRequest): Promise<EndpointR
 }
 
 export const handler = withSentry(endpoint({
+  mcp: { exclude: 'account security: changes how someone signs in or who they are' },
   cors: 'account',
   // POST is the whole surface. The 404 the handler answers is not about the method: it means
   // "no pending change for this account", which is a real not-found.

@@ -471,6 +471,7 @@ async function send(body: ComposeBody, ctx: SendContext): Promise<EndpointResult
 }
 
 export const handler = withSentry(endpoint({
+  mcp: { exclude: "public posting: sends posts to an artist's social accounts" },
   cors: 'site',
   methods: ['POST'],
   // This posts to the person's own Instagram and Facebook through their Buffer, so a session

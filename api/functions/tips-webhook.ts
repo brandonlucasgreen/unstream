@@ -400,6 +400,7 @@ async function disconnect(client: SupabaseClient, evt: StripeEvent): Promise<str
 }
 
 export const handler = withSentry(endpoint({
+  mcp: { exclude: "money: Stripe's webhook, signature-checked" },
   cors: 'none',
   methods: ['POST'],
   auth: 'none',

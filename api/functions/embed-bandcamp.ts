@@ -117,6 +117,7 @@ async function handleRequest({ query }: PublicRequest): Promise<EndpointResult> 
 }
 
 export const handler = withSentry(endpoint({
+  mcp: { exclude: "serves a Bandcamp player for the site's own pages" },
   cors: 'public',
   methods: ['GET'],
   auth: 'none',

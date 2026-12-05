@@ -208,6 +208,7 @@ async function handleRequest({ path, query }: PublicRequest): Promise<EndpointRe
 }
 
 export const handler = withSentry(endpoint({
+  mcp: { exclude: 'renders images for social posts' },
   cors: 'none',
   // An image fetcher may check the type with HEAD before downloading; the wrapper answers it as a GET.
   methods: ['GET'],
