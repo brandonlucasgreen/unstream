@@ -25,7 +25,7 @@ export interface McpRequestScope {
   switchedOff: ReadonlySet<string>;
   /**
    * The draw this request made on its tier, made before the server was built (mcp.ts), so a
-   * refusal could be an HTTP 429. Null when no draw was made (not a tool call) or Redis didn't answer.
+   * refusal could be an HTTP 429. Null when Redis didn't answer (limits fail open).
    */
   rateLimit: RateLimitVerdict | null;
 }

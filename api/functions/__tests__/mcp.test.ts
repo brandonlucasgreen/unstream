@@ -1,12 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-// The MCP endpoint (mcp.ts): the gate, the refusals, the one rate-limit draw per tool call, and
+// The MCP endpoint (mcp.ts): the gate, the refusals, the one rate-limit draw per request, and
 // both protocol eras answering JSON. Tools are exercised through list_platforms, which reads only
 // the platform registry; the tools' own behaviour is in mcp-tools.test.ts.
 
 const mocks = vi.hoisted(() => ({
   flags: {} as Record<string, boolean>,
-  production: false,
+  flagReads: 0,
   consumeRateLimit: vi.fn(),
 }));
 
@@ -14,7 +14,7 @@ vi.mock('../feature-flags', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../feature-flags')>();
   return {
     ...actual,
-    getFeatureFlags: async () => Object.fromEntries(actual.FEATURE_FLAGS.map((f) => [f, mocks.flags[f] === true])),
+    getFeatureFlags: async () => (mocks.flagReads++, Object.fromEntries(actual.FEATURE_FLAGS.map((f) => [f, mocks.flags[f] === true]))),
   };
 });
 
@@ -23,9 +23,10 @@ vi.mock('../ratelimit', async (importOriginal) => ({
   consumeRateLimit: (...args: unknown[]) => mocks.consumeRateLimit(...args),
 }));
 
-vi.mock('../../lib/production-site', () => ({ isProductionSite: () => mocks.production }));
+const { handleMcpRequest, clientNameOf, tierFor, isLocalDevServer } = await import('../mcp');
 
-const { handleMcpRequest, clientNameOf, rateLimitKey } = await import('../mcp');
+const PRODUCTION = 'https://unstream.stream';
+const LOCAL_DEV = 'http://localhost:8888';
 const { TOOLS } = await import('../../lib/tools/registry');
 
 const ENVELOPE = {
@@ -65,7 +66,9 @@ const read = async (res: Response) => (await res.json()) as RpcAnswer;
 
 beforeEach(() => {
   mocks.flags = {};
-  mocks.production = false;
+  mocks.flagReads = 0;
+  // The dev server's address: the endpoint opens without the flag here. Tests of the gate set it.
+  process.env.URL = LOCAL_DEV;
   mocks.consumeRateLimit.mockReset();
   mocks.consumeRateLimit.mockResolvedValue({ limited: false, remaining: 7, resetSeconds: 42, window: 'minute' });
 });
@@ -87,18 +90,26 @@ describe('what reaches the server', () => {
   });
 
   it('is closed in production until the mcpServer flag is on', async () => {
-    mocks.production = true;
+    process.env.URL = PRODUCTION;
     expect((await handleMcpRequest(modern('server/discover'))).status).toBe(404);
 
     mocks.flags = { mcpServer: true };
     expect((await handleMcpRequest(modern('server/discover'))).status).toBe(200);
   });
 
-  it('is open under npm run dev with the flag off, so it can be tried locally', async () => {
+  it('stays closed without the flag when the site address is missing or unexpected', async () => {
+    for (const url of [undefined, '', 'https://deploy-preview-1--unstream.netlify.app', 'https://localhost.evil.example']) {
+      if (url === undefined) delete process.env.URL;
+      else process.env.URL = url;
+      expect((await handleMcpRequest(modern('server/discover'))).status, String(url)).toBe(404);
+    }
+  });
+
+  it('is open on a localhost dev server with the flag off, so it can be tried locally', async () => {
     expect((await handleMcpRequest(modern('server/discover'))).status).toBe(200);
   });
 
-  it('refuses a body that is not JSON, a batch, and an oversized body', async () => {
+  it('refuses a body that is not JSON, a batch, and an oversized body, before touching Redis', async () => {
     const notJson = await handleMcpRequest(new Request('http://localhost/mcp', { method: 'POST', headers: { 'content-type': 'text/plain' }, body: '{}' }));
     expect(notJson.status).toBe(415);
 
@@ -107,6 +118,18 @@ describe('what reaches the server', () => {
 
     const huge = await handleMcpRequest(legacy({ jsonrpc: '2.0', id: 1, method: 'ping', params: { pad: 'x'.repeat(300_000) } }));
     expect(huge.status).toBe(413);
+
+    expect(mocks.consumeRateLimit).not.toHaveBeenCalled();
+    expect(mocks.flagReads).toBe(0);
+  });
+
+  it('limits every request, not only tool calls, and refuses a flood before reading the flags', async () => {
+    mocks.consumeRateLimit.mockResolvedValue({ limited: true, remaining: 0, resetSeconds: 12, window: 'minute' });
+    const res = await handleMcpRequest(modern('tools/list'));
+    expect(res.status).toBe(429);
+    expect(res.headers.get('retry-after')).toBe('12');
+    expect(mocks.consumeRateLimit).toHaveBeenCalledWith('203.0.113.9', 'lenient');
+    expect(mocks.flagReads).toBe(0);
   });
 });
 
@@ -127,15 +150,19 @@ describe('the 2026-07-28 protocol', () => {
     expect(body.result.content[0].text).toMatch(/^No artist on Unstream has the address "Not_A_Slug"\. Get the slug from search_artists/);
   });
 
-  it('lists every registered tool, read-only, and spends nothing doing it', async () => {
+  it('lists every registered tool, on the lenient tier', async () => {
     const body = await read(await handleMcpRequest(modern('tools/list')));
     const names = body.result.tools.map((t: { name: string }) => t.name);
     expect(names.sort()).toEqual(TOOLS.map((t) => t.name).sort());
     for (const tool of body.result.tools) {
-      expect(tool.annotations.readOnlyHint).toBe(true);
+      expect(tool.annotations.destructiveHint).toBe(false);
       expect(tool.outputSchema.properties.rateLimit).toBeDefined();
     }
-    expect(mocks.consumeRateLimit).not.toHaveBeenCalled();
+    // A live search saves what it finds, so only the two search tools say they aren't read-only.
+    const notReadOnly = body.result.tools.filter((t: { annotations: { readOnlyHint: boolean } }) => !t.annotations.readOnlyHint);
+    expect(notReadOnly.map((t: { name: string }) => t.name).sort()).toEqual(['lookup_artists', 'search_artists']);
+    expect(mocks.consumeRateLimit).toHaveBeenCalledTimes(1);
+    expect(mocks.consumeRateLimit).toHaveBeenCalledWith('203.0.113.9', 'lenient');
   });
 
   it("draws once per call, on the tool's tier, and puts what is left on the result", async () => {
@@ -144,7 +171,20 @@ describe('the 2026-07-28 protocol', () => {
     expect(body.result.structuredContent.rateLimit).toEqual({ remaining: 7, resetSeconds: 42 });
     expect(body.result.structuredContent.platforms.length).toBeGreaterThan(5);
     expect(mocks.consumeRateLimit).toHaveBeenCalledTimes(1);
-    expect(mocks.consumeRateLimit).toHaveBeenCalledWith(rateLimitKey('203.0.113.9', 'test-client'), 'standard');
+    // By address alone: the client's name is the caller's to choose, so it decides nothing.
+    expect(mocks.consumeRateLimit).toHaveBeenCalledWith('203.0.113.9', 'standard');
+  });
+
+  it('charges the same bucket whatever client name the caller reports', async () => {
+    const as = (name: string) => new Request('http://localhost/mcp', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', 'x-forwarded-for': '203.0.113.9', 'user-agent': `${name}/1` },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'list_platforms', arguments: {} } }),
+    });
+    await handleMcpRequest(as('a1'));
+    await handleMcpRequest(as('a2'));
+    const keys = mocks.consumeRateLimit.mock.calls.map(([key]) => key);
+    expect(keys).toEqual(['203.0.113.9', '203.0.113.9']);
   });
 
   it('carries null figures when the limit could not be read (Redis down fails open)', async () => {
@@ -170,7 +210,7 @@ describe('the 2026-07-28 protocol', () => {
     expect(body.error.message).toMatch(/daily limit .* resets in about 2 hours/);
   });
 
-  it('hides a tool whose kill switch is on, and never charges for calling it', async () => {
+  it('hides a tool whose kill switch is on, and never runs it', async () => {
     mocks.flags = { 'mcpOff:list_platforms': true };
     const list = await read(await handleMcpRequest(modern('tools/list')));
     expect(list.result.tools.map((t: { name: string }) => t.name)).not.toContain('list_platforms');
@@ -178,7 +218,6 @@ describe('the 2026-07-28 protocol', () => {
 
     const call = await read(await handleMcpRequest(modern('tools/call', { name: 'list_platforms', arguments: {} })));
     expect(call.result?.structuredContent).toBeUndefined();
-    expect(mocks.consumeRateLimit).not.toHaveBeenCalled();
   });
 });
 
@@ -200,22 +239,34 @@ describe('2025-era clients', () => {
     ));
     const result = (await read(call)).result;
     expect(result.structuredContent.rateLimit.remaining).toBe(7);
-    expect(mocks.consumeRateLimit).toHaveBeenCalledWith(expect.stringMatching(/^mcp:[0-9a-f]{32}$/), 'standard');
+    expect(mocks.consumeRateLimit).toHaveBeenLastCalledWith(expect.any(String), 'standard');
   });
 });
 
-describe('the rate-limit bucket', () => {
-  it("names the client from the envelope, else the User-Agent's product, cleaned", () => {
+describe('the rate-limit tier', () => {
+  it("is the tool's own for a call to a known tool, and lenient for everything else", () => {
+    expect(tierFor({ method: 'tools/call', params: { name: 'search_artists' } })).toBe('strict');
+    expect(tierFor({ method: 'tools/call', params: { name: 'get_artist' } })).toBe('standard');
+    expect(tierFor({ method: 'tools/call', params: { name: 'no_such_tool' } })).toBe('lenient');
+    expect(tierFor({ method: 'tools/list' })).toBe('lenient');
+    expect(tierFor({ method: 'initialize' })).toBe('lenient');
+  });
+
+  it("still names the client, for Sentry only", () => {
     expect(clientNameOf({ params: { _meta: ENVELOPE } }, 'ignored/1')).toBe('test-client');
     expect(clientNameOf({}, 'Claude-User/1.0 (+https://example.com)')).toBe('claude-user');
     expect(clientNameOf({}, null)).toBe('unknown');
   });
+});
 
-  it('hashes address and client together, so neither appears in the key', () => {
-    const key = rateLimitKey('198.51.100.4', 'claude-ai');
-    expect(key).toMatch(/^mcp:[0-9a-f]{32}$/);
-    expect(key).not.toContain('198.51.100.4');
-    expect(rateLimitKey('198.51.100.4', 'chatgpt')).not.toBe(key);
-    expect(rateLimitKey('198.51.100.4', 'claude-ai')).toBe(key);
+describe('the local dev server', () => {
+  it('is only http on localhost or 127.0.0.1', () => {
+    expect(isLocalDevServer('http://localhost:8888')).toBe(true);
+    expect(isLocalDevServer('http://127.0.0.1:8888')).toBe(true);
+    expect(isLocalDevServer('https://unstream.stream')).toBe(false);
+    expect(isLocalDevServer('http://localhost.evil.example')).toBe(false);
+    expect(isLocalDevServer('not a url')).toBe(false);
+    delete process.env.URL;
+    expect(isLocalDevServer()).toBe(false);
   });
 });

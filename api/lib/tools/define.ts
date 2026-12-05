@@ -46,7 +46,12 @@ export type ToolOutcome<Out> = { ok: true; data: Out } | { ok: false; message: s
 
 /** The hints MCP clients read to decide how carefully to treat a call. */
 export interface ToolAnnotations {
-  /** True for every stage-1 tool: none changes anything. */
+  /**
+   * True when a call changes nothing. False for the two tools that run a live search
+   * (search_artists, lookup_artists): a search saves the artists it finds and warms caches, as
+   * every search on the site does, so calling them read-only would let clients that auto-approve
+   * read-only tools run them unasked (2026-12-05 review). No stage-1 tool is destructive.
+   */
   readOnlyHint: boolean;
   /** True when the call reaches outside Unstream's own data (a live search, Spotify). */
   openWorldHint: boolean;

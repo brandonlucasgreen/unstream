@@ -14,18 +14,22 @@
 //
 // Order of work, cheapest refusal first:
 //   1. preflight, and 405 for anything but POST
-//   2. the `mcpServer` flag (one HGETALL, which also brings the per-tool kill switches); off in
-//      production means 404, always on under `npm run dev`
-//   3. the body: JSON, one message, under the size cap
-//   4. a tools/call draws once on its tool's tier, keyed on the caller's address and client name;
-//      over the limit is an HTTP 429 with Retry-After and a sentence. Nothing else draws.
+//   2. the body: JSON, one message, under the size cap. None of this touches Redis.
+//   3. one rate-limit draw for every request, by the caller's address: a tools/call on its tool's
+//      tier, everything else (initialize, tools/list, discover, notifications) on 'lenient'. Over
+//      the limit is an HTTP 429 with Retry-After and a sentence, before any other work.
+//   4. the `mcpServer` flag (one HGETALL, which also brings the per-tool kill switches); off means
+//      404, except on a localhost dev server
 //   5. the SDK answers, and every tool result carries what is left of the budget
+//
+// Why the address alone (2026-12-05 review): keying on the client's name too gave a fresh bucket to
+// anyone who changed the name they report, which is free, so the limit could be skipped entirely.
+// By address, MCP shares the budget the site and the anonymous v1 API already draw on.
 //
 // Why no Netlify `rateLimit` in the config below: Netlify would count by the address that
 // connects to it, and behind Cloudflare that is Cloudflare's edge, so one bucket would be shared
 // by everyone reaching a given edge. getClientIp reads the visitor's own address safely.
 
-import { createHash } from 'node:crypto';
 import {
   createMcpHandler,
   isLegacyRequest,
@@ -33,10 +37,10 @@ import {
   CLIENT_INFO_META_KEY,
 } from '@modelcontextprotocol/server';
 import { Sentry, withSentry } from '../lib/sentry';
-import { isProductionSite } from '../lib/production-site';
-import { buildMcpServer, availableTools, type McpRequestScope } from '../lib/tools/mcp-server';
+import { buildMcpServer, type McpRequestScope } from '../lib/tools/mcp-server';
+import { findTool } from '../lib/tools/registry';
 import { getFeatureFlags, isFeatureFlag } from './feature-flags';
-import { consumeRateLimit, getClientIp, type RateLimitVerdict } from './ratelimit';
+import { consumeRateLimit, getClientIp, type RateLimitTier, type RateLimitVerdict } from './ratelimit';
 import { buildPublicCorsHeaders } from './middleware';
 
 export const config = {
@@ -81,7 +85,7 @@ interface RpcMessage {
 
 /**
  * The client's self-reported name: the 2026-07-28 envelope's clientInfo when it sends one, else
- * the product in its User-Agent. Only a rate-limit key and a Sentry tag, never trusted for more.
+ * the product in its User-Agent. A Sentry tag only: anyone can send any name, so it decides nothing.
  */
 export function clientNameOf(message: RpcMessage, userAgent: string | null): string {
   const info = message.params?._meta?.[CLIENT_INFO_META_KEY] as { name?: unknown } | undefined;
@@ -91,11 +95,29 @@ export function clientNameOf(message: RpcMessage, userAgent: string | null): str
 }
 
 /**
- * The rate-limit bucket: a hash of the caller's address and client name, so two assistants on one
- * network don't share a budget, and the address itself never sits in a Redis key.
+ * The tier one request draws on: a call to a known tool spends that tool's tier; everything else,
+ * an unknown tool included, spends 'lenient', so a flood of cheap requests is limited too.
  */
-export function rateLimitKey(ip: string, clientName: string): string {
-  return `mcp:${createHash('sha256').update(`${ip}|${clientName}`).digest('hex').slice(0, 32)}`;
+export function tierFor(message: RpcMessage): RateLimitTier {
+  if (message.method === 'tools/call' && typeof message.params?.name === 'string') {
+    const tool = findTool(message.params.name);
+    if (tool) return tool.rateTier;
+  }
+  return 'lenient';
+}
+
+/**
+ * True only on a dev server on this machine, where `URL` is localhost. There the endpoint opens
+ * without the flag. Anywhere else, `URL` missing or odd included, the flag decides.
+ */
+export function isLocalDevServer(url: string | undefined = process.env.URL): boolean {
+  if (!url) return false;
+  try {
+    const { protocol, hostname } = new URL(url);
+    return protocol === 'http:' && (hostname === 'localhost' || hostname === '127.0.0.1');
+  } catch {
+    return false;
+  }
 }
 
 /** The sentence a 429 carries. */
@@ -110,14 +132,6 @@ export async function handleMcpRequest(request: Request): Promise<Response> {
   if (request.method !== 'POST') {
     return json(405, { error: 'Method not allowed. This MCP endpoint is stateless: POST JSON-RPC to it.' }, { Allow: 'POST, OPTIONS' });
   }
-
-  const flags = await getFeatureFlags();
-  if (!flags.mcpServer && isProductionSite()) return json(404, { error: 'Not found' });
-  const switchedOff = new Set(
-    Object.entries(flags)
-      .filter(([name, on]) => on && name.startsWith('mcpOff:') && isFeatureFlag(name))
-      .map(([name]) => name.slice('mcpOff:'.length)),
-  );
 
   const contentType = request.headers.get('content-type') ?? '';
   if (!contentType.toLowerCase().startsWith('application/json')) {
@@ -140,24 +154,25 @@ export async function handleMcpRequest(request: Request): Promise<Response> {
     return rpcError(400, null, -32600, 'Send one JSON-RPC message per request; batches are not supported.');
   }
 
+  // One draw per request, by address, before any other work (see the header).
+  const ip = getClientIp(Object.fromEntries(request.headers));
+  const rateLimit = await consumeRateLimit(ip, tierFor(message));
+  if (rateLimit?.limited) {
+    return rpcError(429, message.id, -32000, limitSentence(rateLimit), { 'Retry-After': String(rateLimit.resetSeconds) }, {
+      retryAfterSeconds: rateLimit.resetSeconds,
+    });
+  }
+
+  const flags = await getFeatureFlags();
+  if (!flags.mcpServer && !isLocalDevServer()) return json(404, { error: 'Not found' });
+  const switchedOff = new Set(
+    Object.entries(flags)
+      .filter(([name, on]) => on && name.startsWith('mcpOff:') && isFeatureFlag(name))
+      .map(([name]) => name.slice('mcpOff:'.length)),
+  );
+
   const clientName = clientNameOf(message, request.headers.get('user-agent'));
   const level = 'none' as const;
-
-  // One draw per tool call, on the tool's own tier, before any work.
-  let rateLimit: RateLimitVerdict | null = null;
-  if (message.method === 'tools/call' && typeof message.params?.name === 'string') {
-    const toolName = message.params.name;
-    const tool = availableTools({ level, switchedOff }).find((t) => t.name === toolName);
-    if (tool) {
-      const ip = getClientIp(Object.fromEntries(request.headers));
-      rateLimit = await consumeRateLimit(rateLimitKey(ip, clientName), tool.rateTier);
-      if (rateLimit?.limited) {
-        return rpcError(429, message.id, -32000, limitSentence(rateLimit), { 'Retry-After': String(rateLimit.resetSeconds) }, {
-          retryAfterSeconds: rateLimit.resetSeconds,
-        });
-      }
-    }
-  }
 
   return Sentry.withIsolationScope(async (sentryScope) => {
     sentryScope.setTag('mcp_client', clientName);

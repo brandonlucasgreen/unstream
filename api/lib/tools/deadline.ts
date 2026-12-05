@@ -18,12 +18,21 @@ export async function withinDeadline<T>(promise: Promise<T>, ms: number): Promis
   }
 }
 
-/** Run `work` over `items`, at most `limit` at a time, keeping their order. */
-export async function mapWithLimit<T, R>(items: T[], limit: number, work: (item: T) => Promise<R>): Promise<R[]> {
-  const results: R[] = new Array(items.length);
+/**
+ * Run `work` over `items`, at most `limit` at a time, keeping their order. Once `signal` aborts
+ * (a deadline passed and nobody will read the answers), no further item is started; an item
+ * never started is left `undefined`. Work already running finishes on its own timeout.
+ */
+export async function mapWithLimit<T, R>(
+  items: T[],
+  limit: number,
+  work: (item: T) => Promise<R>,
+  signal?: AbortSignal,
+): Promise<(R | undefined)[]> {
+  const results: (R | undefined)[] = new Array(items.length);
   let next = 0;
   const runners = Array.from({ length: Math.min(limit, items.length) }, async () => {
-    while (next < items.length) {
+    while (next < items.length && !signal?.aborted) {
       const index = next++;
       results[index] = await work(items[index]);
     }

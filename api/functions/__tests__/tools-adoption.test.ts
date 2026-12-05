@@ -64,11 +64,12 @@ describe('the registry', () => {
     expect([...switches].sort()).toEqual(TOOLS.map((tool) => tool.name).sort());
   });
 
-  it('is read-only and public in stage 1', () => {
-    for (const tool of TOOLS) {
-      expect(tool.annotations.readOnlyHint, tool.name).toBe(true);
-      expect(tool.auth, tool.name).toBe('none');
-    }
+  it('is public in stage 1, and read-only except the two live searches', () => {
+    for (const tool of TOOLS) expect(tool.auth, tool.name).toBe('none');
+    // A live search saves the artists it finds (ToolAnnotations in define.ts). Anything else that
+    // stops being read-only is a decision to make on purpose, not by editing this list.
+    const notReadOnly = TOOLS.filter((t) => !t.annotations.readOnlyHint).map((t) => t.name).sort();
+    expect(notReadOnly).toEqual(['lookup_artists', 'search_artists']);
   });
 
   it('puts every tool that reaches outside Unstream on the strict tier', () => {

@@ -30,7 +30,8 @@ export const searchArtists = defineTool({
     complete: z.boolean().describe('False when the live search ran out of time and only artists Unstream already holds are listed'),
     results: z.array(artistSummarySchema),
   }),
-  annotations: { readOnlyHint: true, openWorldHint: true },
+  // Not read-only: the live search saves the artists it finds (see ToolAnnotations).
+  annotations: { readOnlyHint: false, openWorldHint: true },
   auth: 'none',
   rateTier: 'strict',
   backedBy: ['search-sources', 'search-sources-v1', 'search-musicbrainz'],

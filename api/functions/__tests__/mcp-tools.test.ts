@@ -24,7 +24,7 @@ vi.mock('../artist-page', () => ({ artistPage: mocks.artistPage }));
 vi.mock('../public-saved-artists', () => ({ publicSavedArtists: mocks.publicSavedArtists }));
 
 const { searchArtists, SEARCH_DEADLINE_MS } = await import('../../lib/tools/search-artists');
-const { lookupArtists, LIVE_SEARCH_LIMIT } = await import('../../lib/tools/lookup-artists');
+const { lookupArtists, LIVE_SEARCH_LIMIT, MAX_LINKS_PER_CALL } = await import('../../lib/tools/lookup-artists');
 const { getArtist } = await import('../../lib/tools/get-artist');
 const { listArtistReleases } = await import('../../lib/tools/list-artist-releases');
 const { getTipLink } = await import('../../lib/tools/get-tip-link');
@@ -147,6 +147,36 @@ describe('lookup_artists', () => {
     expect(outcome.data.results[0]).toMatchObject({ name: 'Linked Artist', status: 'found' });
     expect(outcome.data.results[1]).toMatchObject({ name: null, status: 'unreadable_link', matches: [] });
     expect(mocks.searchSources).not.toHaveBeenCalled();
+  });
+
+  it(`reads at most ${10} links per call and leaves the rest not_checked`, async () => {
+    mocks.resolveUrl.mockImplementation(async ({ url }: { url: string }) =>
+      ({ status: 200, body: { artistName: `Artist ${url.split('/').pop()}`, source: 'spotify' } }));
+    const links = Array.from({ length: MAX_LINKS_PER_CALL + 5 }, (_, i) => `https://open.spotify.com/artist/a${i}`);
+
+    const outcome = await lookupArtists.handler({ artists: links }, call);
+    if (!outcome.ok) throw new Error(outcome.message);
+
+    expect(MAX_LINKS_PER_CALL).toBe(10);
+    expect(mocks.resolveUrl).toHaveBeenCalledTimes(MAX_LINKS_PER_CALL);
+    const unread = outcome.data.results.slice(MAX_LINKS_PER_CALL);
+    expect(unread.every((r) => r.status === 'not_checked' && r.name === null)).toBe(true);
+  });
+
+  it('starts no more link reads once the deadline has passed', async () => {
+    vi.useFakeTimers();
+    // Each read takes 5s (resolve-url's own timeout), four at a time: reads 1-4 run 0-5s, reads
+    // 5-8 run 5-10s, and the 8s deadline passes during the second batch. Reads 9 and 10 would
+    // start at 10s; with the stop, they never do.
+    mocks.resolveUrl.mockImplementation(() => new Promise((resolve) => setTimeout(() => resolve({ status: 404, body: {} }), 5_000)));
+    const links = Array.from({ length: MAX_LINKS_PER_CALL }, (_, i) => `https://open.spotify.com/artist/h${i}`);
+
+    const pending = lookupArtists.handler({ artists: links }, call);
+    await vi.advanceTimersByTimeAsync(60_000);
+    const outcome = await pending;
+
+    expect(mocks.resolveUrl).toHaveBeenCalledTimes(8);
+    expect(outcome.ok && outcome.data.results.every((r) => r.status === 'unreadable_link')).toBe(true);
   });
 
   it('marks stored artists who take tips, behind the fan-facing tips flag', async () => {
