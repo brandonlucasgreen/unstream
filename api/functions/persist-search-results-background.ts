@@ -22,6 +22,7 @@ async function handleRequest({ body }: PublicRequest): Promise<EndpointResult> {
 }
 
 export const handler = withSentry(endpoint({
+  mcp: { exclude: 'internal job: our own functions and workflows call it, with the internal secret' },
   cors: 'none',
   methods: ['POST'],
   auth: 'internal',

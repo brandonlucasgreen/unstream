@@ -62,6 +62,7 @@ async function handleRequest({ method, query, body }: SignedInRequest): Promise<
 }
 
 export const handler = withSentry(endpoint({
+  mcp: { exclude: "admin only: the admin's own tools" },
   cors: 'site',
   methods: ['GET', 'POST'],
   // Anyone who isn't the admin, anonymous callers included, gets a 401. The button reads any

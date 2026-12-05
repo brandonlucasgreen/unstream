@@ -9,12 +9,16 @@ import { withSentry } from '../lib/sentry';
 import { cacheGetOrFetch, artistCacheKey } from './cache';
 import { suggestArtists, cleanSuggestTerm, type ArtistSuggestion } from './db';
 import { validateQuery } from './middleware';
-import { endpoint, type EndpointResult, type PublicRequest } from './http/endpoint';
+import { endpoint, type PlainResult } from './http/endpoint';
 
 const SUGGEST_CACHE_TTL = 5 * 60; // seconds; the artists table changes slowly
 
-async function handleRequest({ query: params }: PublicRequest): Promise<EndpointResult> {
-  const queryResult = validateQuery(params.query);
+/**
+ * Typeahead suggestions for a partial name. The endpoint below is this behind its rate limit;
+ * the MCP tool `suggest_artists` (api/lib/tools/) calls it directly, behind its own.
+ */
+export async function suggestArtistNames(partial: string | undefined): Promise<PlainResult> {
+  const queryResult = validateQuery(partial);
   if ('error' in queryResult) {
     return { status: 400, body: { error: queryResult.error } };
   }
@@ -57,4 +61,4 @@ export const handler = withSentry(endpoint({
   // an actively-searching user would 429 themselves out of unrelated endpoints.
   rateLimit: 'lenient',
   jsonBody: false,
-}, handleRequest));
+}, async ({ query }) => suggestArtistNames(query.query)));

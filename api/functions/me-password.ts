@@ -57,6 +57,7 @@ async function handleRequest({ user, body }: SignedInRequest): Promise<EndpointR
 }
 
 export const handler = withSentry(endpoint({
+  mcp: { exclude: 'account security: changes how someone signs in or who they are' },
   cors: 'account',
   methods: ['POST'],
   // The token is checked against Supabase on every request, and that check also refuses a session

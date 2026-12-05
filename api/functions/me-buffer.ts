@@ -225,6 +225,7 @@ function isSupportedChannel(channel: BufferChannel): boolean {
 // Signed in and past the second step: this decides which Buffer account an artist's posts go out
 // from. The callback is the one leg that isn't, and it is not this function (see the header).
 export const handler = withSentry(endpoint({
+  mcp: { exclude: "public posting: sends posts to an artist's social accounts" },
   cors: 'site',
   methods: ['GET', 'POST', 'DELETE'],
   auth: 'accountWithSecondStep',

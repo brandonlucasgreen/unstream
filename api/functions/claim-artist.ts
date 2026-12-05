@@ -933,6 +933,7 @@ async function handleRequest(request: SignedInRequest): Promise<EndpointResult> 
 }
 
 export const handler = withSentry(endpoint({
+  mcp: { exclude: 'account security: claiming proves who an artist is, in the browser' },
   cors: 'account',
   methods: ['POST'],
   // The shared check against Supabase, not a local one: claiming binds an artist to this account,

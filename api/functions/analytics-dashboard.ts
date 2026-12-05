@@ -185,6 +185,7 @@ async function handleRequest({ query }: SignedInRequest): Promise<EndpointResult
 }
 
 export const handler = withSentry(endpoint({
+  mcp: { exclude: "admin only: the admin's own tools" },
   // Restricted to unstream.stream like every other admin endpoint. The '*' this used
   // to send wasn't exploitable — a cross-origin page can't get the bearer token — but
   // it read as though permissive CORS were intended here, which it isn't.

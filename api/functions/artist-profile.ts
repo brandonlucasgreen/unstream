@@ -638,6 +638,7 @@ async function handleRequest(request: SignedInRequest): Promise<EndpointResult> 
 }
 
 export const handler = withSentry(endpoint({
+  mcp: { later: 'stage 3 (artist tools, with sign-in)' },
   cors: 'account',
   methods: ['GET', 'POST', 'PUT', 'DELETE'],
   // Profile edits change an artist's payment links, so the token is checked against Supabase on

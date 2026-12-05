@@ -214,6 +214,7 @@ async function handleRequest({ user, query }: SignedInRequest): Promise<Endpoint
 }
 
 export const handler = withSentry(endpoint({
+  mcp: { later: 'stage 3 (artist tools, with sign-in)' },
   cors: 'account',
   methods: ['GET'],
   auth: 'account',

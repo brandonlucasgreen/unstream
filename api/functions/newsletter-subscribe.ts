@@ -125,6 +125,7 @@ async function handleRequest({ body }: PublicRequest): Promise<EndpointResult> {
 }
 
 export const handler = withSentry(endpoint({
+  mcp: { exclude: 'subscribes an email address to a newsletter; a person signs up themselves' },
   // Any origin. No credentials are involved — the request carries only an email address the
   // visitor just typed.
   cors: 'public',

@@ -358,6 +358,7 @@ async function handleRequest({ method, user, body, headers }: SignedInRequest): 
 }
 
 export const handler = withSentry(endpoint({
+  mcp: { exclude: "account security: stores a fan's Bandcamp credentials" },
   cors: 'account',
   methods: ['GET', 'POST', 'DELETE'],
   auth: 'account',

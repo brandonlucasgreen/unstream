@@ -129,6 +129,7 @@ async function handleRequest({ rawUrl, headers }: PublicRequest) {
 // Public, with no CORS (nothing fetches it; a browser navigates to it) and no rate limit: a
 // guessed `state` finds nothing to redeem, and one that isn't shaped like ours costs nothing.
 export const handler = withSentry(endpoint({
+  mcp: { exclude: 'public posting: the Buffer OAuth callback, which a browser follows' },
   cors: 'none',
   methods: ['GET'],
   auth: 'none',

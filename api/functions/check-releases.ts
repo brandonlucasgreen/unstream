@@ -574,6 +574,7 @@ async function handleRequest({ body }: PublicRequest): Promise<EndpointResult> {
 }
 
 export const handler = withSentry(endpoint({
+  mcp: { later: 'stage 2 (fan tools, with sign-in)' },
   // The wildcard is deliberate, not an oversight: the Mac app and the browser extension
   // both call this endpoint, and neither sends an Origin that the site-only allowlist
   // (unstream.stream) would accept.

@@ -11,16 +11,18 @@
 import { withSentry } from '../lib/sentry';
 import { getClient, readAllPages } from './db';
 import { artistUrlFor, collectionArtUrl, releaseUrlFor, resolveArtistPages } from './collection-utils';
-import { endpoint, type EndpointResult, type PublicRequest } from './http/endpoint';
+import { endpoint, type PlainResult } from './http/endpoint';
 
-async function handleRequest({ path }: PublicRequest): Promise<EndpointResult> {
+/**
+ * A fan's public list (saved artists and public collection), or a 404 when it isn't shared. The
+ * endpoint below is this behind its rate limit; the MCP tool `get_public_list`
+ * (api/lib/tools/) calls it directly, behind its own.
+ */
+export async function publicSavedArtists(handle: string | undefined): Promise<PlainResult> {
   const client = getClient();
   if (!client) {
     return { status: 500, body: { error: 'Database not configured' } };
   }
-
-  // Extract handle from the path
-  const handle = path.split('/').pop()?.replace(/\/$/, '');
 
   if (!handle) {
     return { status: 400, body: { error: 'Handle is required' } };
@@ -159,4 +161,4 @@ export const handler = withSentry(endpoint({
   auth: 'none',
   rateLimit: 'standard',
   jsonBody: false,
-}, handleRequest));
+}, async ({ path }) => publicSavedArtists(path.split('/').pop()?.replace(/\/$/, ''))));

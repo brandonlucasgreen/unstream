@@ -83,6 +83,7 @@ async function handleRequest(): Promise<EndpointResult> {
 }
 
 export const handler = withSentry(endpoint({
+  mcp: { exclude: "admin only: the admin's own tools" },
   cors: 'site',
   methods: ['GET'],
   auth: 'admin',

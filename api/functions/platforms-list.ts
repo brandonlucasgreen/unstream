@@ -6,14 +6,18 @@ import { withSentry } from '../lib/sentry';
 import { CURATED_PLATFORMS, SEARCH_ONLY_PLATFORMS } from './search-utils';
 import { endpoint, type EndpointResult } from './http/endpoint';
 
-interface PlatformInfo {
+export interface PlatformInfo {
   id: string;
   name: string;
   category: 'curated' | 'search_only';
   url?: string;
 }
 
-async function handleRequest(): Promise<EndpointResult> {
+/**
+ * Every platform Unstream searches, curated first. The endpoint below and the MCP tool
+ * `list_platforms` (api/lib/tools/) both answer from this.
+ */
+export function listPlatforms(): PlatformInfo[] {
   const platforms: PlatformInfo[] = [];
 
   for (const id of CURATED_PLATFORMS) {
@@ -60,9 +64,13 @@ async function handleRequest(): Promise<EndpointResult> {
     return a.name.localeCompare(b.name);
   });
 
+  return platforms;
+}
+
+async function handleRequest(): Promise<EndpointResult> {
   return {
     status: 200,
-    body: { platforms },
+    body: { platforms: listPlatforms() },
     headers: {
       'Cache-Control': 'public, max-age=3600',
       'CDN-Cache-Control': 's-maxage=86400',

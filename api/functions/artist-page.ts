@@ -16,17 +16,17 @@ import { getGoals, getTipsLiveSlugs } from './tips-db';
 import { getFeatureFlag } from './feature-flags';
 import { groupLinksIntoSections, resolveSectionOrder, type PageSectionKey } from '../shared/page-sections';
 import { SearchTimer } from './search-timing';
-import { endpoint, type EndpointResult, type PublicRequest } from './http/endpoint';
+import { endpoint, type PlainResult } from './http/endpoint';
 
-async function handleRequest({ query, rateLimitMs }: PublicRequest): Promise<EndpointResult> {
-  // Per-phase wall-clock time, sent as a Server-Timing header so a slow uncached load says where
-  // its time went (browser devtools → the request's Timing tab). The CDN replays the header of the
-  // request that filled the cache, so read it on a cache miss.
-  const timer = new SearchTimer();
-  timer.record('ratelimit', rateLimitMs);
-
-  const slug = query.slug;
-
+/**
+ * One artist's page payload. The endpoint below is this behind its rate limit; the MCP tool
+ * `get_artist` (api/lib/tools/) calls it directly, behind its own.
+ *
+ * `timer` collects per-phase wall-clock time, sent as a Server-Timing header so a slow uncached
+ * load says where its time went (browser devtools → the request's Timing tab). The CDN replays
+ * the header of the request that filled the cache, so read it on a cache miss.
+ */
+export async function artistPage(slug: string | undefined, timer: SearchTimer = new SearchTimer()): Promise<PlainResult> {
   if (!slug) {
     return { status: 400, body: { error: 'slug parameter is required' } };
   }
@@ -281,4 +281,8 @@ export const handler = withSentry(endpoint({
   auth: 'none',
   rateLimit: 'standard',
   jsonBody: false,
-}, handleRequest));
+}, async ({ query, rateLimitMs }) => {
+  const timer = new SearchTimer();
+  timer.record('ratelimit', rateLimitMs);
+  return artistPage(query.slug, timer);
+}));

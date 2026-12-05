@@ -192,6 +192,7 @@ async function approve(client: Client, artistId: string, stripeAccountId: string
 }
 
 export const handler = withSentry(endpoint({
+  mcp: { exclude: "admin only, and money: approving an artist's tips account" },
   cors: 'site',
   methods: ['GET', 'POST'],
   auth: 'admin',

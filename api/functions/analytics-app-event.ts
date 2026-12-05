@@ -102,6 +102,7 @@ async function handleRequest({ body, headers }: PublicRequest): Promise<Endpoint
 }
 
 export const handler = withSentry(endpoint({
+  mcp: { exclude: 'a usage beacon from our own apps; an assistant calling it would count activity nobody did' },
   cors: 'public',
   methods: ['POST'],
   auth: 'none',

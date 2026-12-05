@@ -3,7 +3,7 @@ import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { isDirectLink, readAllPages } from './db';
 import { cacheGetOrFetch } from './cache';
 import { PLATFORMS } from '../shared/platform-registry';
-import { endpoint, type EndpointResult, type PublicRequest } from './http/endpoint';
+import { endpoint, type PlainResult } from './http/endpoint';
 import { ARTIST_DIRECTORY_CACHE_TAG, ARTIST_DIRECTORY_CLAIMED_KEY } from './purge-cache';
 
 /**
@@ -112,7 +112,12 @@ const ALIAS_CACHE_HEADERS = {
   'Cache-Control': 'public, max-age=300, s-maxage=300',
 };
 
-async function handleRequest({ query }: PublicRequest): Promise<EndpointResult> {
+/**
+ * The artist directory for one scope: claimed (the default), `known`, or `aliases`. The endpoint
+ * below is this behind its rate limit; the MCP tool `browse_artists` (api/lib/tools/) calls it
+ * directly, behind its own, and reads the same Redis entries.
+ */
+export async function artistDirectory(scope: string | undefined): Promise<PlainResult> {
   const supabaseUrl = process.env.SUPABASE_URL;
   const supabaseKey = process.env.SUPABASE_SERVICE_KEY;
 
@@ -144,7 +149,7 @@ async function handleRequest({ query }: PublicRequest): Promise<EndpointResult> 
   // can't learn by following one. It exists so the weekly social-posts Action can post canonical
   // URLs without holding the service key (`artist_slug_aliases` is server-only under RLS).
   // Read once a week, so no Redis entry: the CDN window above is plenty.
-  if (query.scope === 'aliases') {
+  if (scope === 'aliases') {
     const result = await readAllPages<{ alias: string; artists: { slug: string } | null }>(
       (from, to) =>
         supabase
@@ -162,7 +167,7 @@ async function handleRequest({ query }: PublicRequest): Promise<EndpointResult> 
     return { status: 200, body: { aliases }, headers: ALIAS_CACHE_HEADERS };
   }
 
-  if (query.scope === 'known') {
+  if (scope === 'known') {
     // Redis-cached: this is the single largest-volume read in the codebase — every verified
     // artist WITH their links embedded, ~3 paged requests of 1,000 rows each — behind only a
     // 5-minute CDN window on a crawlable page. The index changes when an artist gains a
@@ -220,4 +225,4 @@ export const handler = withSentry(endpoint({
   // new URL: without a limit every such request was several unbounded database reads.
   rateLimit: 'lenient',
   jsonBody: false,
-}, handleRequest));
+}, async ({ query }) => artistDirectory(query.scope)));

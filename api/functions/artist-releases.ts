@@ -413,6 +413,7 @@ async function handleRequest(request: SignedInRequest): Promise<EndpointResult> 
 }
 
 export const handler = withSentry(endpoint({
+  mcp: { later: 'stage 3 (artist tools, with sign-in)' },
   // The site-only shape rather than a wildcard: this endpoint performs writes
   // (hide/merge/update/create/catalog), so it's restricted to unstream.stream like every other
   // authenticated surface. Safe for deploy previews — the SPA calls `/api/...` as a same-origin
