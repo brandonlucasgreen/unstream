@@ -37,7 +37,25 @@ const FLAG_COPY: Record<string, { title: string; caption: string }> = {
     title: 'MusicBrainz index',
     caption: 'search reads MusicBrainz from our own copy of its data instead of musicbrainz.org; applies to everyone, including the admin, as cached searches expire within a day',
   },
+  mcpServer: {
+    title: 'MCP server',
+    caption: 'opens unstream.stream/mcp to AI assistants (Claude, ChatGPT and others); off, it answers 404',
+  },
 };
+
+/**
+ * `mcpOff:<tool>` flags are kill switches and read the other way round: on switches that one MCP
+ * tool off while the rest keep working (api/functions/feature-flags.ts).
+ */
+const KILL_SWITCH_PREFIX = 'mcpOff:';
+
+function flagCopy(name: string): { title: string; caption: string } | undefined {
+  if (name.startsWith(KILL_SWITCH_PREFIX)) {
+    const tool = name.slice(KILL_SWITCH_PREFIX.length);
+    return { title: `MCP kill switch — ${tool}`, caption: `on switches the ${tool} tool off for every MCP client` };
+  }
+  return FLAG_COPY[name];
+}
 
 export function AdminFlagsPage() {
   return (
@@ -126,7 +144,8 @@ function AdminFlagsContent() {
           ) : (
             <section className="space-y-4" aria-label="Feature flags">
               {flagNames.map(name => {
-                const copy = FLAG_COPY[name];
+                const copy = flagCopy(name);
+                const killSwitch = name.startsWith(KILL_SWITCH_PREFIX);
                 const enabled = flags[name];
                 const label = copy?.title ?? name;
 
@@ -140,7 +159,9 @@ function AdminFlagsContent() {
                       <p className="text-text-muted text-sm">{copy?.caption ?? 'No description yet.'}</p>
                       <p className="text-text-muted text-xs mt-1 font-mono">{name}</p>
                       <p className={`text-xs mt-1 ${enabled ? 'text-success' : 'text-warning'}`}>
-                        {enabled ? 'Live to everyone' : 'Admin-only'}
+                        {killSwitch
+                          ? (enabled ? 'Tool switched off' : 'Tool running')
+                          : (enabled ? 'Live to everyone' : 'Admin-only')}
                       </p>
                     </div>
                     <button

@@ -52,6 +52,7 @@ async function handleRequest(): Promise<EndpointResult> {
 }
 
 export const handler = withSentry(endpoint({
+  mcp: { exclude: "the Mac app's update feed" },
   cors: 'none',
   methods: ['GET'],
   auth: 'none',

@@ -154,6 +154,7 @@ async function handleRequest({ method, user: admin, body: parsedBody }: SignedIn
 }
 
 export const handler = withSentry(endpoint({
+  mcp: { exclude: "admin only: the admin's own tools" },
   cors: 'site',
   methods: ['GET', 'POST'],
   auth: 'admin',

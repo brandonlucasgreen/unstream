@@ -90,6 +90,7 @@ async function handleRequest({ user, query: params }: SignedInRequest): Promise<
 }
 
 export const handler = withSentry(endpoint({
+  mcp: { later: 'stage 2 (fan tools, with sign-in)' },
   // The extension's popup syncs from here, from its own origin, so that is allowed too
   // (account-cors.ts says why).
   cors: 'accountAndExtension',

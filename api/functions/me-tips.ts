@@ -221,6 +221,7 @@ async function claimTip(client: SupabaseClient, userId: string, body: Record<str
 }
 
 export const handler = withSentry(endpoint({
+  mcp: { later: 'stage 2 (fan tools, with sign-in)' },
   cors: 'account',
   methods: ['GET', 'POST'],
   auth: 'account',

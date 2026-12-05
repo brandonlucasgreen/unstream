@@ -168,6 +168,7 @@ async function handleDeleteKey(
 }
 
 export const handler = withSentry(endpoint({
+  mcp: { exclude: 'API keys: issuing and revoking credentials' },
   cors: 'site',
   methods: ['POST', 'GET', 'DELETE'],
   auth: 'bearer',

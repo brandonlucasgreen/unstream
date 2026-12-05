@@ -263,17 +263,29 @@ interface RateLimitResult {
 }
 
 /**
- * Check rate limit for a request. Returns { limited: false } if allowed,
- * or { limited: true, response } with a 429 response if blocked.
+ * One request's draw on a tier: whether it was refused, and what is left.
  *
- * Identifier should be IP address for unauthenticated endpoints,
- * or user ID for authenticated endpoints.
+ * `remaining` and `resetSeconds` describe whichever window binds: for 'strict', the daily
+ * quota when it has fewer requests left than the minute does, the minute otherwise. `window`
+ * names it, so a refusal can say "try again tomorrow" or "in a minute" truthfully.
  */
-export async function checkRateLimit(
-  identifier: string,
-  tier: RateLimitTier,
-  corsHeaders: Record<string, string>
-): Promise<RateLimitResult> {
+export interface RateLimitVerdict {
+  limited: boolean;
+  remaining: number;
+  resetSeconds: number;
+  window: 'minute' | 'day';
+}
+
+/**
+ * Spend one request from `tier` for `identifier`, and say what is left.
+ *
+ * The same limiters, the same windows and the same Redis commands as `checkRateLimit`, which
+ * is built on this; it exists for the callers that report the budget back to the caller (the
+ * MCP endpoint puts it on every tool result) rather than only answering 429. Null when the
+ * limit couldn't be checked: Redis unconfigured, its circuit open, or a failed call. Those fail
+ * open, as every limiter here does, and are reported.
+ */
+export async function consumeRateLimit(identifier: string, tier: RateLimitTier): Promise<RateLimitVerdict | null> {
   const limiter = tier === 'strict' ? getStrictLimiter()
     : tier === 'lenient' ? getLenientLimiter()
     : tier === 'account' ? getAccountLimiter()
@@ -285,7 +297,7 @@ export async function checkRateLimit(
   // If Redis isn't configured, allow the request (fail open). The getRedis() call is not
   // redundant: the limiter getters above memoize, so a cached limiter cannot tell us that
   // the circuit breaker has since opened.
-  if (!limiter || !getRedis()) return { limited: false };
+  if (!limiter || !getRedis()) return null;
 
   try {
     // Run the daily and per-minute checks in parallel — each is a Redis round-trip,
@@ -304,43 +316,55 @@ export async function checkRateLimit(
       dailyLimiter ? dailyLimiter.limit(identifier) : Promise.resolve(null),
       limiter.limit(identifier),
     ]);
+    const secondsUntil = (resetMs: number) => Math.max(0, Math.ceil(resetMs / 1000 - Date.now() / 1000));
 
     if (dailyResult && !dailyResult.success) {
       console.log(`[RateLimit] Blocked ${tier} daily quota for ${identifier}`);
-      return {
-        limited: true,
-        response: {
-          statusCode: 429,
-          headers: {
-            ...corsHeaders,
-            'Retry-After': String(Math.ceil(dailyResult.reset / 1000 - Date.now() / 1000)),
-          },
-          body: JSON.stringify({ error: 'Daily request limit exceeded. Please try again tomorrow.' }),
-        },
-      };
+      return { limited: true, remaining: 0, resetSeconds: secondsUntil(dailyResult.reset), window: 'day' };
     }
-
     if (!result.success) {
       console.log(`[RateLimit] Blocked ${tier} request from ${identifier}`);
-      return {
-        limited: true,
-        response: {
-          statusCode: 429,
-          headers: {
-            ...corsHeaders,
-            'Retry-After': String(Math.ceil(result.reset / 1000 - Date.now() / 1000)),
-          },
-          body: JSON.stringify({ error: 'Too many requests. Please try again later.' }),
-        },
-      };
+      return { limited: true, remaining: 0, resetSeconds: secondsUntil(result.reset), window: 'minute' };
     }
 
-    return { limited: false };
+    const minuteLeft = result.remaining ?? 0;
+    if (dailyResult && (dailyResult.remaining ?? 0) < minuteLeft) {
+      return { limited: false, remaining: dailyResult.remaining ?? 0, resetSeconds: secondsUntil(dailyResult.reset), window: 'day' };
+    }
+    return { limited: false, remaining: minuteLeft, resetSeconds: secondsUntil(result.reset), window: 'minute' };
   } catch (error) {
     // Fail open — don't block requests if Redis is down
     reportRedisFailure(`checkRateLimit(${tier})`, error);
-    return { limited: false };
+    return null;
   }
+}
+
+/**
+ * Check rate limit for a request. Returns { limited: false } if allowed,
+ * or { limited: true, response } with a 429 response if blocked.
+ *
+ * Identifier should be IP address for unauthenticated endpoints,
+ * or user ID for authenticated endpoints.
+ */
+export async function checkRateLimit(
+  identifier: string,
+  tier: RateLimitTier,
+  corsHeaders: Record<string, string>
+): Promise<RateLimitResult> {
+  const verdict = await consumeRateLimit(identifier, tier);
+  if (!verdict?.limited) return { limited: false };
+  return {
+    limited: true,
+    response: {
+      statusCode: 429,
+      headers: { ...corsHeaders, 'Retry-After': String(verdict.resetSeconds) },
+      body: JSON.stringify({
+        error: verdict.window === 'day'
+          ? 'Daily request limit exceeded. Please try again tomorrow.'
+          : 'Too many requests. Please try again later.',
+      }),
+    },
+  };
 }
 
 // ---------------------------------------------------------------------------

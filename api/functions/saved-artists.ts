@@ -587,6 +587,7 @@ async function handleUnsupport(user: { userId: string; email: string }, body: Re
 }
 
 export const handler = withSentry(endpoint({
+  mcp: { later: 'stage 2 (fan tools, with sign-in)' },
   // An allowlisted origin, never '*', as for every endpoint that takes a Bearer token. The
   // extension's popup saves and removes here from its own origin, so that is allowed too
   // (account-cors.ts says why, for both).

@@ -231,6 +231,7 @@ function effectiveFeeBasisPoints(account: { fee_basis_points: number; country: s
 }
 
 export const handler = withSentry(endpoint({
+  mcp: { exclude: 'money: starts or settles a payment; get_tip_link returns the tip page instead, where the person pays' },
   // Anonymous and public, so CORS is restricted to unstream.stream, like the site's other
   // anonymous endpoints: no other site's page should be able to start a payment form.
   cors: 'site',

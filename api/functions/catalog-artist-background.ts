@@ -1218,6 +1218,7 @@ function sleep(ms: number): Promise<void> {
 }
 
 export const handler = withSentry(endpoint({
+  mcp: { exclude: 'internal job: our own functions and workflows call it, with the internal secret' },
   cors: 'none',
   methods: ['POST'],
   // The blast radius of the shared internal secret is small here: cooldown and hourly caps are

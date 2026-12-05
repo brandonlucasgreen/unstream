@@ -38,6 +38,7 @@ Only the non-obvious parts; `ls` covers the rest.
 | `api/` (all of it) | `api/CLAUDE.md` | Folder roles, typecheck coverage, the platform registry and its copies, Bandcamp probing, artist bios |
 | `api/functions/` — **the live backend** | `api/functions/CLAUDE.md` | `withSentry`, `db.ts`, search flow, the Redis budget, middleware, CORS, SSRF, server-side sign-in checks, claims, admin tools, the v1 API, release ingest, dedup and the sweep, collections, tips |
 | `api/edge/` — Deno edge functions | `api/edge/CLAUDE.md` | Edge routes, who gets which renderer, the caching opt-in, `edgeEnv()`, release-page preview |
+| `api/lib/tools/` — the tool registry and the MCP server | `api/lib/tools/CLAUDE.md` | Defining a tool, `backedBy` and exclusions, the `/mcp` endpoint, its flags and rate limits |
 | `apps/web/` — the React SPA and its dev-only shim | `apps/web/CLAUDE.md` | Feature surfaces, account and artist menus, feature flags in the browser, sign-in UI, the widget, `dev:fast` |
 | Any UI, in any client | `apps/web/DESIGN.md` | The design system: principles, tokens, primitives, states, token copies outside the SPA |
 | `apps/mac/` — the Apple app | `apps/mac/CLAUDE.md` | XcodeGen, Sparkle, its copies of shared logic |
@@ -51,7 +52,7 @@ Some tasks cross directories. Open these before starting:
 
 - **A platform** (name, payout, category, icon): `api/CLAUDE.md`, "Platform registry". Its hand-kept copies need the same change.
 - **A merge of two results by artist name**: `api/functions/CLAUDE.md`, "Search flow". The same-name check lives in three copies.
-- **A new endpoint**: `api/functions/CLAUDE.md` (the `endpoint()` wrapper, Sentry wrapper, CORS shape, second-factor check, its test).
+- **A new endpoint**: `api/functions/CLAUDE.md` (the `endpoint()` wrapper, Sentry wrapper, CORS shape, second-factor check, its test), and "MCP first" below.
 - **Any UI change**: `apps/web/DESIGN.md` (primitives, tokens; `design-system.test.ts` enforces them).
 - **A feature flag, or a new way into a flagged feature**: `apps/web/CLAUDE.md`, "Feature flags: the server decides, everywhere".
 
@@ -160,6 +161,10 @@ git history. A few things from the port stay, because they hold on Netlify too:
 - Netlify keeps secret-flagged env vars write-only: `supabase/CLAUDE.md`, "Plan and provider decisions".
 
 Where the database is hosted, and the written plans for moving it or the app, are in `supabase/CLAUDE.md`, "Plan and provider decisions". Read it before proposing any hosting or provider change.
+
+## MCP first
+
+Every capability an assistant can use is defined once, as a tool in `api/lib/tools/`, calling an endpoint's plain function; the MCP endpoint (`/mcp`) serves the registry, and the v1 API is meant to follow. A new feature starts by asking whether it is a tool. Every function in `api/functions/` backs a tool or carries `mcp: { exclude | later: '<reason>' }` in its `endpoint()` options (`tools-adoption.test.ts`). The rules: `api/lib/tools/CLAUDE.md`.
 
 ## Never cache uncertainty
 

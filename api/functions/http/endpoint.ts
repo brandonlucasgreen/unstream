@@ -90,6 +90,14 @@ interface SharedOptions {
    * refusals included, is wrapped as `{ data, meta }` (v1Response) and carries X-Request-Id.
    */
   envelope?: 'v1';
+  /**
+   * Why this endpoint is not an MCP tool, when it isn't one (api/lib/tools/CLAUDE.md, "MCP
+   * first"). A function whose capability a tool serves is named in that tool's `backedBy` and
+   * leaves this out; every other function says why here. tools-adoption.test.ts checks both.
+   *   `exclude` — never a tool: money, account security, admin, API keys, public posting, jobs.
+   *   `later`   — a fan or artist tool for a later stage (stage 2 fans, stage 3 artists).
+   */
+  mcp?: { exclude: string } | { later: string };
 }
 
 /**
@@ -233,6 +241,19 @@ export interface ApiKeyRequest extends PublicRequest {
 export type EndpointResult =
   | { status: number; body?: unknown; headers?: Record<string, string> }
   | { status: number; raw: string; headers: Record<string, string>; isBase64Encoded?: boolean };
+
+/**
+ * What an endpoint's plain function returns: the JSON half of `EndpointResult`.
+ *
+ * Where a capability is served by more than one door (the site's endpoint, the v1 API, an MCP
+ * tool in api/lib/tools/), the work lives in a plain function that returns this, and each door
+ * calls it behind its own limit (`searchSources`, `resolveUrl`, `artistPage`, ...).
+ */
+export interface PlainResult {
+  status: number;
+  body: unknown;
+  headers?: Record<string, string>;
+}
 
 /** The request as Netlify hands it over. Only what the wrapper reads. */
 export interface EndpointEvent {

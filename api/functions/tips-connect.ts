@@ -194,6 +194,7 @@ async function createAccount(
 }
 
 export const handler = withSentry(endpoint({
+  mcp: { exclude: "money: an artist's Stripe onboarding" },
   cors: 'account',
   methods: ['POST'],
   // The full auth-server check, not the fast local one: this links a payout account to a profile.
