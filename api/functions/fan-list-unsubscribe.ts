@@ -51,6 +51,7 @@ async function handleRequest({ query, rawBody }: PublicRequest): Promise<Endpoin
 }
 
 export const handler = withSentry(endpoint({
+  mcp: { exclude: 'the unsubscribe link in fan list mail; a person follows it themselves' },
   // Mail clients post from no origin at all; the page posts from the site.
   cors: 'site',
   methods: ['POST'],

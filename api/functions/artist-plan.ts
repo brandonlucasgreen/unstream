@@ -174,6 +174,7 @@ async function openPortal(client: SupabaseClient, artistId: string, slug: string
 }
 
 export const handler = withSentry(endpoint({
+  mcp: { exclude: 'money: buys or manages the paid artist plan through Stripe checkout and portal' },
   cors: 'account',
   methods: ['GET', 'POST'],
   auth: 'bearer',

@@ -103,6 +103,7 @@ async function removeFan(client: SupabaseClient, artistId: string, body: Record<
 }
 
 export const handler = withSentry(endpoint({
+  mcp: { later: 'stage 3 (artist tools, with sign-in)' },
   cors: 'account',
   methods: ['GET', 'DELETE'],
   auth: 'bearer',

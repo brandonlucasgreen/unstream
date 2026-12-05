@@ -93,6 +93,7 @@ async function purgeArtistPage(client: SupabaseClient, artistId: string | undefi
 }
 
 export const handler = withSentry(endpoint({
+  mcp: { exclude: "money: Stripe's webhook, signature-checked" },
   cors: 'none',
   methods: ['POST'],
   auth: 'none',

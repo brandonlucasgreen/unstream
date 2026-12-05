@@ -123,6 +123,7 @@ async function signUp(
 }
 
 export const handler = withSentry(endpoint({
+  mcp: { exclude: "subscribes an email address to an artist's fan list; a person signs up themselves" },
   cors: 'site',
   methods: ['POST'],
   auth: 'none',

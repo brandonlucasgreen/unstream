@@ -48,6 +48,7 @@ async function handleRequest({ query }: PublicRequest): Promise<EndpointResult> 
 }
 
 export const handler = withSentry(endpoint({
+  mcp: { exclude: "the custom-domain Worker's hostname lookup, nothing a person asks" },
   cors: 'none',
   methods: ['GET'],
   auth: 'none',

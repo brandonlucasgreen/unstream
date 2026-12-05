@@ -147,6 +147,7 @@ async function disconnectDomain(client: SupabaseClient, artistId: string) {
 }
 
 export const handler = withSentry(endpoint({
+  mcp: { later: 'stage 3 (artist tools, with sign-in)' },
   cors: 'account',
   methods: ['GET', 'POST', 'PUT', 'DELETE'],
   auth: 'bearer',

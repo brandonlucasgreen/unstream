@@ -152,6 +152,7 @@ async function archiveLink(client: SupabaseClient, artistId: string, slug: strin
 }
 
 export const handler = withSentry(endpoint({
+  mcp: { later: 'stage 3 (artist tools, with sign-in)' },
   cors: 'account',
   methods: ['GET', 'POST', 'DELETE'],
   auth: 'bearer',

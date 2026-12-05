@@ -47,6 +47,7 @@ async function handleRequest({ body }: PublicRequest): Promise<EndpointResult> {
 }
 
 export const handler = withSentry(endpoint({
+  mcp: { exclude: 'confirms a fan list signup from the emailed link; a person confirms it themselves' },
   cors: 'site',
   methods: ['POST'],
   auth: 'none',
