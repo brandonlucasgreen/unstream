@@ -133,6 +133,16 @@ describe('newsletter-subscribe handler', () => {
     expect(JSON.parse(res.body).error).toMatch(/different one/i);
   });
 
+  it('turns down an address Buttondown has blocked, without reporting it', async () => {
+    fetchMock.mockResolvedValue(buttondownReply(400, { code: 'subscriber_blocked' }));
+
+    const res = await handler(post({ email: 'fan@example.com', source: 'changelog' }));
+
+    expect(res.statusCode).toBe(400);
+    expect(JSON.parse(res.body).error).toMatch(/can't be signed up/i);
+    expect(mocks.captureMessage).not.toHaveBeenCalled();
+  });
+
   it('reports an upstream failure instead of claiming the signup worked', async () => {
     fetchMock.mockResolvedValue(buttondownReply(500, { detail: 'boom' }));
 

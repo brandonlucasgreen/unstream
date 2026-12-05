@@ -8,6 +8,25 @@ import type { NewsletterSource } from '../components/NewsletterSignup';
  * showing: the signup checkboxes report it to Sentry and carry on, because a newsletter hiccup
  * must never block someone signing in.
  */
+/**
+ * A refused signup. `status` is the server's: a 4xx means the address itself was turned down
+ * (invalid, blocked), which the visitor can act on and isn't worth reporting; anything else is a
+ * fault on our side.
+ */
+export class NewsletterSignupError extends Error {
+  readonly status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'NewsletterSignupError';
+    this.status = status;
+  }
+}
+
+/** Whether a signup failure is the address being turned down, not a fault worth reporting. */
+export function isRefusedAddress(error: unknown): error is NewsletterSignupError {
+  return error instanceof NewsletterSignupError && error.status >= 400 && error.status < 500 && error.status !== 429;
+}
+
 export async function subscribeToNewsletter(
   email: string,
   source: NewsletterSource,
@@ -18,7 +37,7 @@ export async function subscribeToNewsletter(
     body: JSON.stringify({ email: email.trim(), source }),
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `Newsletter signup failed (${res.status})`);
+  if (!res.ok) throw new NewsletterSignupError(data.error || `Newsletter signup failed (${res.status})`, res.status);
   return data.status === 'already_subscribed' ? 'already_subscribed' : 'pending';
 }
 

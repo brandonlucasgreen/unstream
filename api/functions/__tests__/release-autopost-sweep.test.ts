@@ -26,6 +26,7 @@ const mocks = vi.hoisted(() => {
     getFeatureFlag: vi.fn(),
     getTipsLiveSlugs: vi.fn(),
     storeImageFromUrl: vi.fn(),
+    storedImageStatus: vi.fn(),
     getAutopostSettings: vi.fn(),
     listAssets: vi.fn(),
     purgeRemovedAssets: vi.fn(),
@@ -75,6 +76,7 @@ vi.mock('../tips-db', () => ({ getTipsLiveSlugs: mocks.getTipsLiveSlugs }));
 vi.mock('../autopost-media', async importOriginal => ({
   ...(await importOriginal<typeof import('../autopost-media')>()),
   storeImageFromUrl: mocks.storeImageFromUrl,
+  storedImageStatus: mocks.storedImageStatus,
 }));
 
 const { handler } = await import('../release-autopost-sweep');
@@ -158,6 +160,7 @@ describe('release-autopost-sweep', () => {
     mocks.ensureTag.mockResolvedValue('tag-1');
     mocks.getFeatureFlag.mockResolvedValue(false);
     mocks.storeImageFromUrl.mockResolvedValue({ url: 'https://cards.unstream.stream/autopost/abc.jpg', width: 1200, height: 1200 });
+    mocks.storedImageStatus.mockResolvedValue('ok');
     mocks.createPost.mockImplementation(async (_token: string, input: { channelId: string }) => ({
       created: [{ id: `post-${input.channelId}`, status: 'scheduled', channelId: input.channelId }],
       errors: [],
@@ -228,6 +231,25 @@ describe('release-autopost-sweep', () => {
       expect(ig.text).toContain('link in bio');
       expect(bsky.assets[0].image.url).toBe(upload.url);
       expect(mocks.finishCampaignPost).toHaveBeenCalledWith('cp-1', expect.objectContaining({ status: 'pushed', error: null }));
+    });
+
+    // Dec 2026: an upload that had gone from the bucket reached Buffer, which failed every channel
+    // with "Image could not be read from its URL" until the slot ran out of retries.
+    it('names an upload that has gone missing from storage instead of handing Buffer a dead link', async () => {
+      mocks.getActiveAutopostSettings.mockResolvedValue([]);
+      mocks.artistsWithCampaignPostsDue.mockResolvedValue(['artist-1']);
+      mocks.getAutopostSettings.mockResolvedValue({ ...settings, enabled: false });
+      mocks.listCampaigns.mockResolvedValue([campaign([campaignPost()])]);
+      mocks.storedImageStatus.mockResolvedValue('missing');
+
+      await run();
+
+      expect(mocks.storedImageStatus).toHaveBeenCalledWith(upload.url);
+      for (const [, input] of mocks.createPost.mock.calls) {
+        expect(JSON.stringify(input)).not.toContain(upload.url);
+      }
+      const finished = mocks.finishCampaignPost.mock.calls.find(([id]) => id === 'cp-1')?.[1];
+      expect(String(finished?.error)).toMatch(/missing from storage/);
     });
 
     it('leaves autopost’s slot empty on the day after a campaign post', async () => {

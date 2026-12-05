@@ -6,6 +6,7 @@ import {
   subscribeToNewsletter,
   newsletterPromptAnswered,
   markNewsletterPromptAnswered,
+  isRefusedAddress,
 } from '../services/newsletter';
 
 interface NewsletterPromptProps {
@@ -23,6 +24,9 @@ interface NewsletterPromptProps {
 export function NewsletterPrompt({ email, source }: NewsletterPromptProps) {
   const [answered, setAnswered] = useState(newsletterPromptAnswered);
   const [status, setStatus] = useState<'idle' | 'submitting' | 'done' | 'error'>('idle');
+  // The server's reason when it turned the address down (invalid, blocked), shown in place of the
+  // generic "try again", which wouldn't help.
+  const [refusal, setRefusal] = useState<string | null>(null);
 
   if (!email || (answered && status !== 'done')) return null;
 
@@ -34,7 +38,11 @@ export function NewsletterPrompt({ email, source }: NewsletterPromptProps) {
       markNewsletterPromptAnswered('subscribed');
       setStatus('done');
     } catch (e) {
-      Sentry.captureException(e, { extra: { context: 'NewsletterPrompt.subscribe', source } });
+      if (isRefusedAddress(e)) {
+        setRefusal(e.message);
+      } else {
+        Sentry.captureException(e, { extra: { context: 'NewsletterPrompt.subscribe', source } });
+      }
       setStatus('error');
     }
   }
@@ -55,7 +63,7 @@ export function NewsletterPrompt({ email, source }: NewsletterPromptProps) {
           <div className="flex-1">
             <p className="text-sm font-semibold text-text-primary">{LIGHTBULBS_ON_HEADING}</p>
             <p className="text-sm text-text-secondary">
-              {status === 'error' ? 'Something went wrong. Please try again.' : LIGHTBULBS_ON_BLURB}
+              {status === 'error' ? (refusal ?? 'Something went wrong. Please try again.') : LIGHTBULBS_ON_BLURB}
             </p>
           </div>
           <div className="flex gap-2 shrink-0">

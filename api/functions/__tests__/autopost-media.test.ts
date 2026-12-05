@@ -1,9 +1,9 @@
 // Release autopost images: telling what an image is and whether Instagram will take it, from the
 // file itself, before Buffer finds out on publish day.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import sharp from 'sharp';
-import { fitsInstagram, imageSize, isWebp, jpegIfWebp, mediaBucketFromEnv, sniffImage } from '../autopost-media';
+import { fitsInstagram, imageSize, isWebp, jpegIfWebp, mediaBucketFromEnv, sniffImage, storedImageStatus } from '../autopost-media';
 
 /** A PNG with just enough header: signature, then an IHDR with width and height. */
 function png(width: number, height: number): Uint8Array {
@@ -102,5 +102,22 @@ describe('mediaBucketFromEnv', () => {
   it('names every missing setting', () => {
     expect(mediaBucketFromEnv({ ...env, R2_ACCOUNT_ID: '', SOCIAL_CARDS_R2_SECRET_ACCESS_KEY: undefined }))
       .toEqual({ missing: ['R2_ACCOUNT_ID', 'SOCIAL_CARDS_R2_SECRET_ACCESS_KEY'] });
+  });
+});
+
+describe('storedImageStatus', () => {
+  const url = 'https://cards.unstream.stream/promote/artist-1/u.jpg';
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('tells a missing object from a present one, and a network error from both', async () => {
+    const answer = (status: number) => vi.fn().mockResolvedValue(new Response(null, { status }));
+    vi.stubGlobal('fetch', answer(200));
+    expect(await storedImageStatus(url)).toBe('ok');
+    vi.stubGlobal('fetch', answer(404));
+    expect(await storedImageStatus(url)).toBe('missing');
+    vi.stubGlobal('fetch', answer(503));
+    expect(await storedImageStatus(url)).toBe('unknown');
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('timeout')));
+    expect(await storedImageStatus(url)).toBe('unknown');
   });
 });

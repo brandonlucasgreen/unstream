@@ -6,6 +6,7 @@
 // release the artist is looking at), and the add-release form actually reaches the network
 // with the fields the artist typed.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import * as Sentry from '@sentry/react';
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { ArtistReleasesPage } from 'src/pages/ArtistReleasesPage';
@@ -257,6 +258,27 @@ describe('applyPendingOrder', () => {
 
     fireEvent.click(retry);
     await waitFor(() => expect(screen.getByText('Ruined Castle')).toBeTruthy());
+  });
+
+  // A stale slug or an unverified claim is the server's 404/403, not a fault worth paging Sentry.
+  it('shows a missing artist without reporting it to Sentry', async () => {
+    vi.mocked(Sentry.captureException).mockClear();
+    mockFetch.mockReset();
+    mockFetch.mockResolvedValue({ ok: false, status: 404, json: async () => ({ error: 'Artist not found' }) });
+    renderPage();
+
+    expect(await screen.findByText('Artist not found')).toBeTruthy();
+    expect(Sentry.captureException).not.toHaveBeenCalled();
+  });
+
+  it('still reports a server failure to Sentry', async () => {
+    vi.mocked(Sentry.captureException).mockClear();
+    mockFetch.mockReset();
+    mockFetch.mockResolvedValue({ ok: false, status: 500, json: async () => ({ error: 'Database unavailable' }) });
+    renderPage();
+
+    await screen.findByText('Database unavailable');
+    expect(Sentry.captureException).toHaveBeenCalled();
   });
 
   it('leaves the server order alone when nothing is pending', () => {

@@ -115,6 +115,16 @@ async function handleRequest({ body }: PublicRequest): Promise<EndpointResult> {
     return json(400, { error: "Buttondown wouldn't accept that address. Try a different one." });
   }
 
+  // Buttondown refuses an address it has blocked: one that unsubscribed or was removed before, or
+  // that it flagged as spam. Nothing we can fix, and re-sending won't help, so tell the visitor
+  // plainly instead of a "try again" 502 and a Sentry error (Dec 2026: every one of these was
+  // reported as ours to fix).
+  if (response.status === 400 && payload.code === 'subscriber_blocked') {
+    return json(400, {
+      error: "That address can't be signed up to the newsletter. Try a different one.",
+    });
+  }
+
   // Anything else is ours to fix, not the visitor's: a revoked key, a changed API contract,
   // an outage. Report it with enough detail to diagnose, and never the email address itself.
   Sentry.captureMessage(

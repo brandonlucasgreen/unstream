@@ -134,7 +134,10 @@ export function ArtistReleasesPage() {
       setArtistName(data.artistName);
       setLoadFailed(false);
     } catch (err) {
-      Sentry.captureException(err, { extra: { context: 'artistReleases.fetch' } });
+      // A missing or someone else's artist (a stale slug after a rename, an unverified claim) is
+      // a 4xx the server already explains, not a fault: show its message, don't page Sentry.
+      const expected = err instanceof ApiError && [401, 403, 404].includes(err.status);
+      if (!expected) Sentry.captureException(err, { extra: { context: 'artistReleases.fetch' } });
       setError(err instanceof Error ? err.message : 'Failed to load releases.');
       setLoadFailed(true);
     } finally {
