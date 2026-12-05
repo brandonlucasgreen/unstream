@@ -17,7 +17,7 @@
 // `imageCredits` flag: every answer says whether this account has them (`imageCredits`), and the
 // PUT that writes them refuses an account that doesn't.
 
-import { mediaBucketFromEnv, fitsInstagram, storeImageBytes } from './autopost-media';
+import { promoteBucketsFromEnv, fitsInstagram, storeImageBytes } from './autopost-media';
 import { addAsset, listAssets, MAX_ASSETS, removeAsset, updateAssetDetails, type PromoteAsset } from './promote-assets-db';
 import { cleanOneLine, MAX_ALT_TEXT_LENGTH, MAX_CREDIT_LENGTH } from '../shared/image-credit';
 import { authorizePromoteRequest } from './promote-request';
@@ -72,20 +72,28 @@ async function handleRequest({ method, user, query, body }: SignedInRequest): Pr
       return { status: 200, body: await library() };
     }
 
-    const bucket = mediaBucketFromEnv();
-    if ('missing' in bucket) {
+    const buckets = promoteBucketsFromEnv();
+    if ('missing' in buckets) {
       Sentry.captureMessage('[promote-assets] the media bucket is not configured', {
         level: 'error',
         tags: { area: 'release-autopost', kind: 'bucket-missing' },
-        extra: { missing: bucket.missing },
+        extra: { missing: buckets.missing },
       });
       return { status: 503, body: { error: 'Uploads aren’t available right now.' } };
+    }
+    // Half set up: uploads still work, in the cards bucket, where they expire. Worth knowing.
+    if (buckets.incomplete) {
+      Sentry.captureMessage('[promote-assets] the uploads bucket is only partly configured', {
+        level: 'warning',
+        tags: { area: 'release-autopost', kind: 'uploads-bucket-incomplete' },
+        extra: { missing: buckets.incomplete },
+      });
     }
 
     if (method === 'DELETE') {
       const id = query.id;
       if (!id) return { status: 400, body: { error: 'id is required' } };
-      if (!(await removeAsset(bucket, artist.id, id, new Date()))) return { status: 404, body: { error: 'That image isn’t in your library' } };
+      if (!(await removeAsset(buckets, artist.id, id, new Date()))) return { status: 404, body: { error: 'That image isn’t in your library' } };
       return { status: 200, body: await library() };
     }
 
@@ -99,7 +107,7 @@ async function handleRequest({ method, user, query, body }: SignedInRequest): Pr
 
     let stored;
     try {
-      stored = await storeImageBytes(bucket, bytes, `promote/${artist.id}`);
+      stored = await storeImageBytes(buckets.current, bytes, `promote/${artist.id}`);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       // The bytes themselves: say so plainly. Anything else is ours to look into.

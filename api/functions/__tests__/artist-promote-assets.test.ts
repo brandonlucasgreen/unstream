@@ -147,6 +147,18 @@ describe('/api/artist-promote/assets', () => {
     });
   });
 
+  it('stores uploads in their own bucket once it’s configured', async () => {
+    Object.assign(process.env, {
+      PROMOTE_ASSETS_BUCKET: 'unstream-promote-assets', PROMOTE_ASSETS_PUBLIC_BASE_URL: 'https://assets.unstream.stream',
+      PROMOTE_ASSETS_R2_ACCESS_KEY_ID: 'pk', PROMOTE_ASSETS_R2_SECRET_ACCESS_KEY: 'ps',
+    });
+    mocks.listAssets.mockResolvedValue([]);
+    mocks.storeImageBytes.mockResolvedValue({ key: 'promote/artist-1/h.jpg', url: 'https://assets.unstream.stream/promote/artist-1/h.jpg', contentType: 'image/jpeg', width: 1080, height: 1080 });
+    expect((await call('POST', {}, { data: JPEG })).statusCode).toBe(200);
+    expect(mocks.storeImageBytes).toHaveBeenCalledWith(expect.objectContaining({ name: 'unstream-promote-assets' }), expect.any(Uint8Array), 'promote/artist-1');
+    expect(mocks.addAsset).toHaveBeenCalledWith(expect.objectContaining({ url: 'https://assets.unstream.stream/promote/artist-1/h.jpg' }));
+  });
+
   it('says uploads aren’t available when the bucket isn’t configured', async () => {
     delete process.env.SOCIAL_CARDS_BUCKET;
     expect((await call('POST', {}, { data: JPEG })).statusCode).toBe(503);

@@ -51,7 +51,7 @@
 import { addDays, localDate, localInstant, QUEUE_LEAD_MS, queueTimeOn, type PlannedPost, type QueueTime } from './autopost-plan';
 import { AUTOPOST_TAG, CAMPAIGN_TAG, PUSH_AHEAD_HOURS, isDueToPush, planForArtist } from './release-autopost-schedule';
 import { buildCampaignChannelPost, buildChannelPost, imageAltText, imageCredit, isAutopostNetwork, type ChannelPost } from './autopost-channel-post';
-import { fitsInstagram, mediaBucketFromEnv, storeImageFromUrl, storedImageStatus, type MediaBucket, type StoredImage } from './autopost-media';
+import { findStoredUpload, fitsInstagram, mediaBucketFromEnv, promoteBucketsFromEnv, storeImageFromUrl, type MediaBucket, type PromoteBuckets, type StoredImage } from './autopost-media';
 import { listAssets, purgeRemovedAssets, type PromoteAsset } from './promote-assets-db';
 import {
   artistsWithCampaignPostsDue,
@@ -133,7 +133,10 @@ interface ImageContext {
   artist: AutopostArtist;
   releases: Map<string, AutopostRelease>;
   uploads: Map<string, PromoteAsset>;
+  /** The cards bucket, where covers and the artist's photo are copied. */
   bucket: MediaBucket;
+  /** Where the artist's uploads are kept (`promoteBucketsFromEnv`). */
+  uploadBuckets: PromoteBuckets;
   /** Whether the owner has image credits (`canUseImageCredits`): {credit} and upload alt text. */
   credits: boolean;
 }
@@ -159,7 +162,10 @@ async function resolveImage(imageKey: string | null, releaseId: string | null, c
     // Uploads are stored once and never rewritten, unlike copied covers, so check one is still
     // there before Buffer is handed it: otherwise every channel fails with Buffer's vague
     // "Image could not be read from its URL" and the slot burns its retries on it.
-    if ((await storedImageStatus(upload.url)) === 'missing') {
+    // Tried at its row's address, then in the uploads bucket and the cards bucket, so an upload
+    // still waiting to be copied over (or copied but not yet rewritten) keeps working.
+    const found = await findStoredUpload(ctx.uploadBuckets, upload);
+    if (found.status === 'missing') {
       Sentry.captureMessage('[release-autopost] an upload is missing from storage', {
         level: 'warning',
         tags: { area: 'release-autopost', kind: 'upload-missing' },
@@ -167,7 +173,7 @@ async function resolveImage(imageKey: string | null, releaseId: string | null, c
       });
       return { image: null, error: 'Image: the uploaded image is missing from storage. Upload it again in Promote.' };
     }
-    return { image: { url: upload.url, width: upload.width, height: upload.height, altText: (ctx.credits && upload.altText) || altText, credit }, error: null };
+    return { image: { url: found.url, width: upload.width, height: upload.height, altText: (ctx.credits && upload.altText) || altText, credit }, error: null };
   }
   const source = imageKey === 'photo' ? ctx.artist.photoUrl : cover?.artworkUrl ?? null;
   if (!source) return { image: null, error: null };
@@ -370,7 +376,7 @@ async function pushCampaignPost(
   return released ? { unscheduled: recorded } : status;
 }
 
-async function sweepArtist(settings: AutopostSettings, bucket: MediaBucket, now: Date): Promise<ArtistResult> {
+async function sweepArtist(settings: AutopostSettings, bucket: MediaBucket, uploadBuckets: PromoteBuckets, now: Date): Promise<ArtistResult> {
   const result: ArtistResult = { artistId: settings.artistId, pushed: 0, failed: 0, unscheduled: [] };
 
   // The claim, then the gate: both rechecked every run, never trusted from when it was set up.
@@ -441,6 +447,7 @@ async function sweepArtist(settings: AutopostSettings, bucket: MediaBucket, now:
     releases: new Map(releases.map(r => [r.id, r])),
     uploads: new Map(uploads.map(u => [u.id, u])),
     bucket,
+    uploadBuckets,
     // Read only for an artist with something to send, so a quiet run spends no flag read on it.
     credits: await canUseImageCredits(email),
   };
@@ -512,6 +519,17 @@ async function handleRequest(): Promise<EndpointResult> {
     return { status: 503, body: { error: `Media bucket not configured: ${bucket.missing.join(', ')}` } };
   }
 
+  // Uploads have their own bucket; without its settings they're read from the cards bucket, as
+  // before the split. That can't be missing here when the cards bucket isn't.
+  const uploadBuckets = promoteBucketsFromEnv();
+  if (!('missing' in uploadBuckets) && uploadBuckets.incomplete && settingsList.length > 0) {
+    Sentry.captureMessage('[release-autopost] the uploads bucket is only partly configured', {
+      level: 'warning',
+      tags: { area: 'release-autopost', kind: 'uploads-bucket-incomplete' },
+      extra: { missing: uploadBuckets.incomplete },
+    });
+  }
+
   const summary = {
     artists: settingsList.length, reached: 0, deferred: 0, pushed: 0, failed: 0, errors: 0, purgedUploads: 0,
     skipped: [] as { artistId: string; reason: string }[],
@@ -526,7 +544,7 @@ async function handleRequest(): Promise<EndpointResult> {
     summary.reached++;
     try {
       // Narrowed above: with any settings to sweep, a bucket without every setting has returned.
-      const r = await sweepArtist(settings, bucket as MediaBucket, now);
+      const r = await sweepArtist(settings, bucket as MediaBucket, uploadBuckets as PromoteBuckets, now);
       summary.pushed += r.pushed;
       summary.failed += r.failed;
       if (r.skipped) summary.skipped.push({ artistId: r.artistId, reason: r.skipped });
@@ -539,9 +557,9 @@ async function handleRequest(): Promise<EndpointResult> {
 
   // Files of uploads the artist removed, once no post in Buffer still needs them. Last, and only
   // with time left: a file waiting another six hours costs nothing.
-  if (!('missing' in bucket) && Date.now() - started <= START_BUDGET_MS) {
+  if (!('missing' in uploadBuckets) && Date.now() - started <= START_BUDGET_MS) {
     try {
-      summary.purgedUploads = await purgeRemovedAssets(bucket, now);
+      summary.purgedUploads = await purgeRemovedAssets(uploadBuckets, now);
     } catch (error) {
       Sentry.captureException(error, { tags: { area: 'release-autopost', kind: 'purge-uploads' } });
     }

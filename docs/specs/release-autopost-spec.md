@@ -213,7 +213,7 @@ The other networks show a link preview when there's no image, so they're never s
 
 ### Storage: R2 for uploads, Buffer's media library later
 
-**R2 holds the copied covers and photos, and what artists upload.** It's in the bucket the social cards already use. It has no egress fees, which matters most here because Buffer and the networks fetch every image, and it's already set up with credentials, the upload helper and the fetch-back check.
+**R2 holds the copied covers and photos, and what artists upload, in two buckets** (split 2026-12-05). Copied covers and photos go in the bucket the social cards already use, `unstream-social-cards`, whose lifecycle rule deletes objects after 30 days: each is copied again whenever a post using it is pushed, so that costs nothing. **Uploads go in a bucket of their own with no lifecycle rule** (`PROMOTE_ASSETS_*` settings, public at `assets.unstream.stream`), because they're stored once and kept until the artist removes them. Until the split they shared the cards bucket, and its 30-day rule deleted an upload under a scheduled post (Dec 2026). Without the new settings, uploads fall back to the cards bucket; with them, the cards bucket is still read and deleted from for uploads made before, until `npm run copy:promote-assets` moves them. R2 has no egress fees, which matters most here because Buffer and the networks fetch every image, and it's already set up with credentials, the upload helper and the fetch-back check.
 
 **What it costs: in practice, nothing for a long time.** Cloudflare's published R2 prices for Standard storage (recheck before launch):
 
@@ -233,7 +233,7 @@ Estimates:
 
 - **Public, unguessable URLs.** The bucket is public, so an uploaded photo can be fetched by anyone who has its URL, including before it's ever posted. The keys are content hashes, impossible to guess, and the photos exist to be posted publicly, so that's acceptable. It's still said here so nobody is surprised.
 - **Deleting has to be real.** Removing a photo, switching autopost off for good, or deleting the account deletes the R2 objects, not just the database rows. An image for a post that's already in Buffer stays until that post has gone out.
-- **Check the bucket's public address before launch.** Cloudflare rate-limits `r2.dev` addresses and doesn't support them for production. If `SOCIAL_CARDS_PUBLIC_BASE_URL` is an `r2.dev` address, give the bucket a custom domain first.
+- **Check the bucket's public address before launch.** Cloudflare rate-limits `r2.dev` addresses and doesn't support them for production. If `SOCIAL_CARDS_PUBLIC_BASE_URL` or `PROMOTE_ASSETS_PUBLIC_BASE_URL` is an `r2.dev` address, give the bucket a custom domain first. Either domain must also be in the backend's host allowlist (`api/functions/middleware.ts`), or every upload and hand-off is refused.
 
 **Later: Buffer's media library** (Brandon, 2026-10-29). Buffer is building one, with uploads through the API. Once it's available, uploads move there:
 

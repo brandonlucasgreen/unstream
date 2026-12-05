@@ -8,7 +8,7 @@
 // straight away when none is, otherwise on a later sweep (purgeRemovedAssets).
 
 import { getClient } from './db';
-import { deleteStoredObject, type MediaBucket } from './autopost-media';
+import { deleteUpload, type PromoteBuckets } from './autopost-media';
 
 /** The library's size per artist (spec: "Up to 12 images per artist profile"). */
 export const MAX_ASSETS = 12;
@@ -146,8 +146,8 @@ async function keyInUse(artistId: string, storageKey: string): Promise<boolean> 
   return (data?.length ?? 0) > 0;
 }
 
-async function deleteNow(bucket: MediaBucket, row: { id: string; artist_id: string; storage_key: string }): Promise<void> {
-  if (!(await keyInUse(row.artist_id, row.storage_key))) await deleteStoredObject(bucket, row.storage_key);
+async function deleteNow(buckets: PromoteBuckets, row: { id: string; artist_id: string; storage_key: string }): Promise<void> {
+  if (!(await keyInUse(row.artist_id, row.storage_key))) await deleteUpload(buckets, row.storage_key);
   const { error } = await client().from('promote_assets').delete().eq('id', row.id);
   if (error) throw new Error(`deleting an upload failed: ${error.message}`);
 }
@@ -156,7 +156,7 @@ async function deleteNow(bucket: MediaBucket, row: { id: string; artist_id: stri
  * Remove an upload from an artist's library. Campaign posts not yet sent that used it lose their
  * image (the editor then flags them). Returns false when the artist has no such upload.
  */
-export async function removeAsset(bucket: MediaBucket, artistId: string, assetId: string, now: Date): Promise<boolean> {
+export async function removeAsset(buckets: PromoteBuckets, artistId: string, assetId: string, now: Date): Promise<boolean> {
   const { data, error } = await client()
     .from('promote_assets')
     .update({ deleted_at: now.toISOString() })
@@ -172,12 +172,12 @@ export async function removeAsset(bucket: MediaBucket, artistId: string, assetId
     .eq('artist_id', artistId).eq('image_key', `upload:${assetId}`).in('status', ['planned', 'failed']);
   if (unset.error) throw new Error(`clearing an upload from campaign posts failed: ${unset.error.message}`);
 
-  if (!(await stillNeeded(assetId, now))) await deleteNow(bucket, row);
+  if (!(await stillNeeded(assetId, now))) await deleteNow(buckets, row);
   return true;
 }
 
 /** Delete the files of removed uploads that no post in Buffer needs any more. Run by the sweep. */
-export async function purgeRemovedAssets(bucket: MediaBucket, now: Date): Promise<number> {
+export async function purgeRemovedAssets(buckets: PromoteBuckets, now: Date): Promise<number> {
   const { data, error } = await client()
     .from('promote_assets').select('id, artist_id, storage_key')
     .not('deleted_at', 'is', null).limit(50);
@@ -185,7 +185,7 @@ export async function purgeRemovedAssets(bucket: MediaBucket, now: Date): Promis
   let purged = 0;
   for (const row of data as { id: string; artist_id: string; storage_key: string }[]) {
     if (await stillNeeded(row.id, now)) continue;
-    await deleteNow(bucket, row);
+    await deleteNow(buckets, row);
     purged++;
   }
   return purged;

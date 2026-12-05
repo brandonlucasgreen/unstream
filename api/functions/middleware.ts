@@ -477,6 +477,9 @@ export const ALLOWED_OUTBOUND_HOSTNAMES = new Set([
   // Both come from configuration, never from a request.
   '*.r2.cloudflarestorage.com',
   'cards.unstream.stream',
+  // The uploads bucket's public domain: Promote's asset library, kept apart from the cards so the
+  // cards' 30-day expiry can't reach it (autopost-media.ts, `promoteBucketsFromEnv`).
+  'assets.unstream.stream',
   // Stripe, for artist tips (api/functions/stripe.ts). Only the API host: Checkout, onboarding and
   // the dashboard are hosted pages the fan or artist's browser opens, never fetched server-side,
   // and there is no Stripe.js — see docs/specs/artist-patronage-spec.md §4.

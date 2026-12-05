@@ -3,7 +3,10 @@
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import sharp from 'sharp';
-import { fitsInstagram, imageSize, isWebp, jpegIfWebp, mediaBucketFromEnv, sniffImage, storedImageStatus } from '../autopost-media';
+import {
+  deleteUpload, findStoredUpload, fitsInstagram, imageSize, isWebp, jpegIfWebp, mediaBucketFromEnv, promoteBucketsFromEnv,
+  readStoredObject, sniffImage, storedImageStatus, uploadUrlCandidates, type PromoteBuckets,
+} from '../autopost-media';
 
 /** A PNG with just enough header: signature, then an IHDR with width and height. */
 function png(width: number, height: number): Uint8Array {
@@ -119,5 +122,104 @@ describe('storedImageStatus', () => {
     expect(await storedImageStatus(url)).toBe('unknown');
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('timeout')));
     expect(await storedImageStatus(url)).toBe('unknown');
+  });
+});
+
+// Dec 2026: uploads moved out of the cards bucket, whose 30-day expiry was deleting them.
+describe('promoteBucketsFromEnv', () => {
+  const cards = {
+    SOCIAL_CARDS_BUCKET: 'unstream-social-cards',
+    SOCIAL_CARDS_PUBLIC_BASE_URL: 'https://cards.unstream.stream',
+    R2_ACCOUNT_ID: 'acct',
+    SOCIAL_CARDS_R2_ACCESS_KEY_ID: 'key',
+    SOCIAL_CARDS_R2_SECRET_ACCESS_KEY: 'secret',
+  };
+  const own = {
+    PROMOTE_ASSETS_BUCKET: 'unstream-promote-assets',
+    PROMOTE_ASSETS_PUBLIC_BASE_URL: 'https://assets.unstream.stream/',
+    PROMOTE_ASSETS_R2_ACCESS_KEY_ID: 'pkey',
+    PROMOTE_ASSETS_R2_SECRET_ACCESS_KEY: 'psecret',
+  };
+
+  it('falls back to the cards bucket, as before the split, while the uploads bucket isn’t set', () => {
+    const buckets = promoteBucketsFromEnv(cards);
+    expect(buckets).toMatchObject({ current: { name: 'unstream-social-cards' }, legacy: null });
+    expect(buckets).not.toHaveProperty('incomplete');
+  });
+
+  it('uses the uploads bucket once set, with the cards bucket behind it for the switch', () => {
+    expect(promoteBucketsFromEnv({ ...cards, ...own })).toEqual({
+      current: { name: 'unstream-promote-assets', publicBaseUrl: 'https://assets.unstream.stream', accountId: 'acct', accessKeyId: 'pkey', secretAccessKey: 'psecret' },
+      legacy: expect.objectContaining({ name: 'unstream-social-cards', accessKeyId: 'key' }),
+    });
+  });
+
+  it('works without the cards bucket once the uploads bucket is set', () => {
+    expect(promoteBucketsFromEnv({ R2_ACCOUNT_ID: 'acct', ...own })).toMatchObject({ current: { name: 'unstream-promote-assets' }, legacy: null });
+  });
+
+  it('has nothing behind it when both settings name the same bucket', () => {
+    expect(promoteBucketsFromEnv({ ...cards, ...own, PROMOTE_ASSETS_BUCKET: 'unstream-social-cards' })).toMatchObject({ legacy: null });
+  });
+
+  it('keeps uploads working, and names what’s missing, when the uploads bucket is half set up', () => {
+    expect(promoteBucketsFromEnv({ ...cards, PROMOTE_ASSETS_BUCKET: 'unstream-promote-assets' })).toEqual({
+      current: expect.objectContaining({ name: 'unstream-social-cards' }),
+      legacy: null,
+      incomplete: ['PROMOTE_ASSETS_PUBLIC_BASE_URL', 'PROMOTE_ASSETS_R2_ACCESS_KEY_ID', 'PROMOTE_ASSETS_R2_SECRET_ACCESS_KEY'],
+    });
+  });
+
+  it('names the missing settings when there’s no bucket at all', () => {
+    expect(promoteBucketsFromEnv({})).toEqual({ missing: expect.arrayContaining(['SOCIAL_CARDS_BUCKET']) });
+    expect(promoteBucketsFromEnv({ PROMOTE_ASSETS_BUCKET: 'x' })).toEqual({ missing: expect.arrayContaining(['PROMOTE_ASSETS_PUBLIC_BASE_URL', 'R2_ACCOUNT_ID']) });
+  });
+});
+
+describe('finding an upload during the switch', () => {
+  const bucket = (name: string, host: string) => ({ name, publicBaseUrl: `https://${host}`, accountId: 'acct', accessKeyId: 'k', secretAccessKey: 's' });
+  const buckets: PromoteBuckets = {
+    current: bucket('unstream-promote-assets', 'assets.unstream.stream'),
+    legacy: bucket('unstream-social-cards', 'cards.unstream.stream'),
+  };
+  const upload = { url: 'https://cards.unstream.stream/promote/a/h.jpg', storageKey: 'promote/a/h.jpg' };
+  const moved = 'https://assets.unstream.stream/promote/a/h.jpg';
+  const urlOf = (input: unknown) => (input instanceof Request ? input.url : String(input));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('tries the row’s address, then each bucket, once each', () => {
+    expect(uploadUrlCandidates(buckets, upload)).toEqual([upload.url, moved]);
+    expect(uploadUrlCandidates(buckets, { ...upload, url: moved })).toEqual([moved, upload.url]);
+    expect(uploadUrlCandidates({ current: buckets.legacy!, legacy: null }, upload)).toEqual([upload.url]);
+  });
+
+  it('answers with the first address that has it', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: unknown) => new Response(null, { status: urlOf(input) === moved ? 200 : 404 })));
+    expect(await findStoredUpload(buckets, upload)).toEqual({ status: 'ok', url: moved });
+  });
+
+  it('says missing only when every address says so', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 404 })));
+    expect(await findStoredUpload(buckets, upload)).toEqual({ status: 'missing' });
+    vi.stubGlobal('fetch', vi.fn(async (input: unknown) => new Response(null, { status: urlOf(input) === moved ? 503 : 404 })));
+    expect(await findStoredUpload(buckets, upload)).toEqual({ status: 'unknown', url: upload.url });
+  });
+
+  it('deletes an upload from both buckets, and only an upload', async () => {
+    const fetchMock = vi.fn(async (_input: unknown) => new Response(null, { status: 204 }));
+    vi.stubGlobal('fetch', fetchMock);
+    await deleteUpload(buckets, 'promote/a/h.jpg');
+    expect(fetchMock.mock.calls.map(([input]) => urlOf(input))).toEqual([
+      'https://acct.r2.cloudflarestorage.com/unstream-promote-assets/promote/a/h.jpg',
+      'https://acct.r2.cloudflarestorage.com/unstream-social-cards/promote/a/h.jpg',
+    ]);
+    await expect(deleteUpload(buckets, 'autopost/h.jpg')).rejects.toThrow('not an upload');
+  });
+
+  it('reads an object’s bytes through the S3 API, or null when it’s gone', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(new Uint8Array([1, 2, 3]), { status: 200 })));
+    expect(await readStoredObject(buckets.legacy!, 'promote/a/h.jpg')).toEqual(new Uint8Array([1, 2, 3]));
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 404 })));
+    expect(await readStoredObject(buckets.legacy!, 'promote/a/h.jpg')).toBeNull();
   });
 });
