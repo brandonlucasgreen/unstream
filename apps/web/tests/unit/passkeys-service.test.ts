@@ -76,6 +76,18 @@ describe('signInWithPasskey', () => {
     expect(mocks.captureMessage).not.toHaveBeenCalled();
   });
 
+  it('tells someone on a device without passkey support, without paging Sentry', async () => {
+    // What auth-js hands back when the browser throws NotSupportedError.
+    mocks.signInWithPasskey.mockResolvedValue(
+      failure('NotSupportedError', 'The operation is not supported.', 'ERROR_PASSTHROUGH_SEE_CAUSE_PROPERTY'),
+    );
+    const result = await signInWithPasskey();
+    expect(result.status).toBe('failed');
+    expect(result.status === 'failed' && result.error).toMatch(/can't use passkeys/);
+    expect(await signInWithPasskey({ autofill: true })).toEqual({ status: 'cancelled' });
+    expect(mocks.captureMessage).not.toHaveBeenCalled();
+  });
+
   it('keeps the autofill prompt silent when it fails before anyone picked a passkey', async () => {
     mocks.signInWithPasskey.mockResolvedValue(failure('AuthRetryableFetchError', 'Failed to fetch'));
     expect(await signInWithPasskey({ autofill: true })).toEqual({ status: 'cancelled' });
@@ -101,6 +113,18 @@ describe('registerPasskey', () => {
   it('returns no error for a dismissed prompt', async () => {
     mocks.registerPasskey.mockResolvedValue(failure('NotAllowedError', 'not allowed'));
     expect(await registerPasskey()).toEqual({ error: null });
+    expect(mocks.captureMessage).not.toHaveBeenCalled();
+  });
+
+  it('explains an unsupported device when adding a passkey, without paging Sentry', async () => {
+    const unsupported = new Error('wrapped') as Error & { code?: string; cause?: unknown };
+    unsupported.name = 'WebAuthnError';
+    unsupported.code = 'ERROR_PASSTHROUGH_SEE_CAUSE_PROPERTY';
+    const cause = new Error('not supported');
+    cause.name = 'NotSupportedError';
+    unsupported.cause = cause;
+    mocks.registerPasskey.mockResolvedValue({ data: null, error: unsupported });
+    expect((await registerPasskey()).error).toMatch(/can't use passkeys/);
     expect(mocks.captureMessage).not.toHaveBeenCalled();
   });
 

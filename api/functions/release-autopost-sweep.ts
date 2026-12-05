@@ -51,7 +51,7 @@
 import { addDays, localDate, localInstant, QUEUE_LEAD_MS, queueTimeOn, type PlannedPost, type QueueTime } from './autopost-plan';
 import { AUTOPOST_TAG, CAMPAIGN_TAG, PUSH_AHEAD_HOURS, isDueToPush, planForArtist } from './release-autopost-schedule';
 import { buildCampaignChannelPost, buildChannelPost, imageAltText, imageCredit, isAutopostNetwork, type ChannelPost } from './autopost-channel-post';
-import { fitsInstagram, mediaBucketFromEnv, storeImageFromUrl, type MediaBucket, type StoredImage } from './autopost-media';
+import { fitsInstagram, mediaBucketFromEnv, storeImageFromUrl, storedImageStatus, type MediaBucket, type StoredImage } from './autopost-media';
 import { listAssets, purgeRemovedAssets, type PromoteAsset } from './promote-assets-db';
 import {
   artistsWithCampaignPostsDue,
@@ -155,9 +155,19 @@ async function resolveImage(imageKey: string | null, releaseId: string | null, c
   const altText = imageAltText(imageKey, ctx.artist.name, release?.title ?? null);
   if (imageKey.startsWith('upload:')) {
     const upload = ctx.uploads.get(imageKey.slice('upload:'.length));
-    return upload
-      ? { image: { url: upload.url, width: upload.width, height: upload.height, altText: (ctx.credits && upload.altText) || altText, credit }, error: null }
-      : { image: null, error: 'Image: the upload was removed' };
+    if (!upload) return { image: null, error: 'Image: the upload was removed' };
+    // Uploads are stored once and never rewritten, unlike copied covers, so check one is still
+    // there before Buffer is handed it: otherwise every channel fails with Buffer's vague
+    // "Image could not be read from its URL" and the slot burns its retries on it.
+    if ((await storedImageStatus(upload.url)) === 'missing') {
+      Sentry.captureMessage('[release-autopost] an upload is missing from storage', {
+        level: 'warning',
+        tags: { area: 'release-autopost', kind: 'upload-missing' },
+        extra: { artistId: ctx.artist.id, imageKey, uploadedAt: upload.createdAt },
+      });
+      return { image: null, error: 'Image: the uploaded image is missing from storage. Upload it again in Promote.' };
+    }
+    return { image: { url: upload.url, width: upload.width, height: upload.height, altText: (ctx.credits && upload.altText) || altText, credit }, error: null };
   }
   const source = imageKey === 'photo' ? ctx.artist.photoUrl : cover?.artworkUrl ?? null;
   if (!source) return { image: null, error: null };

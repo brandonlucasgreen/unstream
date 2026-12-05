@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import * as Sentry from '@sentry/react';
 import { signInWithMagicLink } from '../services/auth';
-import { subscribeToNewsletter, markNewsletterPromptAnswered } from '../services/newsletter';
+import { subscribeToNewsletter, markNewsletterPromptAnswered, isRefusedAddress } from '../services/newsletter';
 import { useAuth } from '../contexts/AuthContext';
 
 import { Header } from '../components/Header';
@@ -108,7 +108,7 @@ export function ClaimPage() {
       if (subscribe) {
         markNewsletterPromptAnswered('subscribed');
         subscribeToNewsletter(email, 'artist').catch((e) => {
-          Sentry.captureException(e, { extra: { context: 'ClaimPage.newsletter' } });
+          if (!isRefusedAddress(e)) Sentry.captureException(e, { extra: { context: 'ClaimPage.newsletter' } });
         });
       }
       setStep('check-email');

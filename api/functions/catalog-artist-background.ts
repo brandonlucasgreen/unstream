@@ -423,6 +423,10 @@ async function catalogArtist(
   let totalFound = 0;
   let totalDetailed = 0;
   let bandcampError: string | null = null;
+  // Set when a source we hold a link for never gave an answer this run: its budget was already
+  // spent, it refused, or the run ran out of time before reaching it. A zero from such a run says
+  // nothing about the artist's catalogue, so it must not be recorded as one (see below).
+  let unanswered = false;
 
   if (artist.bandcampUrl) {
     try {
@@ -440,7 +444,9 @@ async function catalogArtist(
   // cooldown next time, rather than the whole batch being killed mid-write.
   if (Date.now() < enrichmentDeadline) {
     if (artist.discogsUrl) {
-      totalFound += await catalogDiscogs(artistId, artist.discogsUrl, discogsBudget);
+      const discogsFound = await catalogDiscogs(artistId, artist.discogsUrl, discogsBudget);
+      if (discogsFound === null) unanswered = true;
+      else totalFound += discogsFound;
     }
     await catalogMusicBrainz(artistId, artist.name);
     if (artist.faircampUrl) {
@@ -460,10 +466,21 @@ async function catalogArtist(
     if (artist.officialSiteUrl) {
       await catalogOfficialSite(artistId, artist.officialSiteUrl);
     }
+  } else if (artist.discogsUrl || artist.faircampUrl || artist.jamcoopUrl || artist.mirloUrl) {
+    unanswered = true;
   }
 
   if (bandcampError && totalFound === 0) {
     await recordCatalogOutcome(artistId, { error: bandcampError });
+    return null;
+  }
+
+  // Nothing was found, but at least one source was never actually asked. Recording that as a
+  // success would overwrite the stored count with 0 and fire the "dropped to zero" alert for an
+  // artist whose catalogue is fine (Sentry, Dec 2026: Discogs-only artists late in a batch, after
+  // the shared Discogs budget ran out). Leave the stored state alone; the next pass will ask.
+  if (totalFound === 0 && unanswered) {
+    console.log(`[catalog] no answer from a source for artist ${artistId}; leaving its stored count alone`);
     return null;
   }
 
@@ -543,9 +560,15 @@ async function catalogBandcamp(
  * then a budgeted detail pass over the newest masters for price and format data.
  *
  * Never throws — a Discogs hiccup is worth logging, not worth failing an artist whose
- * Bandcamp pass may have already succeeded this run.
+ * Bandcamp pass may have already succeeded this run. Returns null when Discogs gave no answer
+ * (budget spent before the first page, a refused listing, a thrown fetch), so the caller can
+ * tell "Discogs said zero" apart from "Discogs was never asked".
  */
-async function catalogDiscogs(artistId: string, discogsUrl: string, budget: DiscogsBudget): Promise<number> {
+async function catalogDiscogs(
+  artistId: string,
+  discogsUrl: string,
+  budget: DiscogsBudget
+): Promise<number | null> {
   const discogsArtistId = extractDiscogsArtistId(discogsUrl);
   if (!discogsArtistId) return 0;
 
@@ -553,7 +576,11 @@ async function catalogDiscogs(artistId: string, discogsUrl: string, budget: Disc
     const entries: DiscogsArtistReleaseEntry[] = [];
 
     for (let page = 1; page <= MAX_DISCOGS_LIST_PAGES; page++) {
-      if (budget.fetchesLeft <= 0 || Date.now() > budget.deadline) break;
+      if (budget.fetchesLeft <= 0 || Date.now() > budget.deadline) {
+        // Out of budget before the first page: Discogs was never asked, so there is no answer.
+        if (page === 1) return null;
+        break;
+      }
       if (page > 1) await sleep(DELAY_BETWEEN_DISCOGS_FETCHES_MS);
       budget.fetchesLeft--;
 
@@ -561,6 +588,7 @@ async function catalogDiscogs(artistId: string, discogsUrl: string, budget: Disc
       const response = await globalThis.fetch(listUrl, { headers: { 'User-Agent': DISCOGS_USER_AGENT } });
       if (!response.ok) {
         console.warn(`[catalog] discogs artist-releases responded ${response.status} for artist ${artistId}`);
+        if (page === 1) return null;
         break;
       }
 
@@ -622,7 +650,7 @@ async function catalogDiscogs(artistId: string, discogsUrl: string, budget: Disc
     return written.length;
   } catch (error) {
     console.warn('[catalog] discogs ingest failed:', error instanceof Error ? error.message : String(error));
-    return 0;
+    return null;
   }
 }
 

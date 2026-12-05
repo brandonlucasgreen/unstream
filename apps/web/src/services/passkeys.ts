@@ -58,6 +58,22 @@ function isCancelled(error: PasskeyError): boolean {
     || error.code === 'ERROR_CEREMONY_ABORTED';
 }
 
+/**
+ * Whether this device or browser can't make or use a passkey at all, even
+ * though it exposes the WebAuthn API (no platform authenticator, an in-app
+ * browser, a policy that blocks it). auth-js passes the browser's
+ * NotSupportedError through as code ERROR_PASSTHROUGH_SEE_CAUSE_PROPERTY with
+ * that name. It's the person's device, not a fault: no Sentry report.
+ */
+function isUnsupported(error: PasskeyError): boolean {
+  const cause = (error as { cause?: unknown }).cause;
+  return error.name === 'NotSupportedError'
+    || (cause instanceof Error && cause.name === 'NotSupportedError');
+}
+
+const UNSUPPORTED_MESSAGE =
+  "This device or browser can't use passkeys. Use your password or a sign-in link.";
+
 /** Failures that are the person's situation, not a fault worth reporting. */
 const EXPECTED_CODES = new Set([
   'webauthn_credential_not_found',
@@ -77,6 +93,7 @@ function reportPasskeyFailure(operation: string, error: PasskeyError): void {
 
 /** A failure as the person should read it. */
 export function friendlyPasskeyError(error: PasskeyError): string {
+  if (isUnsupported(error)) return UNSUPPORTED_MESSAGE;
   switch (error.code) {
     case 'webauthn_credential_not_found':
       return "That passkey isn't registered with Unstream anymore. Sign in another way, then add it again in Settings.";
@@ -128,10 +145,10 @@ export async function signInWithPasskey(
   // quiet on the page. A switched-off feature isn't reported either: the
   // button reports it when someone actually presses it.
   if (autofill && !code?.startsWith('webauthn_')) {
-    if (code !== 'passkey_disabled') reportPasskeyFailure('signInAutofill', error);
+    if (code !== 'passkey_disabled' && !isUnsupported(error)) reportPasskeyFailure('signInAutofill', error);
     return { status: 'cancelled' };
   }
-  reportPasskeyFailure(autofill ? 'signInAutofill' : 'signIn', error);
+  if (!isUnsupported(error)) reportPasskeyFailure(autofill ? 'signInAutofill' : 'signIn', error);
   return { status: 'failed', error: friendlyPasskeyError(error) };
 }
 
@@ -166,7 +183,7 @@ export async function registerPasskey(): Promise<{ error: string | null }> {
   const { error } = await supabase.auth.registerPasskey();
   if (!error) return { error: null };
   if (isCancelled(error)) return { error: null };
-  reportPasskeyFailure('register', error);
+  if (!isUnsupported(error)) reportPasskeyFailure('register', error);
   return { error: friendlyPasskeyError(error) };
 }
 

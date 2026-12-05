@@ -210,6 +210,28 @@ export async function storeImageBytes(bucket: MediaBucket, bytes: Uint8Array, pr
 }
 
 /**
+ * Whether an image already in the bucket still answers at its public address, asked just before
+ * Buffer is handed it. An artist's upload is stored once and never written again, so if it goes
+ * missing from the bucket (Dec 2026: uploads about 30 days old started answering with an error,
+ * while re-copied covers kept working), Buffer only says "Image could not be read from its URL"
+ * for every channel. This names the real cause instead.
+ *
+ * `missing` only on an answer that says so (404, 410, 403): a timeout or network error is
+ * `unknown`, and the caller hands the image over as before rather than dropping it on a guess.
+ */
+export async function storedImageStatus(url: string): Promise<'ok' | 'missing' | 'unknown'> {
+  if (!isUrlHostnameAllowed(url)) return 'unknown';
+  try {
+    const res = await fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+    await res.body?.cancel();
+    if (res.ok) return 'ok';
+    return res.status === 404 || res.status === 410 || res.status === 403 ? 'missing' : 'unknown';
+  } catch {
+    return 'unknown';
+  }
+}
+
+/**
  * Delete a stored object for good (spec, "Deleting has to be real"). Only for an artist's own
  * uploads: copied covers are shared by hash and never deleted one by one. A 404 counts as done.
  */
