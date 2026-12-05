@@ -62,3 +62,8 @@ Brandon's weekly Unstream analysis runs on his Mac Studio (a Hermes cron) and is
 - `ingest-releases.ts` (`npm run ingest:try`), `dedupe-releases.ts`, `catalog-artist.ts` and `merge-override.ts`: `api/functions/CLAUDE.md`, "Releases and the catalogue" and "Admin tools".
 - `preview-release-page.ts` (`npm run preview:release`): `api/edge/CLAUDE.md`, "Seeing the release page locally".
 - Any Supabase read that can pass 1,000 rows has to page: `api/functions/CLAUDE.md`, "Reading the database".
+
+## Copying Promote uploads to their own bucket
+
+`npm run copy:promote-assets` (`scripts/copy-promote-assets.ts`) moves the uploads stored before the 2026-12-05 split from `unstream-social-cards` into the uploads bucket and rewrites each row's `url`. Report only without `--write`; safe to run again. It needs both buckets' settings and the Supabase service key. Uploads already deleted by the cards bucket's 30-day rule are listed, not recovered: the artist has to upload them again.
+

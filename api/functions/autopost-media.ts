@@ -9,9 +9,17 @@
 // **All media goes through this file.** When Buffer's own media library takes uploads through
 // its API, moving there is a change to this file alone (spec, "Later: Buffer's media library").
 //
-// The bucket settings are the social cards' own variables (scripts/social-cards.ts,
-// `cardBucketFromEnv`). That module isn't imported because it pulls in the card renderer and
-// its WebAssembly, which this function has no use for.
+// **Two buckets.** Copied covers live in the social cards' bucket, whose settings are the cards'
+// own variables (scripts/social-cards.ts, `cardBucketFromEnv`; that module isn't imported because
+// it pulls in the card renderer and its WebAssembly). That bucket expires objects after 30 days,
+// which suits covers: each is copied again whenever a post using it is pushed.
+//
+// **An artist's uploads (Promote's asset library) are stored once and kept until the artist
+// removes them, so they get a bucket of their own with no expiry** (`promoteBucketsFromEnv`).
+// Until Dec 2026 they shared the cards bucket, and its lifecycle rule deleted uploads about 30
+// days old under scheduled posts. While the new bucket isn't configured, uploads fall back to the
+// cards bucket as before; once it is, the cards bucket is still read and deleted from, for
+// uploads not yet copied over (scripts/copy-promote-assets.ts).
 
 import { createHash } from 'node:crypto';
 import { AwsClient } from 'aws4fetch';
@@ -47,6 +55,89 @@ export function mediaBucketFromEnv(env: Record<string, string | undefined> = pro
     accessKeyId: read('accessKeyId'),
     secretAccessKey: read('secretAccessKey'),
   };
+}
+
+const PROMOTE_BUCKET_ENV: Record<keyof MediaBucket, string> = {
+  name: 'PROMOTE_ASSETS_BUCKET',
+  publicBaseUrl: 'PROMOTE_ASSETS_PUBLIC_BASE_URL',
+  accountId: 'R2_ACCOUNT_ID',
+  accessKeyId: 'PROMOTE_ASSETS_R2_ACCESS_KEY_ID',
+  secretAccessKey: 'PROMOTE_ASSETS_R2_SECRET_ACCESS_KEY',
+};
+
+/** Where an artist's uploads are kept. */
+export interface PromoteBuckets {
+  /** Where new uploads go, and deletes go first. */
+  current: MediaBucket;
+  /**
+   * The cards bucket, which held uploads before the split, when `current` is a different bucket.
+   * Uploads not yet copied over are read from it, and deletes reach it too. Null otherwise.
+   */
+  legacy: MediaBucket | null;
+  /**
+   * Set when some, not all, of the uploads bucket's own settings are present: uploads then still
+   * go to the cards bucket, where they expire, so the caller reports it.
+   */
+  incomplete?: string[];
+}
+
+/**
+ * The uploads bucket and, during the switch, the cards bucket behind it; or the names of the
+ * settings that are missing, when there's no bucket to use at all.
+ *
+ * With none of the `PROMOTE_ASSETS_*` settings, uploads go to the cards bucket as before the split,
+ * so this deploys safely before the new bucket exists.
+ */
+export function promoteBucketsFromEnv(env: Record<string, string | undefined> = process.env): PromoteBuckets | { missing: string[] } {
+  const cards = mediaBucketFromEnv(env);
+  const own = Object.entries(PROMOTE_BUCKET_ENV).filter(([key]) => key !== 'accountId').map(([, name]) => name);
+  const given = own.filter(name => env[name]?.trim());
+  const ownMissing = Object.values(PROMOTE_BUCKET_ENV).filter(name => !env[name]?.trim());
+
+  if (ownMissing.length === 0) {
+    const read = (key: keyof MediaBucket) => env[PROMOTE_BUCKET_ENV[key]]!.trim();
+    const current: MediaBucket = {
+      name: read('name'),
+      publicBaseUrl: read('publicBaseUrl').replace(/\/+$/, ''),
+      accountId: read('accountId'),
+      accessKeyId: read('accessKeyId'),
+      secretAccessKey: read('secretAccessKey'),
+    };
+    const legacy = 'missing' in cards || cards.name === current.name ? null : cards;
+    return { current, legacy };
+  }
+
+  if ('missing' in cards) return { missing: given.length > 0 ? ownMissing : cards.missing };
+  return given.length > 0 ? { current: cards, legacy: null, incomplete: ownMissing } : { current: cards, legacy: null };
+}
+
+/**
+ * Where an upload may answer, in the order to try: the address its row holds, then its key in the
+ * uploads bucket, then in the cards bucket. A row written before the switch points at the cards
+ * bucket until the copy script rewrites it, and one copied but not yet rewritten answers from both.
+ */
+export function uploadUrlCandidates(buckets: PromoteBuckets, upload: { url: string; storageKey: string }): string[] {
+  const urls = [upload.url, `${buckets.current.publicBaseUrl}/${upload.storageKey}`];
+  if (buckets.legacy) urls.push(`${buckets.legacy.publicBaseUrl}/${upload.storageKey}`);
+  return [...new Set(urls)];
+}
+
+/**
+ * The address an upload answers at, asked just before Buffer is handed it (see `storedImageStatus`).
+ * `missing` only when every candidate says so; when any couldn't be asked, the row's own address is
+ * handed over as before rather than the image dropped on a guess.
+ */
+export async function findStoredUpload(
+  buckets: PromoteBuckets,
+  upload: { url: string; storageKey: string },
+): Promise<{ status: 'ok' | 'unknown'; url: string } | { status: 'missing' }> {
+  let unknown = false;
+  for (const url of uploadUrlCandidates(buckets, upload)) {
+    const status = await storedImageStatus(url);
+    if (status === 'ok') return { status, url };
+    if (status === 'unknown') unknown = true;
+  }
+  return unknown ? { status: 'unknown', url: upload.url } : { status: 'missing' };
 }
 
 export interface StoredImage {
@@ -241,4 +332,28 @@ export async function deleteStoredObject(bucket: MediaBucket, key: string): Prom
   const res = await r2Client(bucket).fetch(uploadUrl, { method: 'DELETE' });
   await res.body?.cancel();
   if (!res.ok && res.status !== 404) throw new Error(`R2 delete returned ${res.status}`);
+}
+
+/**
+ * An object's bytes, read through R2's S3 API so the bucket needn't be public; null when it isn't
+ * there. For copying uploads between buckets (scripts/copy-promote-assets.ts).
+ */
+export async function readStoredObject(bucket: MediaBucket, key: string): Promise<Uint8Array | null> {
+  const { uploadUrl } = objectUrls(bucket, key);
+  const res = await r2Client(bucket).fetch(uploadUrl, { method: 'GET' });
+  if (res.status === 404) {
+    await res.body?.cancel();
+    return null;
+  }
+  if (!res.ok) {
+    await res.body?.cancel();
+    throw new Error(`R2 read returned ${res.status} for ${key}`);
+  }
+  return new Uint8Array(await res.arrayBuffer());
+}
+
+/** Delete an upload from the uploads bucket and, during the switch, from the cards bucket too. */
+export async function deleteUpload(buckets: PromoteBuckets, key: string): Promise<void> {
+  await deleteStoredObject(buckets.current, key);
+  if (buckets.legacy) await deleteStoredObject(buckets.legacy, key);
 }

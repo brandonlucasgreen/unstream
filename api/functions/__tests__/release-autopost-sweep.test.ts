@@ -26,7 +26,7 @@ const mocks = vi.hoisted(() => {
     getFeatureFlag: vi.fn(),
     getTipsLiveSlugs: vi.fn(),
     storeImageFromUrl: vi.fn(),
-    storedImageStatus: vi.fn(),
+    findStoredUpload: vi.fn(),
     getAutopostSettings: vi.fn(),
     listAssets: vi.fn(),
     purgeRemovedAssets: vi.fn(),
@@ -76,7 +76,7 @@ vi.mock('../tips-db', () => ({ getTipsLiveSlugs: mocks.getTipsLiveSlugs }));
 vi.mock('../autopost-media', async importOriginal => ({
   ...(await importOriginal<typeof import('../autopost-media')>()),
   storeImageFromUrl: mocks.storeImageFromUrl,
-  storedImageStatus: mocks.storedImageStatus,
+  findStoredUpload: mocks.findStoredUpload,
 }));
 
 const { handler } = await import('../release-autopost-sweep');
@@ -160,7 +160,7 @@ describe('release-autopost-sweep', () => {
     mocks.ensureTag.mockResolvedValue('tag-1');
     mocks.getFeatureFlag.mockResolvedValue(false);
     mocks.storeImageFromUrl.mockResolvedValue({ url: 'https://cards.unstream.stream/autopost/abc.jpg', width: 1200, height: 1200 });
-    mocks.storedImageStatus.mockResolvedValue('ok');
+    mocks.findStoredUpload.mockImplementation(async (_buckets: unknown, u: { url: string }) => ({ status: 'ok', url: u.url }));
     mocks.createPost.mockImplementation(async (_token: string, input: { channelId: string }) => ({
       created: [{ id: `post-${input.channelId}`, status: 'scheduled', channelId: input.channelId }],
       errors: [],
@@ -240,16 +240,51 @@ describe('release-autopost-sweep', () => {
       mocks.artistsWithCampaignPostsDue.mockResolvedValue(['artist-1']);
       mocks.getAutopostSettings.mockResolvedValue({ ...settings, enabled: false });
       mocks.listCampaigns.mockResolvedValue([campaign([campaignPost()])]);
-      mocks.storedImageStatus.mockResolvedValue('missing');
+      mocks.findStoredUpload.mockResolvedValue({ status: 'missing' });
 
       await run();
 
-      expect(mocks.storedImageStatus).toHaveBeenCalledWith(upload.url);
+      expect(mocks.findStoredUpload).toHaveBeenCalledWith(expect.anything(), upload);
       for (const [, input] of mocks.createPost.mock.calls) {
         expect(JSON.stringify(input)).not.toContain(upload.url);
       }
       const finished = mocks.finishCampaignPost.mock.calls.find(([id]) => id === 'cp-1')?.[1];
       expect(String(finished?.error)).toMatch(/missing from storage/);
+    });
+
+    // Dec 2026: uploads moved to their own bucket. One still waiting to be copied, or copied but
+    // with its row not yet rewritten, is handed over from wherever it answers.
+    it('hands Buffer the address an upload answers at, not only the one its row holds', async () => {
+      mocks.getActiveAutopostSettings.mockResolvedValue([]);
+      mocks.artistsWithCampaignPostsDue.mockResolvedValue(['artist-1']);
+      mocks.getAutopostSettings.mockResolvedValue({ ...settings, enabled: false });
+      mocks.listCampaigns.mockResolvedValue([campaign([campaignPost()])]);
+      const moved = 'https://assets.unstream.stream/promote/artist-1/u.jpg';
+      mocks.findStoredUpload.mockResolvedValue({ status: 'ok', url: moved });
+
+      await run();
+
+      const [bsky] = mocks.createPost.mock.calls.map(c => c[1]);
+      expect(bsky.assets[0].image.url).toBe(moved);
+    });
+
+    it('looks for uploads in their own bucket, behind the cards bucket, once it is configured', async () => {
+      Object.assign(process.env, {
+        PROMOTE_ASSETS_BUCKET: 'unstream-promote-assets',
+        PROMOTE_ASSETS_PUBLIC_BASE_URL: 'https://assets.unstream.stream',
+        PROMOTE_ASSETS_R2_ACCESS_KEY_ID: 'pkey',
+        PROMOTE_ASSETS_R2_SECRET_ACCESS_KEY: 'psecret',
+      });
+      mocks.getActiveAutopostSettings.mockResolvedValue([]);
+      mocks.artistsWithCampaignPostsDue.mockResolvedValue(['artist-1']);
+      mocks.getAutopostSettings.mockResolvedValue({ ...settings, enabled: false });
+      mocks.listCampaigns.mockResolvedValue([campaign([campaignPost()])]);
+
+      await run();
+
+      const [buckets] = mocks.findStoredUpload.mock.calls[0];
+      expect(buckets).toMatchObject({ current: { name: 'unstream-promote-assets' }, legacy: { name: 'unstream-social-cards' } });
+      expect(mocks.purgeRemovedAssets).toHaveBeenCalledWith(buckets, expect.any(Date));
     });
 
     it('leaves autopost’s slot empty on the day after a campaign post', async () => {
