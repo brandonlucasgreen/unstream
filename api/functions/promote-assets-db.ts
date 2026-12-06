@@ -8,7 +8,7 @@
 // straight away when none is, otherwise on a later sweep (purgeRemovedAssets).
 
 import { getClient } from './db';
-import { deleteUpload, type PromoteBuckets } from './autopost-media';
+import { deleteUpload, moveUploadToCurrent, type PromoteBuckets } from './autopost-media';
 
 /** The library's size per artist (spec: "Up to 12 images per artist profile"). */
 export const MAX_ASSETS = 12;
@@ -189,4 +189,44 @@ export async function purgeRemovedAssets(buckets: PromoteBuckets, now: Date): Pr
     purged++;
   }
   return purged;
+}
+
+/**
+ * Move live uploads whose address is still on the cards bucket into the uploads bucket, and point
+ * their rows at the copies. Run by the sweep, in production, so nobody needs the buckets' keys on
+ * their own machine. `lost` counts uploads the cards bucket already deleted; their rows stay as
+ * they are, for the artist to upload again. One upload failing doesn't stop the rest; each failure
+ * comes back in `failures` for the sweep to report.
+ *
+ * Temporary: remove it, its sweep step and `moveUploadToCurrent` once no live upload's address is
+ * on the cards bucket (December 2026 split; docs/specs/release-autopost-spec.md, "Storage").
+ */
+export async function moveLegacyUploads(
+  buckets: PromoteBuckets,
+  limit = 20,
+): Promise<{ moved: number; lost: number; failures: string[] }> {
+  const result = { moved: 0, lost: 0, failures: [] as string[] };
+  if (!buckets.legacy) return result;
+  const { data, error } = await client()
+    .from('promote_assets').select('id, storage_key')
+    .is('deleted_at', null)
+    .like('url', `${buckets.legacy.publicBaseUrl}/%`)
+    .order('created_at', { ascending: true })
+    .limit(limit);
+  if (error) throw new Error(`promote_assets read failed: ${error.message}`);
+  for (const row of data as { id: string; storage_key: string }[]) {
+    try {
+      const move = await moveUploadToCurrent(buckets, row.storage_key);
+      if (move.status === 'lost') {
+        result.lost++;
+        continue;
+      }
+      const update = await client().from('promote_assets').update({ url: move.url }).eq('id', row.id);
+      if (update.error) throw new Error(`rewriting the row failed: ${update.error.message}`);
+      result.moved++;
+    } catch (err) {
+      result.failures.push(`${row.id}: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+  return result;
 }

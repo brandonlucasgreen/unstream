@@ -30,6 +30,7 @@ const mocks = vi.hoisted(() => {
     getAutopostSettings: vi.fn(),
     listAssets: vi.fn(),
     purgeRemovedAssets: vi.fn(),
+    moveLegacyUploads: vi.fn(),
     listCampaigns: vi.fn(),
     artistsWithCampaignPostsDue: vi.fn(),
     claimCampaignPost: vi.fn(),
@@ -52,7 +53,11 @@ vi.mock('../release-autopost-db', () => ({
   getAutopostSettings: mocks.getAutopostSettings,
   MAX_ATTEMPTS: 3,
 }));
-vi.mock('../promote-assets-db', () => ({ listAssets: mocks.listAssets, purgeRemovedAssets: mocks.purgeRemovedAssets }));
+vi.mock('../promote-assets-db', () => ({
+  listAssets: mocks.listAssets,
+  purgeRemovedAssets: mocks.purgeRemovedAssets,
+  moveLegacyUploads: mocks.moveLegacyUploads,
+}));
 vi.mock('../release-campaigns-db', async importOriginal => ({
   ...(await importOriginal<typeof import('../release-campaigns-db')>()),
   listCampaigns: mocks.listCampaigns,
@@ -148,6 +153,7 @@ describe('release-autopost-sweep', () => {
     mocks.getAutopostHistory.mockResolvedValue([]);
     mocks.listAssets.mockResolvedValue([]);
     mocks.purgeRemovedAssets.mockResolvedValue(0);
+    mocks.moveLegacyUploads.mockResolvedValue({ moved: 0, lost: 0, failures: [] });
     mocks.listCampaigns.mockResolvedValue([]);
     mocks.artistsWithCampaignPostsDue.mockResolvedValue([]);
     mocks.claimSlot.mockResolvedValue('slot-row-1');
@@ -285,6 +291,32 @@ describe('release-autopost-sweep', () => {
       const [buckets] = mocks.findStoredUpload.mock.calls[0];
       expect(buckets).toMatchObject({ current: { name: 'unstream-promote-assets' }, legacy: { name: 'unstream-social-cards' } });
       expect(mocks.purgeRemovedAssets).toHaveBeenCalledWith(buckets, expect.any(Date));
+      expect(mocks.moveLegacyUploads).toHaveBeenCalledWith(buckets);
+    });
+
+    it('moves uploads left on the cards bucket, and reports the ones it couldn’t', async () => {
+      Object.assign(process.env, {
+        PROMOTE_ASSETS_BUCKET: 'unstream-promote-assets',
+        PROMOTE_ASSETS_PUBLIC_BASE_URL: 'https://assets.unstream.stream',
+        PROMOTE_ASSETS_R2_ACCESS_KEY_ID: 'pkey',
+        PROMOTE_ASSETS_R2_SECRET_ACCESS_KEY: 'psecret',
+      });
+      mocks.getActiveAutopostSettings.mockResolvedValue([]);
+      mocks.moveLegacyUploads.mockResolvedValue({ moved: 2, lost: 1, failures: ['row-9: R2 read returned 500'] });
+      const captured = vi.spyOn(Sentry, 'captureMessage');
+
+      const summary = JSON.parse((await run()).body);
+
+      expect(summary).toMatchObject({ movedUploads: 2, lostUploads: 1 });
+      expect(captured).toHaveBeenCalledWith(
+        '[release-autopost] uploads could not be moved to their own bucket',
+        expect.objectContaining({ extra: { failures: ['row-9: R2 read returned 500'] } }),
+      );
+    });
+
+    it('moves nothing while uploads still live in the cards bucket', async () => {
+      await run();
+      expect(mocks.moveLegacyUploads).not.toHaveBeenCalled();
     });
 
     it('leaves autopost’s slot empty on the day after a campaign post', async () => {

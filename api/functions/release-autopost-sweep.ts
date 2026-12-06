@@ -52,7 +52,7 @@ import { addDays, localDate, localInstant, QUEUE_LEAD_MS, queueTimeOn, type Plan
 import { AUTOPOST_TAG, CAMPAIGN_TAG, PUSH_AHEAD_HOURS, isDueToPush, planForArtist } from './release-autopost-schedule';
 import { buildCampaignChannelPost, buildChannelPost, imageAltText, imageCredit, isAutopostNetwork, type ChannelPost } from './autopost-channel-post';
 import { findStoredUpload, fitsInstagram, mediaBucketFromEnv, promoteBucketsFromEnv, storeImageFromUrl, type MediaBucket, type PromoteBuckets, type StoredImage } from './autopost-media';
-import { listAssets, purgeRemovedAssets, type PromoteAsset } from './promote-assets-db';
+import { listAssets, moveLegacyUploads, purgeRemovedAssets, type PromoteAsset } from './promote-assets-db';
 import {
   artistsWithCampaignPostsDue,
   claimCampaignPost,
@@ -531,7 +531,7 @@ async function handleRequest(): Promise<EndpointResult> {
   }
 
   const summary = {
-    artists: settingsList.length, reached: 0, deferred: 0, pushed: 0, failed: 0, errors: 0, purgedUploads: 0,
+    artists: settingsList.length, reached: 0, deferred: 0, pushed: 0, failed: 0, errors: 0, purgedUploads: 0, movedUploads: 0, lostUploads: 0,
     skipped: [] as { artistId: string; reason: string }[],
     unscheduled: [] as { artistId: string; date: string; reasons: string[] }[],
   };
@@ -562,6 +562,26 @@ async function handleRequest(): Promise<EndpointResult> {
       summary.purgedUploads = await purgeRemovedAssets(uploadBuckets, now);
     } catch (error) {
       Sentry.captureException(error, { tags: { area: 'release-autopost', kind: 'purge-uploads' } });
+    }
+  }
+
+  // Temporary (December 2026 split): move uploads still on the cards bucket into their own, here
+  // in production where both buckets' keys are, before the cards bucket's 30-day rule deletes them.
+  // Remove with `moveLegacyUploads` once no live upload's address is on the cards bucket.
+  if (!('missing' in uploadBuckets) && uploadBuckets.legacy && Date.now() - started <= START_BUDGET_MS) {
+    try {
+      const move = await moveLegacyUploads(uploadBuckets);
+      summary.movedUploads = move.moved;
+      summary.lostUploads = move.lost;
+      if (move.failures.length > 0) {
+        Sentry.captureMessage('[release-autopost] uploads could not be moved to their own bucket', {
+          level: 'warning',
+          tags: { area: 'release-autopost', kind: 'move-uploads' },
+          extra: { failures: move.failures },
+        });
+      }
+    } catch (error) {
+      Sentry.captureException(error, { tags: { area: 'release-autopost', kind: 'move-uploads' } });
     }
   }
 
