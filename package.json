@@ -20,7 +20,6 @@
     "backfill:artist-rows": "npx tsx scripts/backfill-published-artist-rows.ts",
     "backfill:locations": "npx tsx scripts/backfill-artist-locations.ts",
     "dedupe:releases": "npx tsx scripts/dedupe-releases.ts",
-    "copy:promote-assets": "npx tsx scripts/copy-promote-assets.ts",
     "ingest:try": "npx tsx scripts/ingest-releases.ts",
     "ingest:mirlo": "npx tsx scripts/ingest-mirlo.ts",
     "preview:release": "npx tsx scripts/preview-release-page.ts",

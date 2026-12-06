@@ -3,9 +3,10 @@
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import sharp from 'sharp';
+import { createHash } from 'node:crypto';
 import {
-  deleteUpload, findStoredUpload, fitsInstagram, imageSize, isWebp, jpegIfWebp, mediaBucketFromEnv, promoteBucketsFromEnv,
-  readStoredObject, sniffImage, storedImageStatus, uploadUrlCandidates, type PromoteBuckets,
+  deleteUpload, findStoredUpload, fitsInstagram, imageSize, isWebp, jpegIfWebp, mediaBucketFromEnv, moveUploadToCurrent,
+  promoteBucketsFromEnv, readStoredObject, sniffImage, storedImageStatus, uploadUrlCandidates, type PromoteBuckets,
 } from '../autopost-media';
 
 /** A PNG with just enough header: signature, then an IHDR with width and height. */
@@ -221,5 +222,53 @@ describe('finding an upload during the switch', () => {
     expect(await readStoredObject(buckets.legacy!, 'promote/a/h.jpg')).toEqual(new Uint8Array([1, 2, 3]));
     vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 404 })));
     expect(await readStoredObject(buckets.legacy!, 'promote/a/h.jpg')).toBeNull();
+  });
+
+  describe('moving an upload into its own bucket', () => {
+    const bytes = png(1080, 1080);
+    const key = `promote/a/${createHash('sha256').update(bytes).digest('hex').slice(0, 32)}.png`;
+    const target = `https://assets.unstream.stream/${key}`;
+
+    /** R2 as it stands: `cards` holds the object or not; the uploads bucket fills on a PUT. */
+    function stubR2(cards: Uint8Array | null, inUploads = false) {
+      const calls: string[] = [];
+      vi.stubGlobal('fetch', vi.fn(async (input: unknown, init?: RequestInit) => {
+        const method = input instanceof Request ? input.method : init?.method ?? 'GET';
+        const url = urlOf(input);
+        calls.push(`${method} ${url}`);
+        if (method === 'HEAD' && url.startsWith('https://assets.unstream.stream/')) {
+          return inUploads ? new Response(null, { status: 200, headers: { 'content-type': 'image/png' } }) : new Response(null, { status: 404 });
+        }
+        if (method === 'GET' && url.includes('/unstream-social-cards/')) return cards ? new Response(cards, { status: 200 }) : new Response(null, { status: 404 });
+        if (method === 'PUT' && url.includes('/unstream-promote-assets/')) {
+          inUploads = true;
+          return new Response(null, { status: 200 });
+        }
+        return new Response(null, { status: 500 });
+      }));
+      return calls;
+    }
+
+    it('copies it under the same key and answers with its new address', async () => {
+      const calls = stubR2(bytes);
+      expect(await moveUploadToCurrent(buckets, key)).toEqual({ status: 'moved', url: target });
+      expect(calls).toContain(`PUT https://acct.r2.cloudflarestorage.com/unstream-promote-assets/${key}`);
+    });
+
+    it('copies nothing when the uploads bucket already has it', async () => {
+      const calls = stubR2(null, true);
+      expect(await moveUploadToCurrent(buckets, key)).toEqual({ status: 'moved', url: target });
+      expect(calls).toEqual([`HEAD ${target}`]);
+    });
+
+    it('says lost when the cards bucket already deleted it', async () => {
+      stubR2(null);
+      expect(await moveUploadToCurrent(buckets, key)).toEqual({ status: 'lost' });
+    });
+
+    it('refuses bytes that don’t match the key', async () => {
+      stubR2(png(1200, 1200));
+      await expect(moveUploadToCurrent(buckets, key)).rejects.toThrow(`moved ${key} as`);
+    });
   });
 });

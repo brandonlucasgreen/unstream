@@ -19,7 +19,7 @@
 // Until Dec 2026 they shared the cards bucket, and its lifecycle rule deleted uploads about 30
 // days old under scheduled posts. While the new bucket isn't configured, uploads fall back to the
 // cards bucket as before; once it is, the cards bucket is still read and deleted from, for
-// uploads not yet copied over (scripts/copy-promote-assets.ts).
+// uploads not yet moved over (`moveUploadToCurrent`, run by the sweep).
 
 import { createHash } from 'node:crypto';
 import { AwsClient } from 'aws4fetch';
@@ -114,7 +114,7 @@ export function promoteBucketsFromEnv(env: Record<string, string | undefined> = 
 /**
  * Where an upload may answer, in the order to try: the address its row holds, then its key in the
  * uploads bucket, then in the cards bucket. A row written before the switch points at the cards
- * bucket until the copy script rewrites it, and one copied but not yet rewritten answers from both.
+ * bucket until the sweep moves it, and one copied but not yet rewritten answers from both.
  */
 export function uploadUrlCandidates(buckets: PromoteBuckets, upload: { url: string; storageKey: string }): string[] {
   const urls = [upload.url, `${buckets.current.publicBaseUrl}/${upload.storageKey}`];
@@ -336,7 +336,7 @@ export async function deleteStoredObject(bucket: MediaBucket, key: string): Prom
 
 /**
  * An object's bytes, read through R2's S3 API so the bucket needn't be public; null when it isn't
- * there. For copying uploads between buckets (scripts/copy-promote-assets.ts).
+ * there. For moving uploads between buckets (`moveUploadToCurrent`).
  */
 export async function readStoredObject(bucket: MediaBucket, key: string): Promise<Uint8Array | null> {
   const { uploadUrl } = objectUrls(bucket, key);
@@ -350,6 +350,32 @@ export async function readStoredObject(bucket: MediaBucket, key: string): Promis
     throw new Error(`R2 read returned ${res.status} for ${key}`);
   }
   return new Uint8Array(await res.arrayBuffer());
+}
+
+/**
+ * Put an upload stored before the split into the uploads bucket, under the same key, and return
+ * its new address. `lost` when the cards bucket's 30-day rule already deleted it: the artist has
+ * to upload it again. Nothing is deleted from the cards bucket; its own rule does that.
+ *
+ * Temporary, with the sweep step that calls it (`moveLegacyUploads`): remove both once no live
+ * upload's address is on the cards bucket.
+ */
+export async function moveUploadToCurrent(
+  buckets: PromoteBuckets,
+  storageKey: string,
+): Promise<{ status: 'moved'; url: string } | { status: 'lost' }> {
+  if (!buckets.legacy) throw new Error('no cards bucket to move uploads from');
+  const target = `${buckets.current.publicBaseUrl}/${storageKey}`;
+  // Already there when the artist uploaded the same file again after the split.
+  if ((await storedImageStatus(target)) === 'ok') return { status: 'moved', url: target };
+
+  const bytes = await readStoredObject(buckets.legacy, storageKey);
+  if (!bytes) return { status: 'lost' };
+  const prefix = storageKey.slice(0, storageKey.lastIndexOf('/'));
+  const stored = await storeImageBytes(buckets.current, bytes, prefix);
+  // Keys are the hash of the bytes, so a different key means different bytes: don't point the row at them.
+  if (stored.key !== storageKey) throw new Error(`moved ${storageKey} as ${stored.key}`);
+  return { status: 'moved', url: stored.url };
 }
 
 /** Delete an upload from the uploads bucket and, during the switch, from the cards bucket too. */
