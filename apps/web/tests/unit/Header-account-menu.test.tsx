@@ -45,8 +45,15 @@ describe('Header account menu', () => {
     auth.isAdmin = true;
     renderHeader();
     const links = accountLinks();
-    expect(links.slice(links.indexOf('/my-collection'))).toEqual(['/my-collection', '/my-saved-artists', '/curator/new', '/settings']);
+    expect(links.slice(links.indexOf('/my-collection'), links.indexOf('/settings') + 1)).toEqual(['/my-collection', '/my-saved-artists', '/curator/new', '/settings']);
     expect(screen.getByText('Curator Posts')).toBeTruthy();
+  });
+
+  it('puts the Admin menu last, after the Account menu', () => {
+    auth.isAdmin = true;
+    renderHeader();
+    const links = accountLinks();
+    expect(links.indexOf('/admin/verify')).toBeGreaterThan(links.indexOf('/settings'));
   });
 
   it('leaves it out for everyone else', () => {

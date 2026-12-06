@@ -189,9 +189,9 @@ export function Header() {
   // items only need adding in one place.
   const navItems: NavEntry[] = session
     ? [
-        ...(isAdmin ? [adminGroup] : []),
         ...(artistGroup ? [artistGroup] : []),
         accountGroup,
+        ...(isAdmin ? [adminGroup] : []),
       ]
     : [
         { to: '/for-artists', label: 'For artists' },
