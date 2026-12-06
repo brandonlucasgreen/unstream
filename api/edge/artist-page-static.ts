@@ -797,7 +797,7 @@ export default async function handler(request: Request, context: Context) {
     </div>
   </div>
 
-  <div style="padding:24px 16px;text-align:center">
+  <div class="powered-by" style="padding:24px 16px;text-align:center">
     <a href="https://unstream.stream" style="color:var(--text);text-decoration:none;font-weight:700;font-size:18px">Powered by Unstream</a>
     <p style="font-size:16px;color:var(--muted);margin-top:4px">Find music on platforms that pay artists fairly.</p>
   </div>
@@ -910,7 +910,7 @@ export default async function handler(request: Request, context: Context) {
     </div>
   </div>
 
-  <div style="padding:24px 16px;text-align:center">
+  <div class="powered-by" style="padding:24px 16px;text-align:center">
     <a href="https://unstream.stream" style="color:var(--text);text-decoration:none;font-weight:700;font-size:18px">Powered by Unstream</a>
     <p style="font-size:16px;color:var(--muted);margin-top:4px">Find music on platforms that pay artists fairly.</p>
   </div>

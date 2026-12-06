@@ -7,4 +7,5 @@ export const SECTION_LABELS: Record<ArtistSettingsSection, string> = {
   releases: 'Manage Releases',
   tips: 'Manage Tips',
   promote: 'Promote',
+  plan: 'Artist Plan',
 };

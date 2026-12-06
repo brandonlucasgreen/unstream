@@ -4,6 +4,7 @@ import { PLATFORMS } from '../../../../api/shared/platform-registry';
 import { PlatformIcon } from './PlatformIcon';
 import type { ArtistPagePayload } from '../types/artist-page';
 import type { SourceId } from '../types';
+import { releaseHref } from '../customDomain';
 
 type Release = NonNullable<ArtistPagePayload['releases']>[number];
 
@@ -167,7 +168,7 @@ function ReleaseRow({ release, artistSlug }: { release: Release; artistSlug: str
   // whole page sideways: 569px of scroll in a 375px viewport before this class.
   return (
     <a
-      href={`/a/${encodeURIComponent(artistSlug)}/${encodeURIComponent(release.slug)}`}
+      href={releaseHref(artistSlug, release.slug)}
       className="flex items-center gap-3 px-3 py-2 rounded-xl border border-border hover:bg-bg-hover transition-colors min-w-0"
     >
       {release.artworkUrl ? (

@@ -10,7 +10,7 @@ import { SECTION_LABELS } from './ArtistSettingsHeaderUtils';
 // There is no "← My Artists" link: the header's artist menu reaches every one of these pages
 // (Brandon, 2026-11-08).
 
-export type ArtistSettingsSection = 'analytics' | 'profile' | 'releases' | 'tips' | 'promote';
+export type ArtistSettingsSection = 'analytics' | 'profile' | 'releases' | 'tips' | 'promote' | 'plan';
 
 export function ArtistSettingsHeader({ slug, artistName, section }: {
   slug: string;

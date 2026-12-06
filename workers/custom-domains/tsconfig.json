@@ -1,0 +1,16 @@
+{
+  // Not part of `npm run typecheck`: the Worker runs on Cloudflare's runtime, whose types
+  // (HTMLRewriter, caches.default) come from @cloudflare/workers-types. To check it:
+  //   cd workers/custom-domains && npm install && npx tsc --noEmit
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "types": ["@cloudflare/workers-types"],
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true
+  },
+  "include": ["src/*.ts", "../../api/shared/custom-domain.ts"]
+}
