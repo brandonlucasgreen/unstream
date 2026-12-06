@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { SECTION_LABELS } from './ArtistSettingsHeaderUtils';
 
-// The top of each page an artist manages (Analytics, Edit, Releases, Tips, Promote): one heading
+// The top of each page an artist manages (Analytics, Edit, Releases, Tips, Promote, Fan List, Manage Plan): one heading
 // saying which page and which artist ("Manage Tips: Kid Lightbulbs", Brandon, 2026-10-29), and a
 // link to their live page.
 //
@@ -10,7 +10,7 @@ import { SECTION_LABELS } from './ArtistSettingsHeaderUtils';
 // There is no "← My Artists" link: the header's artist menu reaches every one of these pages
 // (Brandon, 2026-11-08).
 
-export type ArtistSettingsSection = 'analytics' | 'profile' | 'releases' | 'tips' | 'promote' | 'plan';
+export type ArtistSettingsSection = 'analytics' | 'profile' | 'releases' | 'tips' | 'promote' | 'fans' | 'plan';
 
 export function ArtistSettingsHeader({ slug, artistName, section }: {
   slug: string;

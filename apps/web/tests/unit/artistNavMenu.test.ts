@@ -14,6 +14,8 @@ const labels = {
   releases: 'Releases',
   tips: 'Tips',
   promote: 'Promote',
+  fans: 'Fan list',
+  plan: 'Manage plan',
 };
 
 describe('buildArtistMenu', () => {
@@ -39,6 +41,20 @@ describe('buildArtistMenu', () => {
   it('leaves out Tips and Promote unless the server opened them', () => {
     const menu = buildArtistMenu({ artists: [{ name: 'Kid Lightbulbs', slug: 'kid-lightbulbs' }], tips: false, promote: false }, labels);
     expect(menu?.items.map(i => i.label)).toEqual(['View page', 'Edit page', 'Analytics', 'Releases']);
+  });
+
+  it('adds Fan list and Manage plan, per artist, only while the plan is open', () => {
+    const artists = [{ name: 'Paracosm', slug: 'paracosm' }, { name: 'xParacosm', slug: 'xparacosm' }];
+    const closed = buildArtistMenu({ artists, tips: false, promote: false, imageCredits: false, plan: false }, labels);
+    expect(closed?.items.some(i => i.label === 'Fan list' || i.label === 'Manage plan')).toBe(false);
+
+    // One plan per artist: each artist gets its own Manage plan, not one for the account.
+    const open = buildArtistMenu({ artists, tips: false, promote: false, imageCredits: false, plan: true }, labels);
+    expect(open?.items.filter(i => i.label === 'Manage plan').map(i => [i.section, i.to])).toEqual([
+      ['Paracosm', '/plan/paracosm'],
+      ['xParacosm', '/plan/xparacosm'],
+    ]);
+    expect(open?.items.filter(i => i.section === 'Paracosm').map(i => i.to).slice(-2)).toEqual(['/fans/paracosm', '/plan/paracosm']);
   });
 
   it("groups several artists' pages under each artist's name", () => {

@@ -27,6 +27,8 @@ export interface ArtistPlanState {
 }
 
 export interface FanListState {
+  /** Only on a read, not after a change. */
+  artistName?: string;
   onPlan: boolean;
   confirmed: number;
   pending: number;
@@ -44,6 +46,8 @@ export interface TrackedLink {
 }
 
 export interface CustomDomainState {
+  /** Only on a read, not after a change. */
+  artistName?: string;
   /** Whether custom domains are set up on the server (Cloudflare configured). */
   available: boolean;
   cnameTarget: string;
@@ -74,6 +78,11 @@ async function call<T>(token: string, url: string, options: ApiRequestOptions = 
     const { error } = err.body as { error?: string };
     throw new ArtistPlanApiError(error ?? `HTTP ${err.status}`, err.status);
   }
+}
+
+/** What a failed call shows: the server's own message where it gave one. */
+export function planErrorText(err: unknown, fallback: string): string {
+  return err instanceof Error ? err.message : fallback;
 }
 
 const q = (slug: string) => `slug=${encodeURIComponent(slug)}`;
@@ -115,9 +124,14 @@ export async function exportFanList(token: string, slug: string): Promise<string
   return res.text();
 }
 
-export async function getTrackedLinks(token: string, slug: string): Promise<TrackedLink[]> {
-  const { links } = await call<{ links: TrackedLink[] }>(token, `/api/tracked-links?${q(slug)}`);
-  return links;
+export interface TrackedLinksState {
+  artistName: string;
+  onPlan: boolean;
+  links: TrackedLink[];
+}
+
+export function getTrackedLinks(token: string, slug: string): Promise<TrackedLinksState> {
+  return call<TrackedLinksState>(token, `/api/tracked-links?${q(slug)}`);
 }
 
 export async function createTrackedLink(token: string, slug: string, label: string): Promise<TrackedLink[]> {

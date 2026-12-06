@@ -72,7 +72,24 @@ any of it (the `releaseAutopost` precedent), so the first PR can merge without l
   `customer.subscription.created|updated|deleted`. Each re-reads the subscription from Stripe
   and writes its current state, so out-of-order events can't regress it.
 - `hasArtistPlan(artistId)`: active, trialing or past_due (Stripe's retry window) count as on.
-- `/plan/:slug`: the management page.
+- **One plan per artist, not per account** (Brandon, 2026-12-06). The subscription belongs to the
+  artist page: someone who manages two artists pays for each, from each artist's Manage Plan. Each
+  artist gets its own Stripe customer (per artist and owner), and the subscription's description
+  names the artist, so receipts and the billing portal tell two plans apart.
+- `/plan/:slug`: **Manage Plan**, billing for that artist and, while the plan is on, one line per
+  feature saying what it's doing, with the way to it.
+
+#### Where the features live (Brandon, 2026-12-06)
+
+Each feature sits where it's used, not on the billing page:
+
+- **Fan list:** `/fans/:slug`, a page of its own in the artist menu, since export and messaging are
+  expected to join it.
+- **Tracked links** and **Custom domain:** tabs of Edit Page, at `/artist-edit/:slug/links` and
+  `/artist-edit/:slug/domain` (`EditTabs.tsx`), since both are about the page's address. The tabs
+  show only while the plan is open to the account.
+- Without the plan, each says what it would do and links to Manage Plan, and still shows what's
+  already there (fans who joined, links made earlier).
 
 ### 2. The analytics window (this PR)
 
@@ -102,7 +119,7 @@ Brandon, 2026-12-04: "$8/month is a lot to charge without offering full on custo
 support. We can build it on Cloudflare, no?" Built on Cloudflare for SaaS custom hostnames, which
 the site already sits behind: 100 hostnames are included and each one after that is $0.10 a month.
 
-- The artist types a hostname on `/plan/:slug`. `/api/custom-domain` cleans it up
+- The artist types a hostname on Edit Page's Custom domain tab (`/artist-edit/:slug/domain`). `/api/custom-domain` cleans it up
   (`normalizeCustomHostname`), registers it with Cloudflare (`cloudflare-saas.ts`, HTTP DCV) and
   tells the artist to add a CNAME to `domains.unstream.stream`. The page re-reads Cloudflare's
   status on load and on "Check again"; one domain per artist.
@@ -122,7 +139,7 @@ the site already sits behind: 100 hostnames are included and each one after that
   the artist's own page and releases stay on the domain, every other site link goes to
   unstream.stream. Canonical URLs stay on unstream.stream.
 - **Hide Unstream branding** (Brandon, 2026-12-04: artists should be able to "remove unstream
-  branding" to use the domain as their own website). A checkbox under the domain on `/plan/:slug`,
+  branding" to use the domain as their own website). A checkbox under the domain on the Custom domain tab,
   off by default, stored as `artist_custom_domains.hide_branding` and set with
   `PUT /api/custom-domain`. With it on, the Worker drops the release pages' site header and footer,
   the crawler artist page's header, footer and "Powered by Unstream" line, `og:site_name`, and

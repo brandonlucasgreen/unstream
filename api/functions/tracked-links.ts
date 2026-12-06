@@ -1,6 +1,7 @@
 // API endpoint: /api/tracked-links — an artist's named tracked links (docs/specs/artist-plan-spec.md)
 //
-//   GET ?slug=                 the live links, with all-time visits and store clicks for each
+//   GET ?slug=                 the live links, with all-time visits and store clicks for each,
+//                              plus whether the artist is on the plan and the artist's name
 //   POST   { slug, label }     a new link (artist plan required; 50 live links at most)
 //   DELETE { slug, id }        archive a link: it stops counting and leaves the list
 //
@@ -44,7 +45,10 @@ async function handleRequest({ method, user, query, body }: SignedInRequest): Pr
   const artistId = owned.artistId!;
 
   try {
-    if (method === 'GET') return respond(200, { links: await readLinks(client, artistId, slug) });
+    if (method === 'GET') {
+      const [links, onPlan] = await Promise.all([readLinks(client, artistId, slug), hasArtistPlan(client, artistId)]);
+      return respond(200, { links, onPlan, artistName: owned.artistName });
+    }
     if (method === 'POST') return await createLink(client, artistId, slug, body);
     return await archiveLink(client, artistId, slug, body);
   } catch (err) {

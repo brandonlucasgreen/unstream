@@ -20,7 +20,10 @@ export interface ArtistNav {
    * the Edit page to offer a photo credit.
    */
   imageCredits: boolean;
-  /** Whether the artist plan's page is open to this account (the `artistPlan` flag, the admin always). */
+  /**
+   * Whether the artist plan is open to this account (the `artistPlan` flag, the admin always):
+   * Fan list and Manage plan in the menu, and Edit page's tabs for tracked links and the domain.
+   */
   plan?: boolean;
 }
 
@@ -98,14 +101,16 @@ export interface ArtistMenuLabels {
   releases: string;
   tips: string;
   promote: string;
+  fans: string;
   plan: string;
 }
 
 /**
  * The header's artist menu, or null for an account with no verified artist.
  *
- * One artist: a menu named after them, with their six pages: View page, Edit page, Analytics,
- * Releases, Tips, Promote (Brandon, 2026-11-08). Several: one
+ * One artist: a menu named after them, with their pages: View page, Edit page, Analytics,
+ * Releases, Tips, Promote (Brandon, 2026-11-08), then Fan list and Manage plan while the artist
+ * plan is open (2026-12-06; Manage plan last, as billing). Several: one
  * "Your artists" menu with the same pages under each artist's name, so the header gains one item
  * however many artists there are. As of November 2026 no account has more than two; a label with
  * dozens would need a different shape (a list of names, each to its own hub), and this one should
@@ -125,7 +130,12 @@ export function buildArtistMenu(nav: ArtistNav | null, labels: ArtistMenuLabels)
       { to: `/releases/${s}`, label: labels.releases, section },
       ...(nav.tips ? [{ to: `/tips/${s}`, label: labels.tips, section }] : []),
       ...(nav.promote ? [{ to: `/promote/${s}`, label: labels.promote, section }] : []),
-      ...(nav.plan ? [{ to: `/plan/${s}`, label: labels.plan, section }] : []),
+      ...(nav.plan
+        ? [
+            { to: `/fans/${s}`, label: labels.fans, section },
+            { to: `/plan/${s}`, label: labels.plan, section },
+          ]
+        : []),
     ];
   });
 
