@@ -51,6 +51,10 @@ const ArtistReleasesPage = lazyWithRetry(() => import('./pages/ArtistReleasesPag
 const ArtistTipsPage = lazyWithRetry(() => import('./pages/ArtistTipsPage.tsx').then(m => ({ default: m.ArtistTipsPage })))
 const ArtistPromotePage = lazyWithRetry(() => import('./pages/ArtistPromotePage.tsx').then(m => ({ default: m.ArtistPromotePage })))
 const PromoteTabsLayout = lazyWithRetry(() => import('./components/PromoteTabs.tsx').then(m => ({ default: m.PromoteTabsLayout })))
+const EditTabsLayout = lazyWithRetry(() => import('./components/EditTabs.tsx').then(m => ({ default: m.EditTabsLayout })))
+const TrackedLinksPage = lazyWithRetry(() => import('./pages/TrackedLinksPage.tsx').then(m => ({ default: m.TrackedLinksPage })))
+const CustomDomainPage = lazyWithRetry(() => import('./pages/CustomDomainPage.tsx').then(m => ({ default: m.CustomDomainPage })))
+const ArtistFansPage = lazyWithRetry(() => import('./pages/ArtistFansPage.tsx').then(m => ({ default: m.ArtistFansPage })))
 const PromoteCampaignsPage = lazyWithRetry(() => import('./pages/PromoteCampaignsPage.tsx').then(m => ({ default: m.PromoteCampaignsPage })))
 const PromoteAssetsPage = lazyWithRetry(() => import('./pages/PromoteAssetsPage.tsx').then(m => ({ default: m.PromoteAssetsPage })))
 const ArtistPlanPage = lazyWithRetry(() => import('./pages/ArtistPlanPage.tsx').then(m => ({ default: m.ArtistPlanPage })))
@@ -65,6 +69,7 @@ const ReleasesLayout = lazyWithRetry(() => loadSettingsLayout().then(m => ({ def
 const TipsLayout = lazyWithRetry(() => loadSettingsLayout().then(m => ({ default: () => <m.ArtistSettingsLayout section="tips" /> })))
 const PromoteLayout = lazyWithRetry(() => loadSettingsLayout().then(m => ({ default: () => <m.ArtistSettingsLayout section="promote" /> })))
 const PlanLayout = lazyWithRetry(() => loadSettingsLayout().then(m => ({ default: () => <m.ArtistSettingsLayout section="plan" /> })))
+const FansLayout = lazyWithRetry(() => loadSettingsLayout().then(m => ({ default: () => <m.ArtistSettingsLayout section="fans" /> })))
 const RedirectToReleases = lazyWithRetry(() => loadSettingsLayout().then(m => ({ default: () => <m.RedirectToSection to="releases" /> })))
 const RedirectToTips = lazyWithRetry(() => loadSettingsLayout().then(m => ({ default: () => <m.RedirectToSection to="tips" /> })))
 const RedirectToPromote = lazyWithRetry(() => loadSettingsLayout().then(m => ({ default: () => <m.RedirectToSection to="promote" /> })))
@@ -160,7 +165,13 @@ createRoot(document.getElementById('root')!).render(
                 <Route index element={<ArtistAnalyticsPage />} />
               </Route>
               <Route path="/artist-edit/:slug" element={<EditProfileLayout />}>
-                <Route index element={<ArtistEditPage />} />
+                {/* The profile, then tracked links and the custom domain (EditTabs.tsx); the tabs
+                    show only while the artist plan is open to the account. */}
+                <Route element={<EditTabsLayout />}>
+                  <Route index element={<ArtistEditPage />} />
+                  <Route path="links" element={<TrackedLinksPage />} />
+                  <Route path="domain" element={<CustomDomainPage />} />
+                </Route>
               </Route>
               <Route path="/releases/:slug" element={<ReleasesLayout />}>
                 <Route index element={<ArtistReleasesPage />} />
@@ -177,9 +188,13 @@ createRoot(document.getElementById('root')!).render(
                   <Route path="embed" element={<PromoteEmbedPage />} />
                 </Route>
               </Route>
-              {/* The artist plan (docs/specs/artist-plan-spec.md), behind the artistPlan flag. */}
+              {/* The artist plan (docs/specs/artist-plan-spec.md), behind the artistPlan flag: Manage
+                  Plan (billing, one plan per artist) and the fan list, a page of its own. */}
               <Route path="/plan/:slug" element={<PlanLayout />}>
                 <Route index element={<ArtistPlanPage />} />
+              </Route>
+              <Route path="/fans/:slug" element={<FansLayout />}>
+                <Route index element={<ArtistFansPage />} />
               </Route>
               {/* The links in a fan-list email. They POST from the page, so a mail scanner opening
                   the link can't confirm or unsubscribe anyone. */}

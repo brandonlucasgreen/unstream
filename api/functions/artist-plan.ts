@@ -45,7 +45,7 @@ async function handleRequest({ method, user, query, body }: SignedInRequest): Pr
     if (method === 'GET') return respond(200, await readPlan(client, artistId, owned.artistName!, user.userId));
     switch (body.action) {
       case 'checkout':
-        return await startCheckout(client, artistId, slug, user.userId, user.email, body.interval);
+        return await startCheckout(client, artistId, owned.artistName!, slug, user.userId, user.email, body.interval);
       case 'portal':
         return await openPortal(client, artistId, slug, user.userId);
       default:
@@ -107,6 +107,7 @@ async function readPlan(client: SupabaseClient, artistId: string, artistName: st
 async function startCheckout(
   client: SupabaseClient,
   artistId: string,
+  artistName: string,
   slug: string,
   userId: string,
   email: string,
@@ -156,7 +157,9 @@ async function startCheckout(
     success_url: `${base}?checkout=done`,
     cancel_url: base,
     metadata,
-    subscription_data: { metadata },
+    // One subscription per artist: someone who manages two pays for each, so the artist's name
+    // goes on the subscription, where Stripe's receipts and billing portal show it.
+    subscription_data: { metadata, description: `Unstream artist plan for ${artistName}` },
   });
   if (!session.url) throw new Error('Checkout Session has no url');
   return respond(200, { url: session.url });

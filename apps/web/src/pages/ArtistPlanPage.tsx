@@ -1,44 +1,32 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import * as Sentry from '@sentry/react';
 import { useAuth } from '../contexts/AuthContext';
 import { TabSkeleton } from './ArtistSettingsLayout';
 import { useReportArtistName } from '../hooks/useReportArtistName';
 import {
   ArtistPlanApiError,
-  archiveTrackedLink,
-  connectCustomDomain,
-  createTrackedLink,
-  disconnectCustomDomain,
-  setCustomDomainBranding,
-  exportFanList,
   formatPlanPrice,
   getArtistPlan,
   getCustomDomain,
   getFanList,
   getTrackedLinks,
   openPlanPortal,
-  removeFan,
+  planErrorText,
   startPlanCheckout,
   type ArtistPlanState,
-  type CustomDomainState,
-  type FanListState,
   type PlanInterval,
-  type TrackedLink,
 } from '../services/artistPlan';
 
-// /plan/:slug — the artist plan, inside ArtistSettingsLayout (docs/specs/artist-plan-spec.md):
-// billing, then the three things it adds (fan list, tracked links, custom domain). All-time
-// analytics needs nothing here; /analytics/:slug shows it.
+// /plan/:slug — Manage Plan, inside ArtistSettingsLayout (docs/specs/artist-plan-spec.md): billing
+// for this one artist, and while the plan is on, a line on what each of its features is doing.
+// The features live where they're used (Brandon, 2026-12-06): the fan list is its own page
+// (/fans/:slug), tracked links and the custom domain are tabs of Edit Page. All-time analytics is
+// on /analytics/:slug.
 //
-// What stays after cancelling is decided server-side: the fan list can still be read and
-// exported, tracked links can be read and archived, and only new links, new fans and a new domain
-// need the plan. Each section below asks its own endpoint, so it shows what the server says.
-
-function errorText(err: unknown, fallback: string): string {
-  return err instanceof ArtistPlanApiError || err instanceof Error ? err.message : fallback;
-}
-
+// **One plan per artist.** The subscription belongs to the artist page, not the account: someone
+// who manages two artists pays for each, from each artist's own Manage Plan. Stripe's checkout and
+// return addresses are this page, so its address stays /plan/:slug.
 export function ArtistPlanPage() {
   const { slug } = useParams<{ slug: string }>();
   const navigate = useNavigate();
@@ -70,7 +58,7 @@ export function ArtistPlanPage() {
       .catch(err => {
         if (cancelled) return;
         if (!(err instanceof ArtistPlanApiError)) Sentry.captureException(err, { extra: { context: 'ArtistPlanPage.load', slug } });
-        setLoadError(errorText(err, "Couldn't load the plan right now. Try refreshing."));
+        setLoadError(planErrorText(err, "Couldn't load the plan right now. Try refreshing."));
       });
     return () => { cancelled = true; };
   }, [authLoading, session, slug, navigate]);
@@ -89,9 +77,7 @@ export function ArtistPlanPage() {
         </p>
       )}
       <PlanSection slug={slug} token={token} plan={plan} />
-      <FanListSection slug={slug} token={token} />
-      <TrackedLinksSection slug={slug} token={token} />
-      <CustomDomainSection slug={slug} token={token} />
+      {plan.active && <PlanUsage slug={slug} token={token} />}
     </div>
   );
 }
@@ -109,7 +95,7 @@ function PlanSection({ slug, token, plan }: { slug: string; token: string; plan:
         : await startPlanCheckout(token, slug, action);
     } catch (err) {
       if (!(err instanceof ArtistPlanApiError)) Sentry.captureException(err, { extra: { context: `ArtistPlanPage.${action}`, slug } });
-      setError(errorText(err, "Couldn't reach Stripe. Try again."));
+      setError(planErrorText(err, "Couldn't reach Stripe. Try again."));
       setBusy(null);
     }
   };
@@ -120,10 +106,11 @@ function PlanSection({ slug, token, plan }: { slug: string; token: string; plan:
 
   return (
     <section className="panel space-y-4" aria-labelledby="plan-heading">
-      <h2 id="plan-heading" className="card-title">Artist plan</h2>
+      <h2 id="plan-heading" className="card-title">Billing</h2>
       <p className="text-sm text-text-secondary">
-        A fan list with its own sign-up form, tracked links, a custom domain for your page, and your analytics
-        back to the start. Your page, support links, tips and release alerts stay free either way.
+        The artist plan adds a fan list with its own sign-up form, tracked links, a custom domain for your page,
+        and your analytics back to the start. It covers {plan.artistName} only: each artist you manage has a
+        plan of their own. Your page, support links, tips and release alerts stay free either way.
       </p>
 
       {!plan.available ? (
@@ -164,344 +151,67 @@ function PlanSection({ slug, token, plan }: { slug: string; token: string; plan:
   );
 }
 
-function FanListSection({ slug, token }: { slug: string; token: string }) {
-  const [list, setList] = useState<FanListState | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [exporting, setExporting] = useState(false);
+interface Usage {
+  fans: string;
+  links: string;
+  domain: string;
+}
+
+/**
+ * What the plan is doing for this artist, one line per feature with the way to it. Read from the
+ * features' own endpoints, so it says what they say; a line that can't be read says so rather than
+ * holding up the rest.
+ */
+function PlanUsage({ slug, token }: { slug: string; token: string }) {
+  const [usage, setUsage] = useState<Usage | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    getFanList(token, slug)
-      .then(l => { if (!cancelled) setList(l); })
-      .catch(err => { if (!cancelled) setError(errorText(err, "Couldn't load your fan list.")); });
+    const unread = "Couldn't read this right now.";
+    Promise.allSettled([getFanList(token, slug), getTrackedLinks(token, slug), getCustomDomain(token, slug)])
+      .then(([fans, links, domain]) => {
+        if (cancelled) return;
+        const linkTotals = links.status === 'fulfilled'
+          ? links.value.links.reduce((t, l) => ({ visits: t.visits + l.visits, clicks: t.clicks + l.clicks }), { visits: 0, clicks: 0 })
+          : null;
+        const d = domain.status === 'fulfilled' ? domain.value.domain : null;
+        setUsage({
+          fans: fans.status === 'fulfilled'
+            ? `${fans.value.confirmed === 1 ? '1 fan' : `${fans.value.confirmed} fans`}${fans.value.pending > 0 ? `, ${fans.value.pending} waiting to confirm` : ''}`
+            : unread,
+          links: links.status === 'fulfilled' && linkTotals
+            ? links.value.links.length === 0
+              ? 'No links yet'
+              : `${links.value.links.length === 1 ? '1 link' : `${links.value.links.length} links`}: ${linkTotals.visits} visits, ${linkTotals.clicks} store clicks`
+            : unread,
+          domain: domain.status === 'fulfilled'
+            ? !d
+              ? 'Not connected'
+              : d.state === 'live' ? `${d.hostname} is live` : d.state === 'problem' ? `${d.hostname} has a problem` : `${d.hostname} is waiting for its DNS record`
+            : unread,
+        });
+      });
     return () => { cancelled = true; };
   }, [token, slug]);
 
-  const download = async () => {
-    setExporting(true);
-    setError(null);
-    try {
-      const csv = await exportFanList(token, slug);
-      const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${slug}-fans.csv`;
-      a.click();
-      URL.revokeObjectURL(url);
-    } catch (err) {
-      setError(errorText(err, "Couldn't export the list."));
-    } finally {
-      setExporting(false);
-    }
-  };
-
-  const remove = async (id: string, email: string) => {
-    if (!window.confirm(`Remove ${email} from your list? They won't get a message.`)) return;
-    setError(null);
-    try {
-      await removeFan(token, slug, id);
-      setList(prev => prev && { ...prev, confirmed: prev.confirmed - 1, fans: prev.fans.filter(f => f.id !== id) });
-    } catch (err) {
-      setError(errorText(err, "Couldn't remove that fan."));
-    }
-  };
+  const s = encodeURIComponent(slug);
+  const rows: { label: string; to: string; value?: string }[] = [
+    { label: 'Fan list', to: `/fans/${s}`, value: usage?.fans },
+    { label: 'Tracked links', to: `/artist-edit/${s}/links`, value: usage?.links },
+    { label: 'Custom domain', to: `/artist-edit/${s}/domain`, value: usage?.domain },
+  ];
 
   return (
-    <section className="panel space-y-4" aria-labelledby="fans-heading">
-      <h2 id="fans-heading" className="card-title">Fan list</h2>
-      {!list ? (
-        error ? <p className="notice notice-error" role="alert">{error}</p> : <p className="text-sm text-text-muted">Loading…</p>
-      ) : (
-        <>
-          <p className="text-sm text-text-secondary">
-            {list.onPlan
-              ? 'Your page shows a sign-up form. Fans confirm by email before they join, and each email lets them leave in one click.'
-              : 'With the plan, your page shows a sign-up form for fans who want to hear from you directly.'}
-          </p>
-          <p className="text-sm text-text-primary">
-            {list.confirmed === 1 ? '1 fan' : `${list.confirmed} fans`}
-            {list.pending > 0 && <span className="text-text-muted"> · {list.pending} waiting to confirm</span>}
-          </p>
-          {list.fans.length > 0 && (
-            <>
-              <ul className="divide-y divide-border text-sm">
-                {list.fans.slice(0, 50).map(fan => (
-                  <li key={fan.id} className="flex items-center justify-between gap-3 py-2">
-                    <span className="truncate">{fan.email}</span>
-                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => remove(fan.id, fan.email)}>
-                      Remove
-                    </button>
-                  </li>
-                ))}
-              </ul>
-              {list.fans.length > 50 && <p className="text-xs text-text-muted">The export has all {list.fans.length}.</p>}
-              <button type="button" className="btn btn-secondary" disabled={exporting} onClick={download}>
-                {exporting ? 'Exporting…' : 'Export as CSV'}
-              </button>
-            </>
-          )}
-          {error && <p className="notice notice-error" role="alert">{error}</p>}
-        </>
-      )}
+    <section className="panel space-y-4" aria-labelledby="usage-heading">
+      <h2 id="usage-heading" className="card-title">What the plan is doing</h2>
+      <ul className="divide-y divide-border text-sm">
+        {rows.map(row => (
+          <li key={row.label} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-2">
+            <Link to={row.to} className="text-link hover:underline">{row.label}</Link>
+            <span className="text-text-secondary">{row.value ?? 'Loading…'}</span>
+          </li>
+        ))}
+      </ul>
     </section>
-  );
-}
-
-function TrackedLinksSection({ slug, token }: { slug: string; token: string }) {
-  const [links, setLinks] = useState<TrackedLink[] | null>(null);
-  const [label, setLabel] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [copied, setCopied] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    getTrackedLinks(token, slug)
-      .then(l => { if (!cancelled) setLinks(l); })
-      .catch(err => { if (!cancelled) setError(errorText(err, "Couldn't load your tracked links.")); });
-    return () => { cancelled = true; };
-  }, [token, slug]);
-
-  const create = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!label.trim()) return;
-    setSaving(true);
-    setError(null);
-    try {
-      setLinks(await createTrackedLink(token, slug, label.trim()));
-      setLabel('');
-    } catch (err) {
-      setError(errorText(err, "Couldn't make that link."));
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const archive = async (link: TrackedLink) => {
-    if (!window.confirm(`Archive "${link.label}"? It stops counting; its numbers so far stay in your analytics.`)) return;
-    setError(null);
-    try {
-      setLinks(await archiveTrackedLink(token, slug, link.id));
-    } catch (err) {
-      setError(errorText(err, "Couldn't archive that link."));
-    }
-  };
-
-  const copy = async (link: TrackedLink) => {
-    try {
-      await navigator.clipboard.writeText(link.url);
-      setCopied(link.id);
-    } catch {
-      setError('Copying was blocked. Select the address and copy it instead.');
-    }
-  };
-
-  return (
-    <section className="panel space-y-4" aria-labelledby="links-heading">
-      <h2 id="links-heading" className="card-title">Tracked links</h2>
-      <p className="text-sm text-text-secondary">
-        Your page's address with a name on it, one per place you share it. Each counts visits and store clicks.
-        No cookies, and no one is followed around.
-      </p>
-      <form onSubmit={create} className="space-y-3">
-        <div>
-          <label htmlFor="link-label" className="text-sm font-medium text-text-primary mb-1 block">Name</label>
-          <input
-            id="link-label"
-            className="field"
-            maxLength={80}
-            placeholder="Instagram bio"
-            value={label}
-            onChange={e => setLabel(e.target.value)}
-          />
-        </div>
-        <button type="submit" className="btn btn-primary" disabled={saving || !label.trim()}>
-          {saving ? 'Making link…' : 'Make link'}
-        </button>
-      </form>
-      {links && links.length > 0 && (
-        <ul className="divide-y divide-border text-sm">
-          {links.map(link => (
-            <li key={link.id} className="py-3 space-y-1">
-              <div className="flex items-center justify-between gap-3">
-                <span className="font-medium text-text-primary truncate">{link.label}</span>
-                <span className="text-text-muted shrink-0">{link.visits} visits · {link.clicks} clicks</span>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <code className="text-xs text-text-secondary break-all">{link.url}</code>
-                <button type="button" className="btn btn-secondary btn-sm" onClick={() => copy(link)}>
-                  {copied === link.id ? 'Copied' : 'Copy'}
-                </button>
-                <button type="button" className="btn btn-secondary btn-sm" onClick={() => archive(link)}>
-                  Archive
-                </button>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-      {error && <p className="notice notice-error" role="alert">{error}</p>}
-    </section>
-  );
-}
-
-function CustomDomainSection({ slug, token }: { slug: string; token: string }) {
-  const [state, setState] = useState<CustomDomainState | null>(null);
-  const [hostname, setHostname] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const load = useCallback(() => {
-    return getCustomDomain(token, slug).then(setState);
-  }, [token, slug]);
-
-  useEffect(() => {
-    load().catch(err => setError(errorText(err, "Couldn't load your domain.")));
-  }, [load]);
-
-  const connect = async (e: FormEvent) => {
-    e.preventDefault();
-    setBusy(true);
-    setError(null);
-    try {
-      setState(await connectCustomDomain(token, slug, hostname.trim()));
-      setHostname('');
-    } catch (err) {
-      setError(errorText(err, "Couldn't connect that domain."));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const disconnect = async () => {
-    if (!state?.domain || !window.confirm(`Disconnect ${state.domain.hostname}? It stops showing your page straight away.`)) return;
-    setBusy(true);
-    setError(null);
-    try {
-      setState(await disconnectCustomDomain(token, slug));
-    } catch (err) {
-      setError(errorText(err, "Couldn't disconnect the domain."));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const setBranding = async (hideBranding: boolean) => {
-    setBusy(true);
-    setError(null);
-    try {
-      setState(await setCustomDomainBranding(token, slug, hideBranding));
-    } catch (err) {
-      setError(errorText(err, "Couldn't save that."));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const recheck = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      await load();
-    } catch (err) {
-      setError(errorText(err, "Couldn't check the domain."));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <section className="panel space-y-4" aria-labelledby="domain-heading">
-      <h2 id="domain-heading" className="card-title">Custom domain</h2>
-      {!state ? (
-        error ? <p className="notice notice-error" role="alert">{error}</p> : <p className="text-sm text-text-muted">Loading…</p>
-      ) : !state.available ? (
-        <p className="text-sm text-text-muted">Custom domains aren't set up yet. Check back soon.</p>
-      ) : state.domain ? (
-        <div className="space-y-3">
-          <p className="text-sm text-text-primary">
-            <span className="font-medium">{state.domain.hostname}</span>{' '}
-            {state.domain.state === 'live' ? (
-              <span className="text-success">is live.</span>
-            ) : state.domain.state === 'problem' ? (
-              <span className="text-error">has a problem.</span>
-            ) : (
-              <span className="text-warning">is waiting for its DNS record.</span>
-            )}
-          </p>
-          {!state.domain.live && (
-            <DnsInstructions hostname={state.domain.hostname} target={state.cnameTarget} />
-          )}
-          <label className="flex items-start gap-2 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={state.domain.hideBranding}
-              disabled={busy}
-              onChange={e => setBranding(e.target.checked)}
-              className="w-4 h-4 mt-0.5 rounded accent-accent-primary flex-shrink-0"
-            />
-            <span className="text-sm text-text-primary">
-              Hide Unstream branding
-              <span className="block text-xs text-text-muted">
-                Leaves Unstream's header, footer and name off your page and release pages on this domain, so it can
-                stand as your own website. Fans can still sign up to your list and reach your support links.
-              </span>
-            </span>
-          </label>
-          {state.domain.errors.length > 0 && (
-            <ul className="notice notice-warning list-disc pl-6 text-sm">
-              {state.domain.errors.map(e => <li key={e}>{e}</li>)}
-            </ul>
-          )}
-          <div className="flex flex-wrap gap-3">
-            {!state.domain.live && (
-              <button type="button" className="btn btn-secondary" disabled={busy} onClick={recheck}>
-                {busy ? 'Checking…' : 'Check again'}
-              </button>
-            )}
-            <button type="button" className="btn btn-danger" disabled={busy} onClick={disconnect}>
-              Disconnect
-            </button>
-          </div>
-        </div>
-      ) : state.onPlan ? (
-        <form onSubmit={connect} className="space-y-3">
-          <div>
-            <label htmlFor="domain-host" className="text-sm font-medium text-text-primary mb-1 block">Domain</label>
-            <input
-              id="domain-host"
-              className="field"
-              placeholder="music.yourband.com"
-              autoCapitalize="none"
-              spellCheck={false}
-              value={hostname}
-              onChange={e => setHostname(e.target.value)}
-              aria-describedby="domain-hint"
-            />
-            <p id="domain-hint" className="text-xs text-text-muted mt-1">
-              A subdomain works with any DNS provider. A root domain (yourband.com) needs one that can point the
-              root at another name, like Cloudflare, Netlify DNS or DNSimple.
-            </p>
-          </div>
-          <button type="submit" className="btn btn-primary" disabled={busy || !hostname.trim()}>
-            {busy ? 'Connecting…' : 'Connect domain'}
-          </button>
-        </form>
-      ) : (
-        <p className="text-sm text-text-secondary">With the plan, your page can live at your own address, like music.yourband.com.</p>
-      )}
-      {state && error && <p className="notice notice-error" role="alert">{error}</p>}
-    </section>
-  );
-}
-
-function DnsInstructions({ hostname, target }: { hostname: string; target: string }) {
-  return (
-    <div className="text-sm text-text-secondary space-y-1">
-      <p>At your DNS provider, add this record. The certificate follows on its own, usually within minutes.</p>
-      <p className="font-mono text-xs text-text-primary bg-bg-secondary rounded-lg p-3 break-all">
-        {hostname} CNAME {target}
-      </p>
-    </div>
   );
 }

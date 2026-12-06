@@ -36,7 +36,8 @@ async function handleRequest({ method, user, query, body }: SignedInRequest): Pr
   const artistId = owned.artistId!;
 
   try {
-    if (method === 'GET') return respond(200, await readDomain(client, artistId));
+    // The artist's name for the page heading: this tab can be the first page opened.
+    if (method === 'GET') return respond(200, { ...(await readDomain(client, artistId)), artistName: owned.artistName });
     if (method === 'POST') return await connectDomain(client, artistId, user.userId, body.hostname);
     if (method === 'PUT') return await setBranding(client, artistId, body.hideBranding);
     return await disconnectDomain(client, artistId);

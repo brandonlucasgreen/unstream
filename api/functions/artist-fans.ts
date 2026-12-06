@@ -54,6 +54,7 @@ async function handleRequest({ method, user, query, body }: SignedInRequest): Pr
     ]);
     if (pendingError) throw new Error(`fan_list_members count failed: ${pendingError.message}`);
     return respond(200, {
+      artistName: owned.artistName,
       onPlan,
       confirmed: fans.length,
       pending: pending ?? 0,
