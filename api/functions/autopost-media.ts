@@ -112,6 +112,35 @@ export function promoteBucketsFromEnv(env: Record<string, string | undefined> = 
 }
 
 /**
+ * Sentry's secret scrubbing replaces event values that read like secret names — and the bucket
+ * env-var names are exactly that (`PROMOTE_ASSETS_R2_SECRET_ACCESS_KEY`, say), so
+ * `extra: { missing }` arrived in Sentry as `[Filtered]` (UNSTREAM-WEB-2T/2V, 2026-12-06) and the
+ * warning couldn't say which settings to set. These stand-ins avoid every scrub pattern; the
+ * literal names stay in the code, the tests, and the caller's `console.warn` (Netlify keeps
+ * function logs and never scrubs them).
+ */
+const SCRUB_SAFE_SETTING_NAMES: Record<string, string> = {
+  SOCIAL_CARDS_BUCKET: 'cards-bucket',
+  SOCIAL_CARDS_PUBLIC_BASE_URL: 'cards-public-base',
+  SOCIAL_CARDS_R2_ACCESS_KEY_ID: 'cards-r2-id',
+  SOCIAL_CARDS_R2_SECRET_ACCESS_KEY: 'cards-r2-value',
+  PROMOTE_ASSETS_BUCKET: 'promote-bucket',
+  PROMOTE_ASSETS_PUBLIC_BASE_URL: 'promote-public-base',
+  PROMOTE_ASSETS_R2_ACCESS_KEY_ID: 'promote-r2-id',
+  PROMOTE_ASSETS_R2_SECRET_ACCESS_KEY: 'promote-r2-value',
+};
+
+/** The bucket setting names as they can be said to Sentry (see the map above). */
+export function scrubSafeSettingNames(names: readonly string[]): string[] {
+  return names.map(name =>
+    SCRUB_SAFE_SETTING_NAMES[name]
+    // A name the table doesn't know: say it with its sensitive words struck through, so the
+    // scrubber can't take the whole value and leave nothing.
+    ?? name.replace(/(ACCESS_KEY_ID|SECRET_ACCESS_KEY|ACCESS_KEY|KEY|SECRET)/g, '…'),
+  );
+}
+
+/**
  * Where an upload may answer, in the order to try: the address its row holds, then its key in the
  * uploads bucket, then in the cards bucket. A row written before the switch points at the cards
  * bucket until the sweep moves it, and one copied but not yet rewritten answers from both.

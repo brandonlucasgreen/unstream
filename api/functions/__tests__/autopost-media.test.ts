@@ -6,7 +6,7 @@ import sharp from 'sharp';
 import { createHash } from 'node:crypto';
 import {
   deleteUpload, findStoredUpload, fitsInstagram, imageSize, isWebp, jpegIfWebp, mediaBucketFromEnv, moveUploadToCurrent,
-  promoteBucketsFromEnv, readStoredObject, sniffImage, storedImageStatus, uploadUrlCandidates, type PromoteBuckets,
+  promoteBucketsFromEnv, readStoredObject, scrubSafeSettingNames, sniffImage, storedImageStatus, uploadUrlCandidates, type PromoteBuckets,
 } from '../autopost-media';
 
 /** A PNG with just enough header: signature, then an IHDR with width and height. */
@@ -174,6 +174,32 @@ describe('promoteBucketsFromEnv', () => {
   it('names the missing settings when there’s no bucket at all', () => {
     expect(promoteBucketsFromEnv({})).toEqual({ missing: expect.arrayContaining(['SOCIAL_CARDS_BUCKET']) });
     expect(promoteBucketsFromEnv({ PROMOTE_ASSETS_BUCKET: 'x' })).toEqual({ missing: expect.arrayContaining(['PROMOTE_ASSETS_PUBLIC_BASE_URL', 'R2_ACCOUNT_ID']) });
+  });
+});
+
+// UNSTREAM-WEB-2T/2V: Sentry's secret scrubbing turned `extra: { missing }` — the bucket
+// env-var names, which read like secret names — into [Filtered], and the warning said nothing
+// about what to set. These stand-ins must dodge all its patterns.
+describe('scrubSafeSettingNames', () => {
+  const scrubTokens = /secret|passwd|pass|token|auth|csrf|session|creden|\bkey\b|api[-_]key|url/i;
+
+  it('maps every bucket setting name to one without a scrub match, keeping the two prefixes apart', () => {
+    const names = [
+      'SOCIAL_CARDS_BUCKET', 'SOCIAL_CARDS_PUBLIC_BASE_URL',
+      'SOCIAL_CARDS_R2_ACCESS_KEY_ID', 'SOCIAL_CARDS_R2_SECRET_ACCESS_KEY',
+      'PROMOTE_ASSETS_BUCKET', 'PROMOTE_ASSETS_PUBLIC_BASE_URL',
+      'PROMOTE_ASSETS_R2_ACCESS_KEY_ID', 'PROMOTE_ASSETS_R2_SECRET_ACCESS_KEY',
+    ];
+    const safe = scrubSafeSettingNames(names);
+    expect(safe).toHaveLength(names.length);
+    expect(new Set(safe).size).toBe(names.length); // distinct, so the list still says which
+    for (const s of safe) expect(s).not.toMatch(scrubTokens);
+  });
+
+  it('strikes the sensitive words out of a name the table doesn’t know, rather than losing it', () => {
+    expect(scrubSafeSettingNames(['R2_ACCOUNT_ID'])).toEqual(['R2_ACCOUNT_ID']);
+    const [masked] = scrubSafeSettingNames(['SOMETHING_R2_SECRET_ACCESS_KEY']);
+    expect(masked).not.toMatch(/SECRET|KEY/);
   });
 });
 
