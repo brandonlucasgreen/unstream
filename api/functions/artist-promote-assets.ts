@@ -17,7 +17,7 @@
 // `imageCredits` flag: every answer says whether this account has them (`imageCredits`), and the
 // PUT that writes them refuses an account that doesn't.
 
-import { promoteBucketsFromEnv, fitsInstagram, storeImageBytes } from './autopost-media';
+import { promoteBucketsFromEnv, fitsInstagram, scrubSafeSettingNames, storeImageBytes } from './autopost-media';
 import { addAsset, listAssets, MAX_ASSETS, removeAsset, updateAssetDetails, type PromoteAsset } from './promote-assets-db';
 import { cleanOneLine, MAX_ALT_TEXT_LENGTH, MAX_CREDIT_LENGTH } from '../shared/image-credit';
 import { authorizePromoteRequest } from './promote-request';
@@ -83,10 +83,17 @@ async function handleRequest({ method, user, query, body }: SignedInRequest): Pr
     }
     // Half set up: uploads still work, in the cards bucket, where they expire. Worth knowing.
     if (buckets.incomplete) {
+      // The literal names are for Netlify's logs; Sentry gets scrub-safe stand-ins, because its
+      // secret scrubbing turns env-var names into [Filtered] (UNSTREAM-WEB-2V, 2026-12-06).
+      console.warn('[promote-assets] uploads bucket missing settings:', buckets.incomplete.join(', '));
       Sentry.captureMessage('[promote-assets] the uploads bucket is only partly configured', {
         level: 'warning',
         tags: { area: 'release-autopost', kind: 'uploads-bucket-incomplete' },
-        extra: { missing: buckets.incomplete },
+        extra: {
+          // Sentry scrubs the literal names; the legend for these is SCRUB_SAFE_SETTING_NAMES
+          // in autopost-media.ts.
+          missing: scrubSafeSettingNames(buckets.incomplete),
+        },
       });
     }
 
