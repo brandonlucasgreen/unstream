@@ -20,6 +20,26 @@ updates:
       interval: weekly
       day: monday
     open-pull-requests-limit: 5
+    # Security updates bypass every ignore rule; these only stop version-update PRs.
+    ignore:
+      # react 19.3 + react-dom 19.3 add 8.2 KB gz to the initial load, over the
+      # 170 KB perf budget (scripts/qa/perf-pass.sh). That trade-off is a
+      # conscious decision when it happens, not a Monday group PR; patch
+      # updates still flow, and @types are held with them so the pair can't
+      # drift. Decided in #856, 2026-12-12.
+      - dependency-name: "react"
+        update-types: ["version-update:semver-minor"]
+      - dependency-name: "react-dom"
+        update-types: ["version-update:semver-minor"]
+      - dependency-name: "@types/react"
+        update-types: ["version-update:semver-minor"]
+      - dependency-name: "@types/react-dom"
+        update-types: ["version-update:semver-minor"]
+      # Pinned to an exact version on purpose: it exposes the experimental
+      # passkey API (docs/specs/passkey-sign-in-spec.md), and every upgrade
+      # must be deliberate, re-testing passkey add/sign-in/autofill on
+      # unstream.stream.
+      - dependency-name: "@supabase/supabase-js"
     commit-message:
       prefix: deps
     groups:
