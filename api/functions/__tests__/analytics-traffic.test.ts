@@ -1,6 +1,7 @@
 // /api/analytics/traffic: GoatCounter's numbers for the range the search dashboard shows. Pins the
-// request it makes (token, inclusive end), the shape it hands the page, and that a GoatCounter
-// failure reads as "couldn't ask", never as zero visitors.
+// request it makes (token, inclusive end), the shape it hands the page, that a GoatCounter
+// failure reads as "couldn't ask" never as zero visitors, and the one retry an intermittent
+// GoatCounter 404 earns (UNSTREAM-WEB-24).
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
@@ -114,5 +115,45 @@ describe('analytics-traffic', () => {
     const res = await get();
     expect(res.statusCode).toBe(502);
     expect(JSON.parse(res.body).detail).toMatch(/^TimeoutError/);
+  });
+
+  it('retries a 404 blip once and takes the retry’s answer, instead of failing the panel', async () => {
+    // UNSTREAM-WEB-24: GoatCounter's edge intermittently answers a valid, authenticated call
+    // with a 404 and an HTML error page; the same call succeeds moments later.
+    const seen = new Map<string, number>();
+    fetchMock.mockImplementation(async (url: string) => {
+      const path = new URL(url).pathname.replace('/api/v0', '');
+      const n = (seen.get(path) ?? 0) + 1;
+      seen.set(path, n);
+      if (path === '/stats/hits' && n === 1) return new Response('<h1>Not found</h1>', { status: 404 });
+      return new Response(JSON.stringify(RESPONSES[path]), { status: 200 });
+    });
+
+    const res = await get();
+
+    expect(res.statusCode).toBe(200);
+    expect(seen.get('/stats/hits')).toBe(2); // the blip, then the retry
+    expect(JSON.parse(res.body).top_pages).toEqual([
+      { path: '/', title: 'Unstream', visitors: 900 },
+      { path: '/a/kid-lightbulbs', title: 'Kid Lightbulbs', visitors: 50 },
+    ]);
+  });
+
+  it('reports the reason GoatCounter’s HTML error page carries, after its one retry', async () => {
+    fetchMock.mockImplementation(async () => new Response(
+      '<html>GoatCounter – Error!<p>error 404: cannot find site</p></html>', { status: 404 }));
+
+    const res = await get();
+
+    expect(res.statusCode).toBe(502);
+    expect(JSON.parse(res.body).detail).toMatch(/responded 404: cannot find site$/);
+  });
+
+  it('does not retry a 403: a token without the permission cannot earn one', async () => {
+    fetchMock.mockImplementation(async () => new Response('{"error":"requires stats permissions"}', { status: 403 }));
+
+    await get();
+
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 });
