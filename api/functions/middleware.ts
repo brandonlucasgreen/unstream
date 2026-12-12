@@ -427,6 +427,16 @@ export const ALLOWED_OUTBOUND_HOSTNAMES = new Set([
   '*.even.biz',
   'beatport.com',
   'www.beatport.com',
+  // Audius: search reads its public API (keyless; robots.txt allows everything). The site hosts
+  // are here for link checks on artist pages, never scraped.
+  'api.audius.co',
+  'audius.co',
+  'audius.com',
+  // Acid Nation: the catalogue is read from its sitemap and server-rendered artist pages
+  // (scripts/acidnation-index-refresh.ts), which robots.txt allows for search (Content-Signal
+  // search=yes). The bare host 301s to www.
+  'acidnation.com',
+  'www.acidnation.com',
   'discogs.com',
   'www.discogs.com',
   // Discogs' actual database API (releases, masters, artist discographies) lives on this

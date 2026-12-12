@@ -5,7 +5,7 @@ import { cacheGetOrFetch } from '../functions/cache';
 import { isUrlHostnameAllowed } from '../functions/middleware';
 import { safeFetch } from '../functions/safe-fetch';
 import { findBandcampArtist } from './bandcamp-probe';
-import { parseBandcampBio, parseBandcampImage } from '../functions/search-parsers';
+import { acidNationArtistSlug, parseBandcampBio, parseBandcampImage } from '../functions/search-parsers';
 import { bandcampSubdomainOf } from '../shared/bandcamp-identity';
 
 // Social platform types
@@ -20,7 +20,7 @@ export interface SocialLink {
 }
 
 // Discovered music platform types (found when scraping official websites)
-export type DiscoveredPlatform = 'ampwall' | 'artcore' | 'subvert';
+export type DiscoveredPlatform = 'ampwall' | 'artcore' | 'subvert' | 'audius' | 'acidnation';
 
 export interface DiscoveredPlatformLink {
   platform: DiscoveredPlatform;
@@ -95,6 +95,25 @@ export function isOnDomain(url: string, domains: string[]): boolean {
   if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
   const host = parsed.hostname.toLowerCase();
   return domains.some(domain => host === domain || host.endsWith(`.${domain}`));
+}
+
+// Audius's own top-level pages, which share the one-segment shape of a profile (audius.co/<handle>).
+const AUDIUS_SITE_PAGES = new Set([
+  'trending', 'explore', 'search', 'feed', 'library', 'upload', 'signin', 'signup', 'settings',
+  'messages', 'notifications', 'download', 'legal', 'help', 'app', 'oauth', 'rewards', 'wallet',
+  'coins', 'premium', 'about', 'privacy', 'terms',
+]);
+
+/** Is this an Audius profile page (audius.co/<handle>) rather than a track or a site page? */
+export function isAudiusProfileUrl(url: string): boolean {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return false;
+  }
+  const match = parsed.pathname.match(/^\/([A-Za-z0-9_.-]+)\/?$/);
+  return !!match && !AUDIUS_SITE_PAGES.has(match[1].toLowerCase());
 }
 
 // Check if a URL belongs to a known Mastodon instance
@@ -486,6 +505,24 @@ export async function fetchOfficialSiteSocialLinks(officialUrl: string): Promise
         seenDiscoveredPlatforms.add('subvert');
         discoveredPlatforms.push({ platform: 'subvert', url });
         console.log(`[Official Site] Found Subvert: ${url}`);
+        continue;
+      }
+
+      // Audius and Acid Nation artist pages: one path segment, the handle or the artist slug.
+      // Anything deeper is a track or release page, which isn't the artist's page.
+      if (isOnDomain(url, ['audius.co', 'audius.com']) && isAudiusProfileUrl(url)
+        && !seenDiscoveredPlatforms.has('audius')) {
+        seenDiscoveredPlatforms.add('audius');
+        discoveredPlatforms.push({ platform: 'audius', url });
+        console.log(`[Official Site] Found Audius: ${url}`);
+        continue;
+      }
+
+      if (isOnDomain(url, ['acidnation.com']) && acidNationArtistSlug(url)
+        && !seenDiscoveredPlatforms.has('acidnation')) {
+        seenDiscoveredPlatforms.add('acidnation');
+        discoveredPlatforms.push({ platform: 'acidnation', url });
+        console.log(`[Official Site] Found Acid Nation: ${url}`);
         continue;
       }
 

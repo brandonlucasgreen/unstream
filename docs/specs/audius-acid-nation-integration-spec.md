@@ -103,3 +103,15 @@ Phase 0 alone is shippable, reversible, and gives fans something to see while th
 5. Acid Nation's **$0.01/stream-gated-by-$10/mo nuance**: `payoutPercent: '100%'` headlines sales only. If you want the stream rate visible somewhere, that's a description string in `sources.ts`, not `payoutPercent`.
 
 *Point-in-time: API verified live and policies cited 2026-12-12. Acid Nation's catalog (~4.1k artists) and Audius's API shape were both re-checked the same day.*
+
+## 7. Decisions and what shipped (2026-12-12)
+
+Brandon took the recommendation on every open question: Audius has no `aiPolicy`; Acid Nation's FAQ answer counts as `formal`; Audius is a `marketplace`; payout figures are sales only, with Acid Nation's stream rate in its `sources.ts` description.
+
+Where the build departed from this spec, and why:
+
+- **No `acidnationIndex` flag.** Search already reads the flag store once per request, and a second flag would cost every search another Upstash command. Before the first refresh the table is empty, so search simply finds nobody on Acid Nation, and nothing is cached in the meantime.
+- **Acid Nation can create a card; Audius can't.** Name-only hits only join existing cards unless the platform is in `CURATED_PLATFORMS`. Acid Nation is (every row is an artist page on a music store, often an artist found nowhere else), so its match is stricter: the exact name or the name plus digits, never a shorter name the query starts with. Audius stays like EVEN.
+- **Audius substance check.** Accounts with no tracks or albums, deactivated or unavailable accounts are dropped; among same-name accounts the verified one wins, then the most-followed.
+- **The refresh reads pages only for new or changed artists** (the sitemap's `<lastmod>`), so after the first run (~45 minutes) a weekly run reads a handful. It deletes artists who left the sitemap, aborts on a failed shard or a sitemap under half the table, and fails the run (opening an issue) if any page couldn't be read.
+- **Not done:** the "19+" count bump (the "17+" copy is deliberately conservative and still true, see `PressPage.tsx`), Simple Icons marks for Audius (both use emoji for now), `IDENTITY_PLATFORMS` (would need the trigram index's predicate widened in a migration), and the dev-only `apps/web/server` shim.

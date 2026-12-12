@@ -1,0 +1,90 @@
+name: Acid Nation index refresh
+
+# Refreshes `acidnation_artists`, our copy of Acid Nation's artist list, which search reads because
+# Acid Nation has no search endpoint (supabase/migrations/20261212120000_acidnation-artists.sql).
+#
+# A run reads Acid Nation's artist sitemap and opens the page of each new or changed artist for its
+# name (scripts/acidnation-index-refresh.ts). The first run reads ~4.1k pages, one at a time with a
+# pause, which takes about 45 minutes; later runs read a handful. The table can trail Acid Nation by
+# up to a week.
+#
+# A failed sitemap read leaves the table as it was. Artist pages that couldn't be read keep their
+# old rows, and the run still fails so the issue below opens: a refresh failing quietly for weeks
+# would let new Acid Nation artists go unfound.
+#
+# Secret: SUPABASE_DB_URL, shared with supabase-migrate.yml, db-backup.yml and mb-index-refresh.yml.
+
+on:
+  schedule:
+    - cron: '15 9 * * 2' # Tuesdays 09:15 UTC; GitHub may run this hours late anyway
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: acidnation-index-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check configuration
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ]; then
+            echo "::error::Secret SUPABASE_DB_URL is not set"
+            exit 1
+          fi
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Refresh the index
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: node --import tsx scripts/acidnation-index-refresh.ts
+
+      - name: Report failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open \
+            --search '"Acid Nation index refresh failing" in:title' --json number --jq '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" --body "Failed again: $run_url"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "Acid Nation index refresh failing" --body "$(cat <<EOF
+          The Acid Nation index refresh failed: $run_url
+
+          Search still finds the Acid Nation artists from the last successful refresh; new ones
+          aren't added until it succeeds. See .github/workflows/acidnation-index-refresh.yml. This
+          issue closes itself on the next successful refresh.
+          EOF
+          )"
+          fi
+
+      - name: Close the failure issue
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open \
+            --search '"Acid Nation index refresh failing" in:title' --json number --jq '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            gh issue close "$existing" --repo "$GITHUB_REPOSITORY" \
+              --comment "Refresh succeeded: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          fi

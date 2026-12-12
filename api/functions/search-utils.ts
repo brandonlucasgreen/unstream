@@ -23,6 +23,8 @@ export type SourceId =
   | 'qobuz'
   | 'beatport'
   | 'even'
+  | 'audius'
+  | 'acidnation'
   | 'officialsite'
   | 'discogs'
   | 'hoopla'
@@ -198,6 +200,8 @@ export function sourceIdFromUrl(url: string): SourceId | null {
     if (host.endsWith('ko-fi.com')) return 'kofi';
     if (host.endsWith('beatport.com')) return 'beatport';
     if (host.endsWith('even.biz')) return 'even';
+    if (host === 'audius.co' || host.endsWith('.audius.co') || host === 'audius.com' || host.endsWith('.audius.com')) return 'audius';
+    if (host === 'acidnation.com' || host.endsWith('.acidnation.com')) return 'acidnation';
     return null;
   } catch {
     return null;
@@ -750,8 +754,11 @@ export function pickArtistBandcampUrl(urls: string[], artistName: string): strin
 // Platforms where "no releases" is reliable evidence of a different artist
 export const RELIABLE_RELEASE_PLATFORMS = new Set(['bandcamp']);
 
-// Curated platforms where presence is strong verification signal
-export const CURATED_PLATFORMS = new Set(['mirlo', 'faircamp', 'jamcoop']);
+// Curated platforms where presence is strong verification signal, and the name-only platforms
+// whose hit alone may create a card. Acid Nation is one (2026-12-12): every row in our copy of its
+// catalogue is an artist page on a music store, often an artist found nowhere else. Audius isn't:
+// most of its accounts are listeners and lookalikes, so like EVEN it only joins an existing card.
+export const CURATED_PLATFORMS = new Set(['mirlo', 'faircamp', 'jamcoop', 'acidnation']);
 
 /**
  * Pick the best Qobuz artist link out of a set of MusicBrainz relation URLs.

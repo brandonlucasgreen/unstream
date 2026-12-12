@@ -203,6 +203,36 @@ export const sources: Record<SourceId, Source> = {
     homepageUrl: 'https://even.biz',
     artistPayoutPercent: '~80%',
   },
+  audius: {
+    id: 'audius',
+    name: 'Audius',
+    description: 'Artist-run music streaming and downloads',
+    color: '#CC0FE0',
+    icon: '🎶',
+    category: 'marketplace',
+    hasEmbed: false,
+    searchUrlTemplate: 'https://audius.co/search/{query}',
+    homepageUrl: 'https://audius.co',
+    // Sales only (10% network fee). Streams pay in token rewards and tips, not a percentage.
+    artistPayoutPercent: '~90%',
+  },
+  acidnation: {
+    id: 'acidnation',
+    name: 'Acid Nation',
+    // The stream rate lives here, not in artistPayoutPercent: it's paid only to artists on the
+    // $10/mo plan, so the headline figure is sales (Brandon, 2026-12-12).
+    description: 'Vinyl, downloads and streaming; $0.01 per stream for artists on its paid plan',
+    color: '#B8F000',
+    icon: '🧪',
+    category: 'marketplace',
+    hasEmbed: false,
+    // No on-site search URL to template (/search is a 404), so the Ko-fi-style fallback.
+    searchUrlTemplate: 'https://duckduckgo.com/?q=site:acidnation.com+{query}',
+    homepageUrl: 'https://acidnation.com',
+    artistPayoutPercent: '100%',
+    aiPolicy: 'formal',
+    aiPolicyUrl: 'https://hello.acidnation.support/article/72-terms-conditions-of-publishing-music-on-acid-nation',
+  },
   jamcoop: {
     id: 'jamcoop',
     name: 'Jam.coop',
@@ -466,7 +496,7 @@ export const sourceCategories = {
   marketplace: {
     name: 'Music Marketplaces',
     description: 'Buy music directly from artists',
-    sources: ['bandcamp', 'mirlo', 'ampwall', 'subvert', 'qobuz', 'beatport', 'even', 'jamcoop', 'discogs', 'bandwagon', 'bigcartel'] as SourceId[],
+    sources: ['bandcamp', 'mirlo', 'ampwall', 'subvert', 'qobuz', 'beatport', 'even', 'audius', 'acidnation', 'jamcoop', 'discogs', 'bandwagon', 'bigcartel'] as SourceId[],
   },
   patronage: {
     name: 'Patronage Platforms',

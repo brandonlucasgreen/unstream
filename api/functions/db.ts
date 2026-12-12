@@ -15,6 +15,7 @@
 //   bandcamp-probes   the Bandcamp slug-probe cache
 //   release-reads     releases for artist pages, the release page and alerts
 //   release-feeds     calendar and RSS feeds, and feed tokens
+//   acidnation        the Acid Nation catalogue search reads
 //
 // Add a helper to the module it belongs with, not here. Modules in ./db/ import each other
 // directly ('./client'), never through this file: tests mock this path.
@@ -30,3 +31,4 @@ export * from './db/release-curation';
 export * from './db/bandcamp-probes';
 export * from './db/release-reads';
 export * from './db/release-feeds';
+export * from './db/acidnation';

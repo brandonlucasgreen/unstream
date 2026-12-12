@@ -61,6 +61,8 @@ private let allPlatformMeta: [String: PlatformMeta] = [
     "qobuz":        .init(name: "Qobuz",           icon: "💿", payoutPercent: "~70%",   isSocial: false),
     "beatport":     .init(name: "Beatport",        icon: "🎛️", payoutPercent: "55–70%", isSocial: false),
     "even":         .init(name: "EVEN",            icon: "🎤", payoutPercent: "~80%",   isSocial: false),
+    "audius":       .init(name: "Audius",          icon: "🎶", payoutPercent: "~90%",   isSocial: false),
+    "acidnation":   .init(name: "Acid Nation",     icon: "🧪", payoutPercent: "100%",   isSocial: false),
     // Range, not a flat 85%: 15% fee with a 20p minimum (https://jam.coop/docs/about),
     // so cheap releases pay out less. See api/shared/platform-registry.ts.
     "jamcoop":      .init(name: "Jam.coop",        icon: "🎸", payoutPercent: "82–85%", isSocial: false),

@@ -14,6 +14,8 @@ export type SourceId =
   | 'qobuz'
   | 'beatport'
   | 'even'
+  | 'audius'
+  | 'acidnation'
   | 'jamcoop'
   | 'officialsite'
   | 'discogs'

@@ -173,7 +173,7 @@ export async function cacheDelete(key: string): Promise<boolean> {
  * keys, so a new cached lookup keyed by artist name goes here too (cache-keys.test.ts fails on
  * one that isn't).
  */
-export const ARTIST_CACHE_PLATFORMS = ['mirlo', 'patreon', 'beatport', 'even', 'mb-enriched', 'suggest'] as const;
+export const ARTIST_CACHE_PLATFORMS = ['mirlo', 'patreon', 'beatport', 'even', 'audius', 'mb-enriched', 'suggest'] as const;
 
 /**
  * Delete what is cached under an artist's name, on every platform.

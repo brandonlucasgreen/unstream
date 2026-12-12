@@ -4,6 +4,7 @@
 import { parse, type HTMLElement } from 'node-html-parser';
 import {
   type PlatformResult,
+  type NameOnlyEntry,
   normalizeForComparison,
   namesMatch,
 } from './search-utils';
@@ -852,4 +853,135 @@ export function parsePatreonSearchResults(data: {
   }
 
   return results;
+}
+
+// ---------------------------------------------------------------------------
+// Name-only platforms: the strict name rule
+// ---------------------------------------------------------------------------
+
+/**
+ * The name rule the name-only platforms use (EVEN and Beatport inline it): the platform's name
+ * equals the query, is a prefix of it, or is the query plus digits ("Artist2"). Both arguments
+ * are already normalized with `normalizeForComparison`.
+ */
+export function isStrictNameMatch(normalizedName: string, normalizedQuery: string): boolean {
+  if (!normalizedName || !normalizedQuery) return false;
+  return normalizedName === normalizedQuery ||
+    normalizedQuery.startsWith(normalizedName) ||
+    (normalizedName.startsWith(normalizedQuery) && /^\d*$/.test(normalizedName.slice(normalizedQuery.length)));
+}
+
+// ---------------------------------------------------------------------------
+// Audius
+// ---------------------------------------------------------------------------
+
+export interface AudiusUser {
+  name?: string;
+  handle?: string;
+  track_count?: number;
+  album_count?: number;
+  follower_count?: number;
+  is_verified?: boolean;
+  is_deactivated?: boolean;
+  is_available?: boolean;
+}
+
+/**
+ * Artists from `GET api.audius.co/v1/users/search`, as name-only entries keyed by normalized name.
+ *
+ * Most Audius accounts are listeners, and a search for a known artist returns fan and lookalike
+ * accounts beside the real one ("deadmau5" also finds `deadmau54321` and an empty `deadmau55`).
+ * So an account counts only if it has published something and is live, and where several share a
+ * name, the verified one wins, then the one with the most followers. The rest of the payload
+ * (wallets, balances, `allow_ai_attribution`) is ignored on purpose.
+ */
+export function parseAudiusUserSearch(data: unknown, query: string): [string, NameOnlyEntry][] {
+  const users = (data as { data?: unknown })?.data;
+  if (!Array.isArray(users)) return [];
+
+  const normalizedQuery = normalizeForComparison(query);
+  const best = new Map<string, { user: AudiusUser; name: string; handle: string }>();
+
+  for (const raw of users as AudiusUser[]) {
+    const name = raw?.name?.trim();
+    const handle = raw?.handle?.trim();
+    if (!name || !handle || !/^[A-Za-z0-9_.-]+$/.test(handle)) continue;
+    if (raw.is_deactivated || raw.is_available === false) continue;
+    if ((raw.track_count ?? 0) + (raw.album_count ?? 0) === 0) continue;
+
+    const normalizedName = normalizeForComparison(name);
+    if (!isStrictNameMatch(normalizedName, normalizedQuery)) continue;
+
+    const current = best.get(normalizedName);
+    if (!current || outranks(raw, current.user)) {
+      best.set(normalizedName, { user: raw, name, handle });
+    }
+  }
+
+  return [...best.entries()].map(([normalizedName, { name, handle }]) => [
+    normalizedName,
+    { url: `https://audius.co/${handle}`, displayName: name },
+  ]);
+}
+
+function outranks(a: AudiusUser, b: AudiusUser): boolean {
+  if (Boolean(a.is_verified) !== Boolean(b.is_verified)) return Boolean(a.is_verified);
+  return (a.follower_count ?? 0) > (b.follower_count ?? 0);
+}
+
+// ---------------------------------------------------------------------------
+// Acid Nation
+// ---------------------------------------------------------------------------
+
+/**
+ * The entries of a sitemap or sitemap index, in document order: each `<url>` or `<sitemap>`
+ * block's `<loc>`, and its `<lastmod>` date when it has one.
+ */
+export function parseSitemapEntries(xml: string): { loc: string; lastmod: string | null }[] {
+  const entries: { loc: string; lastmod: string | null }[] = [];
+  for (const block of xml.matchAll(/<(url|sitemap)>([\s\S]*?)<\/\1>/g)) {
+    const loc = block[2].match(/<loc>\s*([^<\s]+)\s*<\/loc>/)?.[1];
+    if (!loc) continue;
+    const lastmod = block[2].match(/<lastmod>\s*(\d{4}-\d{2}-\d{2})/)?.[1] ?? null;
+    entries.push({ loc: loc.replace(/&amp;/g, '&'), lastmod });
+  }
+  return entries;
+}
+
+/**
+ * The artist slug in an Acid Nation artist URL (`https://acidnation.com/artist/<slug>`), or null.
+ * Slugs keep their case, as the sitemap gives them (`Veiga`); the site answers either host.
+ */
+export function acidNationArtistSlug(url: string): string | null {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return null;
+  }
+  const host = parsed.hostname.toLowerCase();
+  if (host !== 'acidnation.com' && host !== 'www.acidnation.com') return null;
+  const match = parsed.pathname.match(/^\/artist\/([^/]+)\/?$/);
+  if (!match) return null;
+  let slug: string;
+  try {
+    slug = decodeURIComponent(match[1]);
+  } catch {
+    return null;
+  }
+  return slug.trim() ? slug : null;
+}
+
+/**
+ * The artist's name from their server-rendered Acid Nation page: `og:title` carries it alone,
+ * and `<title>` carries it as "<name> | Acid Nation". Null when neither is there, which the
+ * caller treats as a failed page, not as an artist with no name.
+ */
+export function parseAcidNationArtistName(html: string): string | null {
+  const root = parse(html);
+  const og = root.querySelector('meta[property="og:title"]')?.getAttribute('content')?.trim();
+  if (og) return og;
+  const title = root.querySelector('title')?.textContent?.trim();
+  const fromTitle = title?.replace(/\s*\|\s*Acid Nation\s*$/i, '').trim();
+  return fromTitle && fromTitle !== title ? fromTitle : null;
 }
