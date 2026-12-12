@@ -48,7 +48,7 @@
     "@dnd-kit/utilities": "3.2.2",
     "@modelcontextprotocol/server": "2.4.0",
     "@resvg/resvg-wasm": "^2.6.2",
-    "@sentry/node": "^10.56.0",
+    "@sentry/node": "^11.24.0",
     "@sentry/react": "^10.56.0",
     "@supabase/supabase-js": "2.119.2",
     "@tailwindcss/typography": "^0.5.20",
