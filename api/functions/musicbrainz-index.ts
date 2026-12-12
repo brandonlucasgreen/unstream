@@ -56,13 +56,16 @@ function toHit(row: SearchRow): MusicBrainzSearchHit {
 
 // A failed read is a failure, never "no such artist": returning null makes the enrichment report
 // searchFailed, which is cached only briefly. Reported once an hour, since an outage would
-// otherwise send one event per search.
-async function reportFailure(call: string, message: string): Promise<null> {
-  console.error(`[mb-index] ${call} failed: ${message}`);
+// otherwise send one event per search. `detail` carries what the call was for — the key a search
+// looked up, the mbid a lookup read — because a failure that names nothing cannot be profiled:
+// the two mb_index_search statement timeouts of 2026-12 (UNSTREAM-WEB-2W) left no key to run
+// against the index, so the next one must record its own.
+async function reportFailure(call: string, message: string, detail: Record<string, unknown> = {}): Promise<null> {
+  console.error(`[mb-index] ${call} failed: ${message}`, detail);
   if (await checkSentryDedup(`mb-index-failure:${call}`, 60 * 60)) {
     Sentry.captureMessage('MusicBrainz index read failed', {
       level: 'error',
-      extra: { call, message },
+      extra: { call, message, ...detail },
       tags: { source: 'mb-index' },
     });
   }
@@ -78,7 +81,7 @@ export function musicBrainzIndexSource(client: () => Pick<SupabaseClient, 'rpc'>
       const db = client();
       if (!db) return reportFailure('mb_index_search', 'Supabase is not configured');
       const { data, error } = await db.rpc('mb_index_search', { p_key: key });
-      if (error) return reportFailure('mb_index_search', error.message);
+      if (error) return reportFailure('mb_index_search', error.message, { key });
       return (data as SearchRow[]).map(toHit);
     },
 
@@ -86,7 +89,7 @@ export function musicBrainzIndexSource(client: () => Pick<SupabaseClient, 'rpc'>
       const db = client();
       if (!db) return reportFailure('mb_index_lookup', 'Supabase is not configured');
       const { data, error } = await db.rpc('mb_index_lookup', { p_mbid: mbid });
-      if (error) return reportFailure('mb_index_lookup', error.message);
+      if (error) return reportFailure('mb_index_lookup', error.message, { mbid });
       const row = (data as LookupRow[])[0];
       // The id came from the search a moment ago; a missing row means a refresh removed the
       // artist in between (merged upstream), which is a failed lookup, not an artist with no links.

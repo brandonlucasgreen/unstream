@@ -9,8 +9,9 @@
 // Requires GOATCOUNTER_API_TOKEN, a token from GoatCounter's Settings → API with the "Read
 // statistics" permission. Without it this answers `{ configured: false }` and the page says so.
 //
-// Not cached. It is three requests per admin page load, well inside GoatCounter's API limits,
-// and caching it would spend metered Redis commands to save almost nothing.
+// Not cached. It is three requests per admin page load, up to six while GoatCounter is throwing
+// one of its intermittent 404s and a call retries once, well inside GoatCounter's API limits, and
+// caching it would spend metered Redis commands to save almost nothing.
 //
 // GoatCounter counts *visitors* (unique per page per day), not pageviews, and its daily
 // series follows the GoatCounter site's own timezone setting, where app_events days are UTC.
@@ -37,21 +38,52 @@ interface RefsResponse {
   stats: { name: string; count: number }[];
 }
 
-async function goatcounter<T>(path: string, token: string): Promise<T> {
+// A goatcounter() call, one retry included, stays inside the function's 10-second limit: the
+// first attempt gets the full UPSTREAM_TIMEOUT_MS, a retry whatever is left of CALL_BUDGET_MS.
+const CALL_BUDGET_MS = 8000;
+const RETRY_FLOOR_MS = 1500;
+// GoatCounter's edge intermittently answers a valid, authenticated call with a 404 and an HTML
+// error page — UNSTREAM-WEB-24, 17 events since 2026-10-27: the routes this file calls all exist
+// (an unsigned request gets 401, not 404), the token is right, the same calls succeed most
+// days, and the failing endpoint changes (/stats/hits one day, /stats/toprefs another). A blip
+// on their side, not a route or permission problem on ours, so each call gets one retry. 404
+// sits in this set, uniquely, for that reason; statuses that mean we asked wrong (400, 401,
+// 403) and network errors are not retried.
+const RETRYABLE_STATUSES = new Set([404, 408, 429, 500, 502, 503, 504]);
+
+async function goatcounter<T>(path: string, token: string, timeoutMs = UPSTREAM_TIMEOUT_MS, retried = false): Promise<T> {
   const url = `${GOATCOUNTER_API}${path}`;
+  const started = Date.now();
   if (!isUrlHostnameAllowed(url)) {
     throw new Error('GoatCounter host is not on the outbound allowlist');
   }
   const res = await fetch(url, {
-    signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+    signal: AbortSignal.timeout(timeoutMs),
     headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
   });
+  if (!retried && RETRYABLE_STATUSES.has(res.status)) {
+    return goatcounter<T>(path, token, Math.max(RETRY_FLOOR_MS, CALL_BUDGET_MS - (Date.now() - started)), true);
+  }
   if (!res.ok) {
     // GoatCounter says why in `error` (a string) or `errors` (field → messages), e.g. "requires
     // stats permissions" for a token made without "Read statistics". Without it, a 403 and a 400
-    // read the same. It never echoes the token.
-    const body = await res.json().catch(() => null) as { error?: string; errors?: Record<string, string[]> } | null;
-    const reason = body?.error ?? (body?.errors ? JSON.stringify(body.errors) : 'no detail');
+    // read the same. It never echoes the token. Other answers are an HTML error page — served
+    // even with Accept: application/json — whose text carries the reason ("error 404: …", or an
+    // <h1>); until it was read, every such failure, the 404 blips above included, reached
+    // Sentry as "no detail".
+    const text = await res.text().catch(() => '');
+    let reason = 'no detail';
+    try {
+      const body = JSON.parse(text) as { error?: string; errors?: Record<string, string[]> } | null;
+      if (body && typeof body === 'object') {
+        reason = body.error ?? (body.errors ? JSON.stringify(body.errors) : 'no detail');
+      }
+    } catch { /* an HTML error page, not JSON */ }
+    if (reason === 'no detail') {
+      reason = text.match(/error \d+:\s*([^<\n]+)/i)?.[1]?.replace(/\s+/g, ' ').trim()
+        ?? text.match(/<h1>\s*([^<]+?)\s*<\/h1>/i)?.[1]?.trim()
+        ?? 'no detail';
+    }
     throw new Error(`GoatCounter ${path.split('?')[0]} responded ${res.status}: ${reason.slice(0, 200)}`);
   }
   return res.json() as Promise<T>;
