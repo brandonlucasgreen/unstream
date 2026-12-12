@@ -53,6 +53,29 @@ insights, no custom domain (that starts at $19).
   `?l=<code>`. It counts visits and store clicks per link, by day, in `artist_analytics`, like every
   other artist metric. No cookie, no fingerprint, no IP.
 
+## Fan list: whose it is
+
+This is the launch copy for the plan page and the artist-facing email (approved by Brandon), and
+the promise everything else here assumes:
+
+> When an artist uses the fan list, fans add their own email and confirm it. We store it for that
+> artist only, show the artist confirmed addresses only, and never sell, share or market to it.
+> The artist can export or delete any address at any time; fans can leave from any email we send.
+
+Why it is worded that way:
+
+- **Ownership, not non-contact.** Unstream itself sends the double opt-in confirmation and the
+  one-click unsubscribe emails (`api/functions/fan-list-signup.ts:111–122`), so nothing may claim
+  we never touch the list — the claim is that the list belongs to one artist, not that Unstream
+  never writes to the fan.
+- **It starts with the fan.** Fans only get on a list by typing their own address into that
+  artist's form and confirming it; there is no artist-side or Unstream-side add. The confirmed
+  address is all the artist ever sees (`/api/artist-fans` never shows pending or unsubscribed
+  rows), and removing is one click.
+- **A free-tier promise, unchanged.** The fan list adds a capability; it never takes one away.
+  The page, support links, tips, release alerts and the directory stay free — nobody pays to be
+  supported, and nobody's fans become Unstream's or another artist's.
+
 ## Build order
 
 Everything ships behind a new flag, `artistPlan`, off. With it off only the admin account sees

@@ -27,7 +27,7 @@ export function PrivacyPolicyPage() {
         <div className="max-w-3xl mx-auto">
           <article className="prose prose-lg dark:prose-invert max-w-none prose-a:text-link text-text-primary">
             <h1 className="font-display text-3xl font-semibold text-text-primary mb-6">Privacy Policy</h1>
-            <p className="text-text-muted text-sm mb-8">Last updated: November 19, 2026</p>
+            <p className="text-text-muted text-sm mb-8">Last updated: December 11, 2026</p>
 
             <div className="mb-10 p-5 rounded-lg bg-bg-secondary border border-border not-prose">
               <h3 className="font-display text-xl font-semibold text-text-primary mb-3">The short version</h3>
@@ -47,6 +47,11 @@ export function PrivacyPolicyPage() {
                 <li>
                   Your saved artists are stored on our servers, tied to your account, so they can
                   sync between your devices. They're private unless you deliberately publish them.
+                </li>
+                <li>
+                  Fan email lists belong to the artist who collected them: you join by typing and
+                  confirming your own address, the artist can export or delete it, and we never
+                  sell, share or market to it. One click leaves any email.
                 </li>
                 <li>
                   Your username, your location, and public sharing are all optional and all off
@@ -222,6 +227,34 @@ export function PrivacyPolicyPage() {
               </P>
             </Section>
 
+            <Section title="The fan list">
+              <P>
+                When an artist uses the fan list, fans add their own email and confirm it. We store
+                it for that artist only, show the artist confirmed addresses only, and never sell,
+                share or market to it. The artist can export or delete any address at any time;
+                fans can leave from any email we send.
+              </P>
+              <P>
+                A couple of details worth spelling out, because they're the ones people ask about
+                first. The artist's list starts with the fan: there is no way for an artist to add
+                your address, and a fan who <em>saved</em> an artist is never added to or revealed
+                in that artist's list — joining means typing your own address into that artist's
+                sign-up form and confirming it.
+              </P>
+              <P>
+                The confirmation and the one-click unsubscribe email come from us
+                (notifications@unstream.stream), not the artist. That's deliberate: nobody can put
+                you on a list without your confirmation, the confirmed address is all the artist
+                ever sees, and leaving takes one click on any email. Only that artist — and, to
+                deliver those emails, us — knows the address is on the list.
+              </P>
+              <P>
+                If the artist's subscription ends, their form goes away, but they can still export
+                the list of fans who joined, and you can still leave it at any time. Fan list
+                addresses are kept until you unsubscribe or the artist removes you.
+              </P>
+            </Section>
+
             <Section title="Where your data goes">
               <P>
                 We use a small number of providers to run the Service. They process data on our
@@ -316,6 +349,7 @@ export function PrivacyPolicyPage() {
                 <li><strong>Artist performance stats</strong> — kept indefinitely as historical trends. Anonymous from the moment they're recorded.</li>
                 <li><strong>Product usage events</strong> — the session token is erased after 90 days, leaving a count with nothing identifying attached. The counts themselves are kept as historical trends.</li>
                 <li><strong>Newsletter subscription</strong> — until you unsubscribe.</li>
+                <li><strong>Fan list addresses</strong> — until you unsubscribe or the artist removes your address.</li>
                 <li><strong>Backups</strong> — deleted data can persist in backups for a short period after deletion before ageing out.</li>
               </ul>
             </Section>

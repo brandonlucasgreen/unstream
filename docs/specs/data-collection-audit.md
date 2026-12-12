@@ -63,6 +63,7 @@ short-lived and used for nothing else, but it is not anonymous and the policy sa
 | `verification_requests` | `user_id`, `email`, free-text `message` |
 | `api_keys` | `owner_email`, `owner_name`, `key_prefix`, `key_hash` (SHA-256 — the key itself is never stored) |
 | Buttondown | Newsletter email + a source tag (`changelog` / `guides` / `settings`) |
+| `fan_list_members` | A fan's own email address (not tied to an Unstream account), scoped to one artist, status pending/confirmed/unsubscribed, hashed double opt-in tokens. The fan types the address into that artist's sign-up form and confirms it; the confirm and one-click unsubscribe emails go from Unstream through Resend, never from the artist. The artist sees confirmed rows only, and can export or delete any row. No address is ever added to the list by Unstream or the artist. |
 
 `device_id` is a random UUID minted on first launch and kept in the keychain
 (`DeviceIDManager.swift`). Not a hardware identifier — it says nothing about the device.
@@ -150,11 +151,13 @@ keep searches at all". Removing it would cost the coverage signal and gain very 
 | `artist_analytics` | Indefinite (anonymous) |
 | `app_events` | Rows kept indefinitely; `session_hash` nulled after 90 days by a nightly sweep, after which the row is fully anonymous |
 | Newsletter | Until unsubscribe |
+| `fan_list_members` | Until the fan unsubscribes or the artist removes the address |
 
 ## Processors
 
 Netlify (hosting/functions), Supabase (database/auth), Upstash (cache/rate limits), GoatCounter
-(analytics), Sentry (errors), Buttondown (newsletter), Liberapay and Apple (payments — we never
+(analytics), Sentry (errors), Buttondown (newsletter), Resend (transactional email — release
+alerts, the welcome email, and fan-list confirm/unsubscribe mail), Liberapay and Apple (payments — we never
 see card details), Discord (bot). All US-based, so UK/EEA users' data is transferred out of
 region.
 

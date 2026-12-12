@@ -8,6 +8,7 @@ import { readMbIndexRows, type MbIndexRow } from '../../../scripts/mb-index-rows
 import { mbNameKey } from '../../shared/mb-name-key';
 import { syncMbIndex, type Queryable } from '../../../scripts/mb-index-sync';
 import { musicBrainzIndexSource } from '../musicbrainz-index';
+import { Sentry } from '../../lib/sentry';
 
 vi.mock('../../lib/sentry', () => ({ Sentry: { captureMessage: vi.fn() } }));
 vi.mock('../ratelimit', () => ({ checkSentryDedup: vi.fn(async () => true) }));
@@ -271,6 +272,20 @@ describe('the index as a MusicBrainz source', () => {
   it('fails rather than answering "no such artist" while the table is empty', async () => {
     // A null search is a failure, cached for minutes; an empty list would be cached for a day.
     expect(await source().search('Paracosm')).toBeNull();
+  });
+
+  it('names the key a failed search was looking for, so the next timeout can be profiled', async () => {
+    // UNSTREAM-WEB-2W: two mb_index_search statement timeouts (2026-12) whose key nobody
+    // recorded. The report now carries it, so the next one can be run against the index.
+    const failing = musicBrainzIndexSource(() => ({
+      rpc: (async () => ({ data: null, error: { message: 'canceling statement due to statement timeout' } })) as never,
+    }));
+
+    expect(await failing.search('Paracosm')).toBeNull();
+    expect(vi.mocked(Sentry.captureMessage)).toHaveBeenCalledWith('MusicBrainz index read failed', expect.objectContaining({
+      level: 'error',
+      extra: expect.objectContaining({ call: 'mb_index_search', key: 'paracosm' }),
+    }));
   });
 
   it('ranks an exact name first, then performers, then the better-documented, in ws/2 hit shape', async () => {

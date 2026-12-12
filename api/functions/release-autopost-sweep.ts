@@ -51,7 +51,7 @@
 import { addDays, localDate, localInstant, QUEUE_LEAD_MS, queueTimeOn, type PlannedPost, type QueueTime } from './autopost-plan';
 import { AUTOPOST_TAG, CAMPAIGN_TAG, PUSH_AHEAD_HOURS, isDueToPush, planForArtist } from './release-autopost-schedule';
 import { buildCampaignChannelPost, buildChannelPost, imageAltText, imageCredit, isAutopostNetwork, type ChannelPost } from './autopost-channel-post';
-import { findStoredUpload, fitsInstagram, mediaBucketFromEnv, promoteBucketsFromEnv, storeImageFromUrl, type MediaBucket, type PromoteBuckets, type StoredImage } from './autopost-media';
+import { findStoredUpload, fitsInstagram, mediaBucketFromEnv, promoteBucketsFromEnv, scrubSafeSettingNames, storeImageFromUrl, type MediaBucket, type PromoteBuckets, type StoredImage } from './autopost-media';
 import { listAssets, moveLegacyUploads, purgeRemovedAssets, type PromoteAsset } from './promote-assets-db';
 import {
   artistsWithCampaignPostsDue,
@@ -523,10 +523,17 @@ async function handleRequest(): Promise<EndpointResult> {
   // before the split. That can't be missing here when the cards bucket isn't.
   const uploadBuckets = promoteBucketsFromEnv();
   if (!('missing' in uploadBuckets) && uploadBuckets.incomplete && settingsList.length > 0) {
+    // The literal names: Netlify's logs aren't scrubbed. Sentry's event can't hold them — its
+    // secret scrubbing turns them into [Filtered] — so it gets `scrubSafeSettingNames` instead.
+    console.warn('[release-autopost] uploads bucket missing settings:', uploadBuckets.incomplete.join(', '));
     Sentry.captureMessage('[release-autopost] the uploads bucket is only partly configured', {
       level: 'warning',
       tags: { area: 'release-autopost', kind: 'uploads-bucket-incomplete' },
-      extra: { missing: uploadBuckets.incomplete },
+      extra: {
+        // Sentry scrubs the literal names (UNSTREAM-WEB-2T/2V); the legend for these is
+        // SCRUB_SAFE_SETTING_NAMES in autopost-media.ts.
+        missing: scrubSafeSettingNames(uploadBuckets.incomplete),
+      },
     });
   }
 
