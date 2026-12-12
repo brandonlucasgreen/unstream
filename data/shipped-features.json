@@ -145,5 +145,12 @@
     "description": "Sign in to Unstream with Touch ID, Face ID, your phone or a password manager, without typing a password or waiting for an email. Add a passkey in Settings, then choose \"Sign in with a passkey\" next time.",
     "date": "2026-11-01",
     "announced": true
+  },
+  {
+    "id": "audius-acid-nation",
+    "title": "Find artists on Audius and Acid Nation",
+    "description": "Search now checks two more places to buy music straight from artists. On Audius, about 90% of each sale goes to the artist. On Acid Nation, artists keep 100% of every download, vinyl and merch sale.",
+    "date": "2026-12-12",
+    "announced": false
   }
 ]

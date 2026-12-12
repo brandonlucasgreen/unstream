@@ -37,6 +37,8 @@ let platformCatalog: [String: PlatformConfig] = [
     "jamcoop": PlatformConfig(name: "Jam.coop", icon: "guitars", color: "#D97706", searchOnly: false, artistPayoutPercent: "82-85%"),
     "beatport": PlatformConfig(name: "Beatport", icon: "slider.vertical.3", color: "#01FF95", searchOnly: false, artistPayoutPercent: "55-70%"),
     "even": PlatformConfig(name: "EVEN", icon: "music.mic", color: "#000000", searchOnly: false, artistPayoutPercent: "~80%"),
+    "audius": PlatformConfig(name: "Audius", icon: "headphones", color: "#CC0FE0", searchOnly: false, artistPayoutPercent: "~90%"),
+    "acidnation": PlatformConfig(name: "Acid Nation", icon: "flask", color: "#0049FF", searchOnly: false, artistPayoutPercent: "100%"),
     "freegal": PlatformConfig(name: "Freegal", icon: "building.columns", color: "#00A651", searchOnly: false),
     "hoopla": PlatformConfig(name: "Hoopla", icon: "books.vertical", color: "#E31837", searchOnly: false),
     "patreon": PlatformConfig(name: "Patreon", icon: "heart", color: "#FF424D", searchOnly: false, artistPayoutPercent: "86-90%"),
@@ -77,4 +79,4 @@ let platformCatalog: [String: PlatformConfig] = [
 let socialPlatformIds: Set<String> = ["instagram", "facebook", "tiktok", "youtube", "threads", "bluesky", "mastodon", "peertube"]
 
 /// Marketplace platform IDs — storefronts where fans can directly buy/support
-let marketplacePlatformIds: Set<String> = ["bandcamp", "mirlo", "ampwall", "subvert", "qobuz", "beatport", "even", "jamcoop", "discogs", "bandwagon", "bigcartel"]
+let marketplacePlatformIds: Set<String> = ["bandcamp", "mirlo", "ampwall", "subvert", "qobuz", "beatport", "even", "audius", "acidnation", "jamcoop", "discogs", "bandwagon", "bigcartel"]

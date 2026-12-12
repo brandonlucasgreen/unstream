@@ -2,7 +2,7 @@ import { parse } from 'node-html-parser';
 import { Sentry, withSentry } from '../lib/sentry';
 import { findBandcampArtist } from '../search/bandcamp-probe';
 import { cacheGetOrFetch, cachePrefetch, artistCacheKey, type PrefetchedCache } from './cache';
-import { getMergeOverrides, getLinkSuppressions, searchPersistSkipReason } from './db';
+import { getMergeOverrides, getLinkSuppressions, searchPersistSkipReason, findAcidNationArtists } from './db';
 import { requestSearchPersist } from './request-persist';
 import { findStoredArtists } from './stored-artists';
 import { checkSentryDedup } from './ratelimit';
@@ -11,7 +11,7 @@ import { endpoint } from './http/endpoint';
 import { FETCH_USER_AGENT, safeFetch } from './safe-fetch';
 import { getTipsLiveSlugs } from './tips-db';
 import { getFeatureFlag } from './feature-flags';
-import { parseMirloArtistSearch } from './search-parsers';
+import { parseMirloArtistSearch, parseAudiusUserSearch, isStrictNameMatch } from './search-parsers';
 import {
   type SourceId,
   type LatestRelease,
@@ -852,6 +852,88 @@ async function searchEven(query: string, prefetched?: Promise<PrefetchedCache>):
   return coerceNameOnlyCache(data);
 }
 
+/**
+ * Audius's public API answers in 150–600 ms; the default 3 s would let one slow answer hold up
+ * the whole search. A timeout isn't cached as "not on Audius" (fetchFailed).
+ */
+const AUDIUS_TIMEOUT_MS = 2000;
+
+// Search Audius through its public, keyless API (https://docs.audius.org). `app_name` is how
+// Audius attributes API traffic; it is not a credential.
+async function searchAudius(query: string, prefetched?: Promise<PrefetchedCache>): Promise<Map<string, NameOnlyEntry>> {
+  const cacheKey = artistCacheKey('audius', query);
+  // Set when the upstream did not answer. A failure must not be cached as
+  // "this artist isn't on Audius" -- see the shouldCache predicate below.
+  let fetchFailed = false;
+
+  const { data } = await cacheGetOrFetch<[string, NameOnlyEntry | string][]>(
+    cacheKey,
+    async () => {
+      try {
+        const url = `https://api.audius.co/v1/users/search?query=${encodeURIComponent(query)}&app_name=unstream`;
+        const response = await fetchWithTimeout(url, {
+          headers: { 'User-Agent': FETCH_USER_AGENT, Accept: 'application/json' },
+        }, AUDIUS_TIMEOUT_MS);
+        if (!response.ok) {
+          fetchFailed = true;
+          console.error(`Audius search failed: HTTP ${response.status}`);
+          return [];
+        }
+        const json: unknown = await response.json();
+        // An answer without a `data` array isn't "no artists": Audius changed its shape.
+        if (!Array.isArray((json as { data?: unknown })?.data)) {
+          fetchFailed = true;
+          const shouldCapture = await checkSentryDedup('audius:unexpected-shape', 24 * 60 * 60);
+          if (shouldCapture) {
+            Sentry.captureMessage('[Audius] user search answered without a data array', {
+              level: 'warning',
+              tags: { platform: 'audius' },
+            });
+          }
+          return [];
+        }
+        return parseAudiusUserSearch(json, query);
+      } catch (error: unknown) {
+        const err = error as { name?: string; message?: string };
+        fetchFailed = true;
+        if (err.name !== 'AbortError') {
+          console.error('Audius search error:', err.message);
+        }
+        return [];
+      }
+    },
+    PLATFORM_CACHE_TTL,
+    // A failed fetch must not be cached as "artist not on this platform"...
+    () => !fetchFailed,
+    // ...but remember it briefly so an outage doesn't cost every search the timeout.
+    PLATFORM_FAILURE_CACHE_TTL,
+    prefetched,
+  );
+
+  return coerceNameOnlyCache(data);
+}
+
+// Search Acid Nation through our copy of its catalogue (acidnation_artists, refreshed weekly from
+// its sitemap by scripts/acidnation-index-refresh.ts): the site has no search endpoint to ask.
+// A database read, not a fetch, so no Redis cache and no command against the Upstash budget. A
+// failed read throws, so the search lists Acid Nation among the sources that didn't answer.
+async function searchAcidNation(query: string): Promise<Map<string, NameOnlyEntry>> {
+  const queryNorm = normalizeForComparison(query);
+  const rows = await findAcidNationArtists(queryNorm);
+  const results = new Map<string, NameOnlyEntry>();
+  for (const row of rows) {
+    // The exact name or the name plus digits only, never a shorter name the query starts with:
+    // an Acid Nation hit can make a card on its own, and "Big" is not "Big Thief".
+    const isMatch = row.name_norm.startsWith(queryNorm) && isStrictNameMatch(row.name_norm, queryNorm);
+    if (!isMatch || results.has(row.name_norm)) continue;
+    results.set(row.name_norm, {
+      url: `https://acidnation.com/artist/${encodeURIComponent(row.slug)}`,
+      displayName: row.name,
+    });
+  }
+  return results;
+}
+
 // ---------------------------------------------------------------------------
 // Phase 3: Fetch releases & disambiguate
 // ---------------------------------------------------------------------------
@@ -1444,6 +1526,7 @@ async function searchAllPlatforms(
     artistCacheKey('patreon', query),
     artistCacheKey('beatport', query),
     artistCacheKey('even', query),
+    artistCacheKey('audius', query),
     musicBrainzEnrichmentCacheKey(query),
   ]);
 
@@ -1465,7 +1548,7 @@ async function searchAllPlatforms(
       });
 
   // Phase 1: Search all platforms in parallel and aggregate Bandcamp/Mirlo results
-  const [bandcampResults, bandwagonResults, mirloResults, faircampResults, jamcoopResults, patreonResults, ampwallResults, beatportResults, evenResults, musicbrainzResult] = await Promise.allSettled([
+  const [bandcampResults, bandwagonResults, mirloResults, faircampResults, jamcoopResults, patreonResults, ampwallResults, beatportResults, evenResults, audiusResults, acidnationResults, musicbrainzResult] = await Promise.allSettled([
     timer.time('bandcamp', searchBandcamp(query)),
     timer.time('bandwagon', searchBandwagon(query)),
     timer.time('mirlo', searchMirlo(query, prefetched)),
@@ -1475,6 +1558,8 @@ async function searchAllPlatforms(
     timer.time('ampwall', searchAmpwall(query)),
     timer.time('beatport', searchBeatport(query, prefetched)),
     timer.time('even', searchEven(query, prefetched)),
+    timer.time('audius', searchAudius(query, prefetched)),
+    timer.time('acidnation', searchAcidNation(query)),
     mbPromise,
   ]);
 
@@ -1489,6 +1574,8 @@ async function searchAllPlatforms(
     ['ampwall', ampwallResults],
     ['beatport', beatportResults],
     ['even', evenResults],
+    ['audius', audiusResults],
+    ['acidnation', acidnationResults],
     ['musicbrainz', musicbrainzResult],
   ];
   // Sources that didn't answer this search, so an empty answer can say it isn't the whole story.
@@ -1535,6 +1622,8 @@ async function searchAllPlatforms(
     ['patreon', patreonResults.status === 'fulfilled' ? patreonResults.value : new Map()],
     ['beatport', beatportResults.status === 'fulfilled' ? beatportResults.value : new Map()],
     ['even', evenResults.status === 'fulfilled' ? evenResults.value : new Map()],
+    ['audius', audiusResults.status === 'fulfilled' ? audiusResults.value : new Map()],
+    ['acidnation', acidnationResults.status === 'fulfilled' ? acidnationResults.value : new Map()],
   ];
   const nameOnlyMaps = exact
     ? nameOnlyMapsAll.map(([id, m]) => [id, filterNameOnlyMapToExact(m, query)] as [string, Map<string, NameOnlyEntry>])

@@ -41,6 +41,8 @@ export const SOURCE_CONFIG = {
   subvert: { icon: '🌐', name: 'Subvert' },
   beatport: { icon: '🎛️', name: 'Beatport' },
   even: { icon: '🎤', name: 'EVEN' },
+  audius: { icon: '🎶', name: 'Audius' },
+  acidnation: { icon: '🧪', name: 'Acid Nation' },
   hoopla: { icon: '🎧', name: 'Hoopla' },
   freegal: { icon: '🎵', name: 'Freegal' },
 };
@@ -60,6 +62,8 @@ export const PAYOUT_PERCENTAGES = {
   qobuz: '~70%',
   beatport: '55-70%',
   even: '~80%',
+  audius: '~90%',
+  acidnation: '100%',
   // Range, not a flat 85%: 15% fee with a 20p minimum (https://jam.coop/docs/about),
   // so cheap releases pay out less. See api/shared/platform-registry.ts.
   jamcoop: '82-85%',

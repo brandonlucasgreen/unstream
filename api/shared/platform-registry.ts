@@ -119,6 +119,38 @@ export const PLATFORMS: Record<string, PlatformMeta> = {
     payoutPercent: '~80%',
     homepageUrl: 'https://even.biz',
   },
+  audius: {
+    name: 'Audius',
+    color: '#CC0FE0',
+    icon: '🎶',
+    category: 'marketplace',
+    // Sales only: "the network takes a 10% fee while the remaining 90% ... is available to
+    // withdraw instantly" (https://help.audius.co/product/costs-and-fees, 2026-04-30). Streaming
+    // pays in AUDIO token rewards and USDC tips, which have no percentage to state.
+    payoutPercent: '~90%',
+    // Sells downloads and stream access; nothing physical.
+    digitalOnly: true,
+    homepageUrl: 'https://audius.co',
+    // No aiPolicy, on purpose (Brandon, 2026-12-12): Audius's terms don't mention AI, and it
+    // removed its AI-attribution label on 2025-10-27. Absent means "no formal policy", which is
+    // true; docs/specs/audius-acid-nation-integration-spec.md has the research.
+  },
+  acidnation: {
+    name: 'Acid Nation',
+    color: '#0049FF',
+    icon: '🧪',
+    category: 'marketplace',
+    // "You also keep 100% of revenue from digital downloads, vinyl, and merchandise sales"
+    // (help article 72, 2025-06-08). Sales only: the $0.01/stream rate needs the artist's paid
+    // plan, so it lives in the description in sources.ts rather than here.
+    payoutPercent: '100%',
+    // No digitalOnly: Acid Nation presses and ships vinyl.
+    homepageUrl: 'https://acidnation.com',
+    // A help-center FAQ answer, not a standalone policy page, but explicit, public and dated:
+    // "Your content is never used to train AI models" (Brandon accepted it as formal, 2026-12-12).
+    aiPolicy: 'formal',
+    aiPolicyUrl: 'https://hello.acidnation.support/article/72-terms-conditions-of-publishing-music-on-acid-nation',
+  },
   jamcoop: {
     name: 'Jam.coop',
     color: '#D97706',
