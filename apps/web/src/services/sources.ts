@@ -222,7 +222,7 @@ export const sources: Record<SourceId, Source> = {
     // The stream rate lives here, not in artistPayoutPercent: it's paid only to artists on the
     // $10/mo plan, so the headline figure is sales (Brandon, 2026-12-12).
     description: 'Vinyl, downloads and streaming; $0.01 per stream for artists on its paid plan',
-    color: '#B8F000',
+    color: '#0049FF',
     icon: '🧪',
     category: 'marketplace',
     hasEmbed: false,

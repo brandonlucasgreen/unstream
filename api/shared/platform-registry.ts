@@ -137,7 +137,7 @@ export const PLATFORMS: Record<string, PlatformMeta> = {
   },
   acidnation: {
     name: 'Acid Nation',
-    color: '#B8F000',
+    color: '#0049FF',
     icon: '🧪',
     category: 'marketplace',
     // "You also keep 100% of revenue from digital downloads, vinyl, and merchandise sales"
