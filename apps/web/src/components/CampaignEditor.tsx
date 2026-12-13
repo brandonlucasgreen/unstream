@@ -300,7 +300,7 @@ function CampaignPostCard({
               onClick={() => onChange({ imageKey: choice.key })}
               className={`h-10 w-10 overflow-hidden rounded-md border-2 ${post.imageKey === choice.key ? 'border-accent-primary' : 'border-transparent opacity-70 hover:opacity-100'}`}
             >
-              {choice.url ? <img src={choice.url} alt="" className="h-full w-full object-cover" /> : <span className="block h-full w-full bg-bg-secondary" />}
+              {choice.url ? <img src={choice.url} alt="" width="200" height="200" className="h-full w-full object-cover" /> : <span className="block h-full w-full bg-bg-secondary" />}
             </button>
           ))}
           <button

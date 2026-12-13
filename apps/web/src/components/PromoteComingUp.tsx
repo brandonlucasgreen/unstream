@@ -29,7 +29,7 @@ export function ScheduledPostItem({ post, imageFirstTicked, posting }: {
   return (
     <li className="flex gap-3">
       {post.imageUrl ? (
-        <img src={post.imageUrl} alt="" loading="lazy" className="h-14 w-14 shrink-0 rounded object-cover bg-bg-secondary" />
+        <img src={post.imageUrl} alt="" loading="lazy" width="56" height="56" className="h-14 w-14 shrink-0 rounded object-cover bg-bg-secondary" />
       ) : (
         <div className="h-14 w-14 shrink-0 rounded bg-bg-secondary" aria-hidden="true" />
       )}

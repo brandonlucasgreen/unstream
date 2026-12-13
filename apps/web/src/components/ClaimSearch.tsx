@@ -105,7 +105,7 @@ function ClaimRowItem({ row }: { row: ClaimRow }) {
   return (
     <div className="flex items-center gap-3 rounded-xl border border-border bg-bg-card p-3">
       {row.imageUrl ? (
-        <img src={row.imageUrl} alt="" className="w-11 h-11 rounded-lg object-cover shrink-0" loading="lazy" />
+        <img src={row.imageUrl} alt="" width="44" height="44" className="w-11 h-11 rounded-lg object-cover shrink-0" loading="lazy" />
       ) : (
         <div className="w-11 h-11 rounded-lg bg-bg-hover shrink-0" aria-hidden="true" />
       )}
