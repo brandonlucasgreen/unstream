@@ -25,7 +25,7 @@ export function PromoteAssetDetails({ asset, saving, onSave, onClose }: {
         onSave({ credit: credit.trim(), altText: altText.trim() });
       }}
     >
-      <img src={asset.url} alt="" className="h-20 w-20 shrink-0 rounded-md object-cover bg-bg-secondary" />
+      <img src={asset.url} alt="" width="80" height="80" className="h-20 w-20 shrink-0 rounded-md object-cover bg-bg-secondary" />
       <div className="flex-1 space-y-3">
         <div className="space-y-1 text-sm">
           <label htmlFor={`asset-credit-${asset.id}`} className="block font-medium text-text-primary">Credit</label>
