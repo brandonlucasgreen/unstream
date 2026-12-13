@@ -251,7 +251,9 @@ export function ArtistEditPage() {
 
     async function load() {
       try {
-        const response = await fetch(`/api/artist?slug=${encodeURIComponent(slug!)}`);
+        // fresh=1: never the CDN's copy. A stale one shows the edit as unsaved, and saving the
+        // form it filled writes the old values back (2026-12-13).
+        const response = await fetch(`/api/artist?slug=${encodeURIComponent(slug!)}&fresh=1`, { cache: 'no-store' });
         if (!response.ok) {
           dispatch({ type: 'LOAD_DATA', data: { error: 'Artist not found', loading: false } });
           return;

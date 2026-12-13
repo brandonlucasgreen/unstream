@@ -3,8 +3,9 @@
 // The pages that server-render artist and release data set long CDN TTLs (a day for the
 // crawler-only artist page, an hour for release pages, which everyone sees). That is only safe
 // because the writes that change those pages purge them, so this is the counterpart to the
-// `Cache-Tag` headers in api/edge/artist-page-static.ts and api/edge/release-page.ts. Only the
-// release page is actually cached; see the note on CDN_CACHE_CONTROL in artist-page-static.
+// `Cache-Tag` headers in api/edge/artist-page-static.ts and api/edge/release-page.ts, and on the
+// artist reads behind the SPA: `artist-${slug}` on /api/artist, `artist-page-${slug}` on
+// /api/artist-page.
 //
 // Netlify purges by *exact* tag — there are no wildcards — which is why release pages carry a
 // shared `artist-releases-${slug}` tag alongside their own: it's the only way to clear all of one
@@ -13,6 +14,7 @@
 import { getClient } from './db';
 import { cacheDelete } from './cache';
 import { isUrlHostnameAllowed } from './middleware';
+import { Sentry } from '../lib/sentry';
 
 /**
  * The artist directory (`/api/artist-directory`, behind `/artists` and `/known-artists`) is held
@@ -25,34 +27,51 @@ export const ARTIST_DIRECTORY_CLAIMED_KEY = 'artist-directory:claimed';
 /**
  * Fire the purge and report what happened, without ever throwing at the caller.
  *
- * A failed purge means a page serves stale for the rest of its TTL, which is worth a log line but
- * never worth failing an artist's edit over — the write already succeeded by the time we get here.
+ * A failed purge means a page serves stale for the rest of its TTL, which is worth a Sentry event
+ * but never worth failing an artist's edit over — the write already succeeded by the time we get here.
  * No-ops with a warning when the Netlify credentials aren't set, which is the normal state in
  * local dev and tests.
  */
 export async function purgeCacheTags(tags: string[], label: string): Promise<void> {
   if (tags.length === 0) return;
 
-  const purged = await purgeNetlify(tags, label);
-  if (purged === null) {
+  const outcome = await purgeNetlify(tags, label);
+  if (outcome === 'not-configured') {
     console.warn(`[${label}] no CDN purge credentials set, skipping purge for ${tags.join(', ')}`);
     return;
   }
-  console.log(`[${label}] Purged ${purged} cache for ${tags.join(', ')}`);
+  if (outcome === 'purged') console.log(`[${label}] Purged Netlify cache for ${tags.join(', ')}`);
 }
 
 /** Netlify's purge endpoint. Constant, and on ALLOWED_OUTBOUND_HOSTNAMES. */
 const NETLIFY_PURGE_URL = 'https://api.netlify.com/api/v1/purge';
 
-/** Returns the CDN's name when it was asked to purge, or null when it isn't configured. */
-async function purgeNetlify(tags: string[], label: string): Promise<string | null> {
+type PurgeOutcome = 'purged' | 'not-configured' | 'failed';
+
+/**
+ * A purge that fails goes to Sentry, not only the function log. Until 2026-12-13 it was only a
+ * log line, and an expired NETLIFY_API_TOKEN failed every purge unnoticed: artists saved their
+ * profile, reloaded, got the CDN's old copy and concluded the save hadn't worked. Netlify
+ * answers a bad token with 404, not 401. One grouped issue, whichever tags were being purged.
+ */
+function reportPurgeFailure(label: string, tags: string[], detail: string): void {
+  console.error(`[${label}] Netlify purge ${detail} for ${tags.join(', ')}`);
+  Sentry.captureMessage(`Netlify cache purge failed: ${detail}`, {
+    level: 'error',
+    fingerprint: ['netlify-cache-purge-failed'],
+    tags: { subsystem: 'purge-cache', caller: label },
+    extra: { tags },
+  });
+}
+
+async function purgeNetlify(tags: string[], label: string): Promise<PurgeOutcome> {
   const siteId = process.env.NETLIFY_SITE_ID || process.env.SITE_ID;
   const token = process.env.NETLIFY_API_TOKEN;
-  if (!siteId || !token) return null;
+  if (!siteId || !token) return 'not-configured';
 
   if (!isUrlHostnameAllowed(NETLIFY_PURGE_URL)) {
-    console.error(`[${label}] Netlify purge host is not on the outbound allowlist`);
-    return null;
+    reportPurgeFailure(label, tags, 'host is not on the outbound allowlist');
+    return 'failed';
   }
 
   try {
@@ -62,13 +81,13 @@ async function purgeNetlify(tags: string[], label: string): Promise<string | nul
       body: JSON.stringify({ site_id: siteId, cache_tags: tags }),
     });
     if (!response.ok) {
-      console.error(`[${label}] Netlify purge refused (HTTP ${response.status}) for ${tags.join(', ')}`);
-      return null;
+      reportPurgeFailure(label, tags, `refused (HTTP ${response.status})`);
+      return 'failed';
     }
-    return 'Netlify';
+    return 'purged';
   } catch (error) {
-    console.error(`[${label}] Netlify purge failed for ${tags.join(', ')}:`, error);
-    return null;
+    reportPurgeFailure(label, tags, `failed (${error instanceof Error ? error.message : String(error)})`);
+    return 'failed';
   }
 }
 
