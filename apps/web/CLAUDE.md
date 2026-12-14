@@ -48,9 +48,17 @@ The root `CLAUDE.md`, "Reviewing a change", says how Brandon looks at a change. 
 - **Run the server in a Rex tab, not as an agent's background job.** `rex window new Review`, then `rex send` the start command. Claude Code kills background jobs after its time limit (30 minutes by default, two hours at most), and the link dies with them.
 - **From the Claude app, `localhost` is the phone.** Rex forwards a `localhost` link only to a phone attached to Rex (`rex client ls` lists it). When he follows the session from the Claude app's Remote Control instead, forward the server's port (8888 for `npm run dev`, 5173 for `dev:fast`) on the Mac Studio's tailnet address only, in a pane beside the server: `rex forward new -v -L "$(tailscale ip -4):8888:localhost:8888"`, and give him `http://<that address>:8888/<path>`. Vite's host check accepts an IP, so this needs no `allowedHosts` change, and the home Wi-Fi address stays closed. Look the address up each time and **never write it into this public repo**, a commit or a PR; the placeholder above is the form to use.
 
+### Local dev traps
+
+**The empty-value shadow.** A key present but blank in `.env` overrides the real value from the Netlify site settings, logged as `Ignored project settings env var: X`. **Delete a key from `.env` rather than leaving it blank**, and check the startup log's `Injected project settings env vars` list — a key you need belongs there, not in an `Ignored` line. Three blank keys are why local auth never worked until 2026-08-15.
+
 ## Tests
 
 Where the suites live and what CI runs is in the root `CLAUDE.md`, "Testing". For the tests here: Default environment is `node` — add `// @vitest-environment jsdom` atop a `.tsx` test needing a DOM. Both alias `src` → `apps/web/src`.
+
+`npm run lint` is *not* in `verify` yet. The 2026-11-16 cleanup took ESLint from 90 errors to 14, all in `apps/web/src/` and all React Compiler rules: 13 `react-hooks/set-state-in-effect` and one `react-hooks/immutability` (`ArtistEditPage`). Fixing those changes when a component renders or what it holds in state, so each needs a look in a browser, not a mechanical edit. Until they're cleared lint stays advisory: run it after touching `apps/web`, don't add to the 14, and when it exits 0 add it to `verify`. Two habits keep the rest clean: a component file exports only components (helpers go in a `<Component>Utils.ts` beside it, like `ResultCardUtils.ts`; hooks in `src/hooks/`), and an `eslint-disable` goes on the one line it excuses, with the reason on that line.
+
+The root `vitest.config.ts` covers both trees so `npx vitest` works from the repo root; `apps/web/vitest.config.ts` covers the web tree.
 
 ## Feature flags: the server decides, everywhere
 

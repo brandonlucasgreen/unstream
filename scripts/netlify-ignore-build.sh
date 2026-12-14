@@ -40,6 +40,7 @@ IGNORED_PREFIXES=(
   "apps/extension/"
   "supabase/"
   ".github/"
+  ".maki/"       # agent guardrails: permissions, hooks, commands — nothing Netlify reads
   "README.md"
 )
 

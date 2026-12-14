@@ -4,7 +4,7 @@
 
 Unstream helps music listeners find their favorite artists on alternative platforms outside streaming, so they can support artists directly. It searches 17+ platforms (Bandcamp, Mirlo, Ampwall, Subvert, Beatport, Faircamp, Jam.coop, Patreon, etc.) and shows verified links grouped by category with artist payout percentages. On Bandcamp Fridays, results highlight the platforms that pay artists 100%. Runs at [unstream.stream](https://unstream.stream).
 
-**This file is the short rulebook every session loads**: the rules that apply to any change, the commands, and a map. The detail for each area lives in a `CLAUDE.md` inside the directory it governs. Claude Code loads one of those only when it first reads a file in that directory, so **a session that starts at the repo root has not seen them: open the area's file (see "Where things are") before you plan or change anything there.** Keep the split: a rule that only matters in one directory goes in that directory's file, and this file stays under 25 KB.
+**This file is the short rulebook every session loads**: the rules that apply to any change, the commands, and a map. The detail for each area lives in a `CLAUDE.md` inside the directory it governs. Maki loads one on the first read in that directory (Claude Code on first file access), so **a session that starts at the repo root has not seen them: open the area's file (see "Where things are") before you plan or change anything there.** Keep the split: a rule that only matters in one directory goes in that directory's file, and this file stays under 25 KB.
 
 **`docs/engineering-history.md` holds the evidence behind the rules in this file** — the measurements, incidents and abandoned approaches that produced them. Read it before changing a rule, or when one looks arbitrary. It covers the rules in the nested files too.
 
@@ -45,6 +45,7 @@ Only the non-obvious parts; `ls` covers the rest.
 | `apps/extension/` — the MV3 extension | `apps/extension/CLAUDE.md` | Its copies of shared logic, packaging |
 | `scripts/`, `data/` | `scripts/CLAUDE.md` | Build order, which pushes deploy, social posts, the Dispatch archive, no digest |
 | `supabase/` | `supabase/CLAUDE.md` | How migrations deploy, the dry run, backups, plan and provider decisions |
+| `.maki/` | `.maki/permissions.toml`, `.maki/init.lua` | Maki guardrails: denied commands, commit/push approval, immutable migrations, `npm run verify` before a turn ends. Needs `maki trust add` for the hooks |
 
 **`docs/`** — `engineering-history.md`, `specs/`, `postmortems/`, `openapi.yaml`. **`netlify.toml`** — edge routes, `/api/*` redirects, headers/CSP.
 
@@ -98,71 +99,35 @@ Work on a branch and open a pull request; never commit straight to `main`.
 
 ## Deployment
 
-Pushes to `main` trigger Netlify builds (`npm run build`). Functions deploy from `api/functions/`, edge functions from `api/edge/`; edge routes, `/api/*` redirects and headers/CSP live in `netlify.toml`.
+Pushes to `main` trigger Netlify builds (`npm run build`); functions deploy from `api/functions/`, edge from `api/edge/`; routes, redirects, headers/CSP are in `netlify.toml`.
 
-**Not every push deploys.** `netlify.toml`'s `ignore` setting runs `scripts/netlify-ignore-build.sh`, which cancels the build when a push touches only paths Netlify never publishes — `apps/mac/`, `apps/extension/`, `supabase/`, `docs/`, `.github/`, `README.md`, `CLAUDE.md`. A nested `CLAUDE.md` counts too, unless it sits under `apps/web/public/` or `data/`. The script's own rules (its inverted exit code, why `data/` and `scripts/` always deploy) are in `scripts/CLAUDE.md`, "Which pushes deploy".
+**Not every push deploys.** `scripts/netlify-ignore-build.sh` cancels a push that touches only unpublished paths (`apps/mac/`, `apps/extension/`, `supabase/`, `docs/`, `.github/`, `README.md`, `CLAUDE.md`; nested `CLAUDE.md` too, unless under `apps/web/public/` or `data/`). **Deploy Previews are opt-in:** `scripts/netlify-ignore-preview.sh` cancels unless the PR head commit contains `[preview]`, so add it only when Brandon asks for a preview. The script rules and the full CI/QA workflow list are in `scripts/CLAUDE.md`, "Which pushes deploy" and "Workflows".
 
-**Deploy Previews are opt-in, and only on Brandon's word.** `[context.deploy-preview]` runs `scripts/netlify-ignore-preview.sh`, which cancels the preview unless the PR's head commit message contains `[preview]`, so a PR normally gets no preview URL and its Netlify checks don't run (configuration, not breakage; #451 did it to save build minutes). Add the marker only when he asks for a preview, or when the check needs a public URL, such as a link for someone off his tailnet. Otherwise he reviews through Rex: "Reviewing a change", below. A preview runs the real functions against **production** Supabase, like `npm run dev`.
+## Local dev
 
-GitHub Actions: `ci.yml` (typecheck + both suites — the gate that used to live in the Netlify build — plus `deno check` on the edge functions as its own job) · `qa.yml` (a11y, perf and security passes on every PR; `scripts/CLAUDE.md`, "QA passes") · `supabase-migrate.yml` · `schedule-social-posts.yml` (weekly, committed back) · `semantic-revert-check.yml` (runs `scripts/semantic-revert-check.py` to flag changes that quietly undo earlier fixes — take it seriously; bug loops in `docs/postmortems/UNS-100-bifurcation-retro.md`) · `upstash-keepalive.yml` · `recatalog-sweep.yml` (every 12h) · `db-backup.yml` (nightly encrypted backup to R2, see Database / migrations) · `mb-index-refresh.yml` (Wed/Sat MusicBrainz index reload; `api/functions/CLAUDE.md`) · `acidnation-index-refresh.yml` (Tuesday Acid Nation catalogue reload) · `mac-build.yml` (compiles the Apple app and runs XCTest on `apps/mac/` changes; never signs or uploads) · `analytics-recap.yml` (daily; sends the artist recap every four weeks, one bucket a week, from 2027-01-04). ("Database / migrations" is in `supabase/CLAUDE.md`.)
+**Use `npm run dev` by default** — the only real backend before merging. It reads and writes **production** Supabase and can send real email, so writes are real; cataloguing stays off. `dev:fast` is CSS/layout only.
 
-## Local dev: the full stack, and the fast shim
+Four traps produce a *silently wrong* result, not an error: the empty-value `.env` shadow (`apps/web/CLAUDE.md`, "Local dev traps"); worktrees serving the main checkout's functions unless you pass `--functions` (`api/CLAUDE.md`, "Running `npm run dev` from a worktree"); and two `dev:fast` traps (`apps/web/CLAUDE.md`, "`dev:fast` and the shim"). `npm run dev` rewrites `deno.lock`; restore it with `git checkout -- deno.lock` before committing.
 
-**Use `npm run dev` — the real one — by default.** It is the *only* way to exercise the real backend before merging, because Deploy Previews are opt-in per push (see Deployment); treat a gap in it as a real gap.
-
-**It reads and writes PRODUCTION Supabase.** `netlify dev` injects the live site's environment, so functions hold `SUPABASE_SERVICE_KEY` and bypass RLS as production does. Reads are free; **writes are real** — saving an artist, claiming a profile or changing settings mutates production rows, and `RESEND_API_KEY` / `BUTTONDOWN_API_KEY` mean notification paths can send real email. Cataloguing is the one thing that stays off; don't "fix" that.
-
-`dev:fast` is for pure CSS/layout iteration. Anything touching data, auth, an API response, SEO markup or routing needs `npm run dev`. The side-by-side comparison is in `apps/web/CLAUDE.md`.
-
-Four traps, all producing a *silently wrong* result rather than an error: one here, one about worktrees in `api/CLAUDE.md`, two for `dev:fast` in `apps/web/CLAUDE.md`.
-
-- **The empty-value shadow.** A key present but blank in `.env` overrides the real value from the Netlify site settings, logged as `Ignored project settings env var: X`. **Delete a key from `.env` rather than leaving it blank**, and check the startup log's `Injected project settings env vars` list — a key you need belongs there, not in an `Ignored` line. Three blank keys are why local auth never worked until 2026-08-15.
-- **In a worktree, `npm run dev` serves the main checkout's functions and edge functions** unless you pass `--functions`: `api/CLAUDE.md`, "Running `npm run dev` from a worktree". A worktree also needs `.netlify/state.json` and `.env` copied from the main checkout (both gitignored).
-
-`npm run dev` rewrites `deno.lock`; `git checkout -- deno.lock` before committing, same habit as the generated feed XML.
-
-### Reviewing a change: Rex, not a Deploy Preview
-
-Brandon reviews on the Mac Studio's dev server through Rex: its phone app opens a `localhost` link printed on the Mac Studio, through a port forward. When a change is ready to look at, or he asks to see it, start `npm run dev` in a Rex tab (in a worktree, mind `--functions` above), then give him the full page address as plain text, e.g. `http://localhost:8888/a/<slug>`, and say what to check. Leave it running until he's done. Following from the Claude app instead, signing in, port clashes and `allowedHosts`: `apps/web/CLAUDE.md`, "Reviewing through Rex".
+Brandon reviews through Rex; the setup and its failure modes are in `apps/web/CLAUDE.md`, "Reviewing through Rex".
 
 ## Testing
 
-Vitest, in three places:
-
-- `apps/web/tests/unit/` — component and pure-logic tests. Run in CI.
-- `apps/web/tests/integration/` — search accuracy against live APIs (`tests/fixtures/expected-results.json`). Separate; not in CI.
-- `api/functions/__tests__/` — function tests (cache behavior, probe cache coverage, XSS defense, the `me-*` endpoints). In CI via `npm run test:api`.
-
-`npm run verify` runs the CI gate locally. `npm run lint` is *not* in it yet. The 2026-11-16 cleanup took ESLint from 90 errors to 14, all in `apps/web/src/` and all React Compiler rules: 13 `react-hooks/set-state-in-effect` and one `react-hooks/immutability` (`ArtistEditPage`). Fixing those changes when a component renders or what it holds in state, so each needs a look in a browser, not a mechanical edit. Until they're cleared lint stays advisory: run it after touching `apps/web`, don't add to the 14, and when it exits 0 add it to `verify`. Two habits keep the rest clean: a component file exports only components (helpers go in a `<Component>Utils.ts` beside it, like `ResultCardUtils.ts`; hooks in `src/hooks/`), and an `eslint-disable` goes on the one line it excuses, with the reason on that line.
-
-The root `vitest.config.ts` covers both trees so `npx vitest` works from the repo root; `apps/web/vitest.config.ts` covers the web tree.
+Vitest in three places: `apps/web/tests/unit/` (CI), `apps/web/tests/integration/` (live APIs; not CI), and `api/functions/__tests__/` (CI via `npm run test:api`). `npm run verify` is the local CI gate; `npm run lint` is still advisory. Details, including the 14 React Compiler lint errors and the `vitest.config.ts` split: `apps/web/CLAUDE.md`, "Tests".
 
 ## Database changes
 
-The schema is the migrations in `supabase/migrations/`; `supabase/CLAUDE.md` covers how they deploy, the dry run and backups. These rules apply wherever a change starts.
+The schema is `supabase/migrations/`; deployment, the dry run and backups are in `supabase/CLAUDE.md`. Write changes as new files — filename order is what Supabase applies — and **never edit a historical migration**.
 
-Changes ship as new files there (e.g. `20260726120000_bandcamp-slug-probes.sql`), and **filename order is what Supabase applies**. Don't edit historical migrations.
+Every new table or column ships with RLS policies, `IF NOT EXISTS` / `DROP ... IF EXISTS` guards where the statement allows them, and comments explaining the change. Server-only tables enable RLS with **no** policies (the service-role client bypasses it, anon gets nothing) and say so in a comment.
 
-When adding a table or column: new migration, RLS policies included, `IF NOT EXISTS` / `DROP ... IF EXISTS` guards for idempotency, comments explaining the change. Server-only tables (like `bandcamp_slug_probes`) enable RLS with *no* policies — the service-role client bypasses RLS, anon gets nothing — and should say so in a comment so the missing policies don't read as an oversight.
-
-**Applying a migration to production from an unmerged branch poisons every later migration.** `supabase db push` aborts *before applying anything* when production has a version missing locally, so one migration left on an unmerged branch silently blocks everybody's migrations on `main` — it happened, and took release alerts down for 30 hours. If you run the workflow by hand from a branch, merge it promptly and **check the workflow went green**; the failure is loud in Actions and invisible everywhere else.
+**Never apply a migration to production from an unmerged branch.** `supabase db push` aborts before applying anything when production has a version missing locally, so one unmerged migration blocks every later migration on `main` — it happened and took release alerts down for 30 hours. If you run the workflow by hand, merge promptly and check it went green.
 
 ## Cloudflare Workers: tried and removed (2026-10-23)
 
-The whole site was ported to a Cloudflare Worker (#653, #663) and then removed, because Bandcamp
-challenges every page request from a Worker: no Bandcamp discovery, card data or catalogue
-(`docs/specs/bandcamp-from-workers.md`). **Unstream stays on Netlify's legacy plan; don't propose
-moving to Workers.** If Netlify ends that plan, or Bandcamp starts challenging Netlify, follow
-`docs/specs/hosting-contingency-plans.md`. It also says what carries over from the port, now in
-git history. A few things from the port stay, because they hold on Netlify too:
+The site was ported to a Worker and removed: Bandcamp challenges every Worker request, which takes out discovery, card data and the catalogue (`docs/specs/hosting-contingency-plans.md`). **Unstream stays on Netlify's legacy plan; don't propose moving the site.** If Netlify ends it, or Bandcamp starts challenging Netlify, follow that spec. Database hosting plans are in `supabase/CLAUDE.md`, "Plan and provider decisions".
 
-- `edgeEnv()` and `CDN-Cache-Control`: `api/edge/CLAUDE.md`.
-- A live Stripe key under `npm run dev` switches tips off: `api/functions/CLAUDE.md`, "Artist patronage (tips)".
-- Netlify keeps secret-flagged env vars write-only: `supabase/CLAUDE.md`, "Plan and provider decisions".
-
-**One small Worker is back on purpose (2026-12-04): `workers/custom-domains`**, for the artist plan's custom domains (`docs/specs/artist-plan-spec.md`). It serves only artists' own hostnames through Cloudflare for SaaS, and only proxies, rewrites or redirects unstream.stream's own responses, so every Bandcamp request still leaves from Netlify. It is not a step toward moving the site; keep it that thin. Deployed by hand (`workers/custom-domains/README.md`), outside `npm run verify`.
-
-Where the database is hosted, and the written plans for moving it or the app, are in `supabase/CLAUDE.md`, "Plan and provider decisions". Read it before proposing any hosting or provider change.
+`workers/custom-domains` is back on purpose (2026-12-04) for artist-plan custom domains: it serves only artists' hostnames through Cloudflare for SaaS and proxies, rewrites or redirects unstream's own responses, so every Bandcamp request still leaves from Netlify. Keep it that thin; it deploys by hand (`workers/custom-domains/README.md`) and is outside `npm run verify`.
 
 ## MCP first
 

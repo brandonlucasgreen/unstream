@@ -16,7 +16,11 @@ The order `npm run build` runs things in is in the root `CLAUDE.md`, under "Comm
 
 **Its exit code is inverted: 0 cancels, 1 builds**, and every branch defaults to deploying, because a skipped deploy leaves production silently stale. `data/` and `scripts/` are deliberately absent, since `data/` is copied into `dist/` and `scripts/` generates the manifests, feeds and sitemap — so if you add a path whose contents reach the built site, check it isn't shadowed.
 
-A `CLAUDE.md` counts as never published wherever it sits, except under `apps/web/public/` and `data/`, which the build copies to the live site whole.
+A `CLAUDE.md` counts as never published wherever it sits, except under `apps/web/public/` and `data/`, which the build copies to the live site whole. `.maki/` (the agent guardrails) is in the same category: Netlify never reads it.
+
+## Workflows (GitHub Actions)
+
+`ci.yml` (typecheck + both suites — the gate that used to live in the Netlify build — plus `deno check` on the edge functions as its own job) · `qa.yml` (a11y, perf and security passes on every PR; "QA passes", above) · `supabase-migrate.yml` · `schedule-social-posts.yml` (weekly, committed back) · `semantic-revert-check.yml` (runs `scripts/semantic-revert-check.py` to flag changes that quietly undo earlier fixes — take it seriously; bug loops in `docs/postmortems/UNS-100-bifurcation-retro.md`) · `upstash-keepalive.yml` · `recatalog-sweep.yml` (every 12h) · `db-backup.yml` (nightly encrypted backup to R2, see Database / migrations) · `mb-index-refresh.yml` (Wed/Sat MusicBrainz index reload; `api/functions/CLAUDE.md`) · `acidnation-index-refresh.yml` (Tuesday Acid Nation catalogue reload) · `mac-build.yml` (compiles the Apple app and runs XCTest on `apps/mac/` changes; never signs or uploads) · `analytics-recap.yml` (daily; sends the artist recap every four weeks, one bucket a week, from 2027-01-04). ("Database / migrations" is in `supabase/CLAUDE.md`.)
 
 ## QA passes (`scripts/qa/`, run on every PR)
 
