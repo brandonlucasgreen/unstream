@@ -394,38 +394,46 @@ async function searchMirlo(query: string, prefetched?: Promise<PrefetchedCache>)
   return data;
 }
 
-// Faircamp webring directory cache
-let faircampDirectoryCache: Record<string, { title: string; artists: string[]; description: string }> | null = null;
-let faircampCacheTime = 0;
-const FAIRCAMP_CACHE_TTL = 10 * 60 * 1000;
+// The Faircamp webring and Jam.coop directories are constant payloads behind every search, but
+// they used to live only in module scope — so every freshly recycled function container paid
+// the whole directory fetch (5s timeout) before Phase 1 could answer. They now ride the same
+// Redis prefetch MGET the cached platforms do (see searchAllPlatforms), which costs no extra
+// command. Only an answer the directory DID give is cached; a failure is remembered for a
+// minute (failureTtlSeconds) so a down directory costs one slow search per minute, the
+// middle ground cache.ts documents.
+const DIRECTORY_CACHE_TTL = 30 * 60; // matches PLATFORM_CACHE_TTL: same staleness window as every other cached platform
+const DIRECTORY_FAILURE_TTL = 60;
+const FAIRCAMP_DIRECTORY_KEY = 'directory:faircamp';
+type FaircampDirectory = Record<string, { title: string; artists: string[]; description: string }>;
 
-async function getFaircampDirectory(): Promise<Record<string, { title: string; artists: string[]; description: string }>> {
-  const now = Date.now();
-  if (faircampDirectoryCache && (now - faircampCacheTime) < FAIRCAMP_CACHE_TTL) {
-    return faircampDirectoryCache;
-  }
-
-  try {
-    const response = await fetchWithTimeout('https://faircamp.webr.ing/directory.json', {}, 5000);
-    if (!response.ok) {
-      return faircampDirectoryCache || {};
-    }
-    faircampDirectoryCache = await response.json() as Record<string, { title: string; artists: string[]; description: string }>;
-    faircampCacheTime = now;
-    return faircampDirectoryCache;
-  } catch (error: unknown) {
-    const err = error as { message?: string };
-    console.error('Faircamp directory fetch error:', err.message);
-    return faircampDirectoryCache || {};
-  }
+async function getFaircampDirectory(prefetched: Promise<PrefetchedCache>): Promise<FaircampDirectory> {
+  const { data } = await cacheGetOrFetch<{ ok: true; directory: FaircampDirectory } | { ok: false }>(
+    FAIRCAMP_DIRECTORY_KEY,
+    async () => {
+      try {
+        const response = await fetchWithTimeout('https://faircamp.webr.ing/directory.json', {}, 5000);
+        if (!response.ok) return { ok: false };
+        return { ok: true, directory: await response.json() as FaircampDirectory };
+      } catch (error: unknown) {
+        const err = error as { message?: string };
+        console.error('Faircamp directory fetch error:', err.message);
+        return { ok: false };
+      }
+    },
+    DIRECTORY_CACHE_TTL,
+    result => result.ok,
+    DIRECTORY_FAILURE_TTL,
+    prefetched,
+  );
+  return data.ok ? data.directory : {};
 }
 
-async function searchFaircamp(query: string): Promise<Map<string, NameOnlyEntry>> {
+async function searchFaircamp(query: string, prefetched: Promise<PrefetchedCache>): Promise<Map<string, NameOnlyEntry>> {
   const results = new Map<string, NameOnlyEntry>();
   const queryLower = query.toLowerCase();
 
   try {
-    const directory = await getFaircampDirectory();
+    const directory = await getFaircampDirectory(prefetched);
 
     for (const [domain, info] of Object.entries(directory)) {
       for (const artist of info.artists || []) {
@@ -446,7 +454,31 @@ async function searchFaircamp(query: string): Promise<Map<string, NameOnlyEntry>
 
 // Scrape release titles from a Faircamp artist page
 // Faircamp sites use a consistent static HTML structure: div.release > a (second <a> is the title)
+//
+// Memoized in-process for 10 minutes: the same artist-run server was re-fetched on every search
+// that reached a Faircamp-matching branch, and concurrent searches now share one in-flight
+// request instead of stacking their own. Only a page the site ANSWERED is memoized — a failed
+// fetch (non-ok, timeout, network error) returns [] with no memo entry, because a failed fetch
+// is not "no releases" ("never cache uncertainty"); the next search tries again.
+const FAIRCAMP_TITLES_TTL = 10 * 60 * 1000;
+const FAIRCAMP_TITLES_MAX = 200;
+const faircampTitlesCache = new Map<string, { titles: string[]; at: number }>();
+const faircampTitlesInFlight = new Map<string, Promise<string[]>>();
+
 async function getFaircampReleaseTitles(url: string): Promise<string[]> {
+  const memo = faircampTitlesCache.get(url);
+  if (memo && Date.now() - memo.at < FAIRCAMP_TITLES_TTL) return memo.titles;
+
+  // Concurrent requests for the same URL join the one in-flight fetch rather than stacking.
+  const inFlight = faircampTitlesInFlight.get(url);
+  if (inFlight) return inFlight;
+
+  const pending = fetchFaircampReleaseTitles(url).finally(() => faircampTitlesInFlight.delete(url));
+  faircampTitlesInFlight.set(url, pending);
+  return pending;
+}
+
+async function fetchFaircampReleaseTitles(url: string): Promise<string[]> {
   try {
     // Domains come from the third-party Faircamp webring directory, so this goes through
     // safeFetch: a listed domain that resolves into private space is refused.
@@ -469,9 +501,15 @@ async function getFaircampReleaseTitles(url: string): Promise<string[]> {
       }
     }
 
+    // The page answered, so the parse — titles or none — is cacheable.
     if (titles.length > 0) {
       console.log(`[Faircamp] Found ${titles.length} releases at ${url}`);
     }
+    if (faircampTitlesCache.size >= FAIRCAMP_TITLES_MAX) {
+      const oldest = faircampTitlesCache.keys().next().value;
+      if (oldest !== undefined) faircampTitlesCache.delete(oldest);
+    }
+    faircampTitlesCache.set(url, { titles, at: Date.now() });
     return titles;
   } catch (error: unknown) {
     const err = error as { name?: string; message?: string };
@@ -482,69 +520,68 @@ async function getFaircampReleaseTitles(url: string): Promise<string[]> {
   }
 }
 
-// Jam.coop artist directory cache
-let jamcoopDirectoryCache: Map<string, { name: string; url: string }> | null = null;
-let jamcoopCacheTime = 0;
-const JAMCOOP_CACHE_TTL = 10 * 60 * 1000; // 10 minutes
+const JAMCOOP_DIRECTORY_KEY = 'directory:jamcoop';
+type JamcoopEntry = { name: string; url: string };
 
-async function getJamcoopDirectory(): Promise<Map<string, { name: string; url: string }>> {
-  const now = Date.now();
-  if (jamcoopDirectoryCache && (now - jamcoopCacheTime) < JAMCOOP_CACHE_TTL) {
-    return jamcoopDirectoryCache;
-  }
+async function getJamcoopDirectory(prefetched: Promise<PrefetchedCache>): Promise<Map<string, JamcoopEntry>> {
+  const { data } = await cacheGetOrFetch<{ ok: true; entries: [string, JamcoopEntry][] } | { ok: false }>(
+    JAMCOOP_DIRECTORY_KEY,
+    async () => {
+      try {
+        const response = await fetchWithTimeout('https://jam.coop/artists', {
+          headers: {
+            'User-Agent': FETCH_USER_AGENT,
+          },
+        }, 5000);
 
-  try {
-    const response = await fetchWithTimeout('https://jam.coop/artists', {
-      headers: {
-        'User-Agent': FETCH_USER_AGENT,
-      },
-    }, 5000);
+        if (!response.ok) return { ok: false };
 
-    if (!response.ok) {
-      return jamcoopDirectoryCache || new Map();
-    }
+        const html = await response.text();
+        const root = parse(html);
+        const directory = new Map<string, JamcoopEntry>();
 
-    const html = await response.text();
-    const root = parse(html);
-    const directory = new Map<string, { name: string; url: string }>();
+        // Find all artist links - they follow pattern /artists/[slug]
+        const artistLinks = root.querySelectorAll('a[href^="/artists/"]');
 
-    // Find all artist links - they follow pattern /artists/[slug]
-    const artistLinks = root.querySelectorAll('a[href^="/artists/"]');
+        for (const link of artistLinks) {
+          const href = link.getAttribute('href');
+          if (!href || href === '/artists') continue;
 
-    for (const link of artistLinks) {
-      const href = link.getAttribute('href');
-      if (!href || href === '/artists') continue;
+          // Get artist name from link text (may need to clean up whitespace)
+          const name = link.textContent?.trim();
+          if (!name) continue;
 
-      // Get artist name from link text (may need to clean up whitespace)
-      const name = link.textContent?.trim();
-      if (!name) continue;
+          const normalizedName = normalizeForComparison(name);
+          if (normalizedName && !directory.has(normalizedName)) {
+            directory.set(normalizedName, {
+              name,
+              url: `https://jam.coop${href}`,
+            });
+          }
+        }
 
-      const normalizedName = normalizeForComparison(name);
-      if (normalizedName && !directory.has(normalizedName)) {
-        directory.set(normalizedName, {
-          name,
-          url: `https://jam.coop${href}`,
-        });
+        console.log(`[Jam.coop] Parsed ${directory.size} artists`);
+        return { ok: true, entries: [...directory.entries()] };
+      } catch (error: unknown) {
+        const err = error as { message?: string };
+        console.error('Jam.coop directory fetch error:', err.message);
+        return { ok: false };
       }
-    }
-
-    jamcoopDirectoryCache = directory;
-    jamcoopCacheTime = now;
-    console.log(`[Jam.coop] Cached ${directory.size} artists`);
-    return directory;
-  } catch (error: unknown) {
-    const err = error as { message?: string };
-    console.error('Jam.coop directory fetch error:', err.message);
-    return jamcoopDirectoryCache || new Map();
-  }
+    },
+    DIRECTORY_CACHE_TTL,
+    result => result.ok,
+    DIRECTORY_FAILURE_TTL,
+    prefetched,
+  );
+  return data.ok ? new Map(data.entries) : new Map();
 }
 
-async function searchJamcoop(query: string): Promise<Map<string, NameOnlyEntry>> {
+async function searchJamcoop(query: string, prefetched: Promise<PrefetchedCache>): Promise<Map<string, NameOnlyEntry>> {
   const results = new Map<string, NameOnlyEntry>();
   const queryNormalized = normalizeForComparison(query);
 
   try {
-    const directory = await getJamcoopDirectory();
+    const directory = await getJamcoopDirectory(prefetched);
 
     for (const [normalizedName, artist] of directory) {
       // Exact match or close match (query contains name or name contains query)
@@ -1000,6 +1037,38 @@ async function attachNameOnlyPlatforms(
     }
   }
 
+  // Step 1.5: Faircamp title fetches gate the two slowest branches below, and they used to run
+  // one name group at a time — serially, up to 4s each, with no shared deadline (Phase 3 wraps
+  // its Bandcamp fetches in one 4s race; this loop had nothing). Whether a group needs its
+  // Faircamp titles is decidable from `merged` alone, so decide it for every group up front and
+  // start those fetches now: they share one 4s window instead of stacking, and the loop below
+  // awaits the results in its original order. A group this misjudges (an earlier group pushed a
+  // new same-name result, changing its matching) fetches inline like before — the decision logic
+  // below always runs on live state, so only the fetch starts early, never a conclusion.
+  const faircampTitlesPromises = new Map<string, Promise<string[]>>();
+  for (const [normalizedName, platforms] of groupedByName) {
+    let matching = merged.filter(
+      r => r.type === 'artist' && normalizeForComparison(r.name) === normalizedName
+    );
+    if (matching.length === 0) {
+      const displayName = displayNames.get(normalizedName);
+      if (displayName) {
+        matching = merged.filter(
+          r => r.type === 'artist' && namesEqualIgnoringArticles(r.name, displayName)
+        );
+      }
+    }
+    if (matching.length === 1) continue; // unambiguous — the loop attaches without a fetch
+    const toAttach = platforms.filter(
+      p => !matching.some(r => r.platforms.some(rp => rp.sourceId === p.sourceId))
+    );
+    if (matching.length === 0 && !toAttach.some(p => CURATED_PLATFORMS.has(p.sourceId))) continue;
+    const faircampEntry = toAttach.find(p => p.sourceId === 'faircamp');
+    if (faircampEntry && !faircampTitlesPromises.has(faircampEntry.url)) {
+      faircampTitlesPromises.set(faircampEntry.url, getFaircampReleaseTitles(faircampEntry.url));
+    }
+  }
+
   // Step 2: For each artist name group, attach or create a new result
   for (const [normalizedName, platforms] of groupedByName) {
     let matching = merged.filter(
@@ -1056,7 +1125,7 @@ async function attachNameOnlyPlatforms(
 
       // If we have Faircamp, fetch releases to seed the result
       if (faircampEntry) {
-        const titles = await getFaircampReleaseTitles(faircampEntry.url);
+        const titles = await (faircampTitlesPromises.get(faircampEntry.url) ?? getFaircampReleaseTitles(faircampEntry.url));
         if (titles.length > 0) {
           const fcPlatform = newResult.platforms.find(p => p.sourceId === 'faircamp');
           if (fcPlatform) fcPlatform.allReleaseTitles = titles;
@@ -1076,7 +1145,7 @@ async function attachNameOnlyPlatforms(
     let faircampTitles: string[] = [];
 
     if (faircampPlatform) {
-      faircampTitles = await getFaircampReleaseTitles(faircampPlatform.url);
+      faircampTitles = await (faircampTitlesPromises.get(faircampPlatform.url) ?? getFaircampReleaseTitles(faircampPlatform.url));
     }
 
     if (faircampTitles.length > 0) {
@@ -1518,9 +1587,9 @@ async function searchAllPlatforms(
   // below still own their own TTLs, shouldCache predicates and write-backs — only the read is
   // shared.
   //
-  // Deliberately not awaited: the platforms with no cache (Bandcamp, Bandwagon, Faircamp,
-  // Jam.coop) would otherwise all start a round trip later than they do today, paying latency
-  // for a saving they have no part in. cacheGetOrFetch awaits this promise itself.
+  // Deliberately not awaited: the platforms with no cached lookup (Bandcamp, Bandwagon) would
+  // otherwise all start a round trip later than they do today, paying latency for a saving
+  // they have no part in. cacheGetOrFetch awaits this promise itself.
   const prefetched = cachePrefetch([
     artistCacheKey('mirlo', query),
     artistCacheKey('patreon', query),
@@ -1528,6 +1597,10 @@ async function searchAllPlatforms(
     artistCacheKey('even', query),
     artistCacheKey('audius', query),
     musicBrainzEnrichmentCacheKey(query),
+    // Constants the fan-out needs rather than per-query keys: the Faircamp and Jam.coop
+    // directories ride this same MGET, protecting a real per-search fetch at no extra command.
+    FAIRCAMP_DIRECTORY_KEY,
+    JAMCOOP_DIRECTORY_KEY,
   ]);
 
   // MusicBrainz enrichment is the slowest leg by far on a cache miss — a search, a 1.1s
@@ -1552,8 +1625,8 @@ async function searchAllPlatforms(
     timer.time('bandcamp', searchBandcamp(query)),
     timer.time('bandwagon', searchBandwagon(query)),
     timer.time('mirlo', searchMirlo(query, prefetched)),
-    timer.time('faircamp', searchFaircamp(query)),
-    timer.time('jamcoop', searchJamcoop(query)),
+    timer.time('faircamp', searchFaircamp(query, prefetched)),
+    timer.time('jamcoop', searchJamcoop(query, prefetched)),
     timer.time('patreon', searchPatreon(query, prefetched)),
     timer.time('ampwall', searchAmpwall(query)),
     timer.time('beatport', searchBeatport(query, prefetched)),

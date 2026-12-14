@@ -12,6 +12,7 @@ import {
 } from "../shared/page-sections.ts";
 import { leadingOfferSummary, orderedSourcePlatforms, formatReleaseDate, releaseTypeLabel } from "../shared/release-display.ts";
 import { isSocialCrawler, isIndexingCrawler } from "../shared/crawler-detection.ts";
+import { cachedCrawlerRender, rememberCrawlerRender } from "../shared/crawler-render-cache.ts";
 import { GUESSED_SLUG_CANDIDATE_LIMIT, nameGuessPattern, pickArtistForGuessedSlug } from "../shared/guessed-slug.ts";
 import { safeEmbedStyle } from "../shared/embed-style.ts";
 import { escapeHtml } from "../shared/html.ts";
@@ -531,6 +532,12 @@ export default async function handler(request: Request, context: Context) {
     const supabaseKey = edgeEnv("SUPABASE_SERVICE_KEY");
     if (!supabaseUrl || !supabaseKey) return context.next();
 
+    // This URL's render, remembered by a previous crawler hit on this isolate — checked before
+    // any Supabase query. Browsers never see it (they were handed to the SPA above), and the
+    // CDN can't be given it (crawler/browser split), so the isolate is the only cache left.
+    const remembered = cachedCrawlerRender(url.pathname);
+    if (remembered) return remembered;
+
     const supabase = createClient(supabaseUrl, supabaseKey);
 
     // 5-second timeout for Supabase fetches
@@ -829,14 +836,14 @@ export default async function handler(request: Request, context: Context) {
 </body>
 </html>`;
 
-      return new Response(html, {
-        headers: {
-          'Content-Type': 'text/html; charset=utf-8',
-          'Cache-Control': 'public, max-age=0, must-revalidate',
-          'CDN-Cache-Control': CDN_CACHE_CONTROL,
-          'Cache-Tag': `artist-${slug}`,
-        },
-      });
+      const renderHeaders: Record<string, string> = {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'public, max-age=0, must-revalidate',
+        'CDN-Cache-Control': CDN_CACHE_CONTROL,
+        'Cache-Tag': `artist-${slug}`,
+      };
+      rememberCrawlerRender(url.pathname, html, renderHeaders);
+      return new Response(html, { headers: renderHeaders });
     }
 
     // --- Unclaimed artist: simpler card ---
@@ -942,14 +949,14 @@ export default async function handler(request: Request, context: Context) {
 </body>
 </html>`;
 
-    return new Response(html, {
-      headers: {
-        'Content-Type': 'text/html; charset=utf-8',
-        'Cache-Control': 'public, max-age=0, must-revalidate',
-        'CDN-Cache-Control': CDN_CACHE_CONTROL,
-        'Cache-Tag': `artist-${slug}`,
-      },
-    });
+    const renderHeaders: Record<string, string> = {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'public, max-age=0, must-revalidate',
+      'CDN-Cache-Control': CDN_CACHE_CONTROL,
+      'Cache-Tag': `artist-${slug}`,
+    };
+    rememberCrawlerRender(url.pathname, html, renderHeaders);
+    return new Response(html, { headers: renderHeaders });
   } catch {
     return context.next();
   }

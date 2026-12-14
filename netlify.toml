@@ -117,6 +117,17 @@
   [headers.values]
     Cache-Control = "public, max-age=0, must-revalidate"
 
+# Vite gives build assets content-hashed filenames, so any change to a chunk ships under a new
+# URL and an old name never serves new contents — the case immutable caching is made for.
+# Without this, every repeat visit that isn't served by the service worker (Safari's ITP
+# evicts workers; a hard reload bypasses them) re-validates every JS/CSS chunk — a 304 round
+# trip per chunk. Scope strictly to /assets/*: the unhashed files (favicon, icons, sw.js,
+# build-id.json) live at the root and keep the revalidation headers set above.
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+
 [[headers]]
   for = "/*"
   # connect-src note: Sentry's ingest host is region-scoped — ours is
@@ -165,9 +176,10 @@
   function = "release-page"
   # Netlify caches an edge function's response only when the function opts in, whatever its
   # headers say. Without this, the hour-long Netlify-CDN-Cache-Control release-page.ts sets was
-  # ignored and every view and crawler hit queried Supabase. Safe here and only here among the
-  # edge functions: this page is the same for every visitor, whereas artist-page-static and
-  # u-handle answer crawlers and browsers differently at one URL, and the cache key is the URL.
+  # ignored and every view and crawler hit queried Supabase. Safe here because this page is the
+  # same for every visitor; noscript-search, the only other edge function with that property,
+  # opts in too (see its entry below). artist-page-static and u-handle still must NOT: they
+  # answer crawlers and browsers differently at one URL, and the cache key is the URL.
   cache = "manual"
 
 [[edge_functions]]
@@ -184,6 +196,12 @@
 [[edge_functions]]
   path = "/search"
   function = "noscript-search"
+  # The second (and last) edge function that may opt in: /search renders the exact same page
+  # for every visitor — there is no crawler/browser split, so the URL is a complete cache key.
+  # Until this landed, every crawler and noscript hit ran the full search pipeline despite the
+  # s-maxage noscript-search.ts sets; its failure paths are pinned no-store so a search that
+  # didn't answer is never cached.
+  cache = "manual"
 
 [[edge_functions]]
   path = "/u/*"
