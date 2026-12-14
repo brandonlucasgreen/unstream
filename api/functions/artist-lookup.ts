@@ -1,4 +1,4 @@
-// API endpoint: /api/artist?slug=artist-name
+// API endpoint: /api/artist?slug=artist-name (add &fresh=1 to skip the CDN, for the profile editor)
 // Looks up an artist from the Supabase database.
 // Returns the artist with all links, or 404 if not found.
 
@@ -28,6 +28,15 @@ async function handleRequest({ query }: PublicRequest): Promise<EndpointResult> 
 
   if (!artist) {
     return { status: 404, body: { error: 'Artist not found' } };
+  }
+
+  // `fresh=1` is the profile editor's read. The editor must show what was last saved, and a
+  // cached copy is worse than slow there: saving a form loaded from it writes the old values back
+  // over the new ones. A save does purge this tag, but on 2026-12-13 an expired purge token had
+  // failed every purge, and artists' edits looked as if they hadn't saved. This opens no new way
+  // round the CDN: its cache key is the whole URL, so any unused query parameter already misses.
+  if (query.fresh === '1') {
+    return { status: 200, body: artist, headers: { 'Cache-Control': 'no-store' } };
   }
 
   return {

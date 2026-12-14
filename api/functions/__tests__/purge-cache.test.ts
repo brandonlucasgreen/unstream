@@ -1,9 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const cacheDelete = vi.hoisted(() => vi.fn(async () => true));
+const captureMessage = vi.hoisted(() => vi.fn());
 
 vi.mock('../db', () => ({ getClient: () => null }));
 vi.mock('../cache', () => ({ cacheDelete }));
+vi.mock('../../lib/sentry', () => ({ Sentry: { captureMessage } }));
 
 import { invalidateArtistDirectory, purgeCacheTags } from '../purge-cache';
 
@@ -26,6 +28,7 @@ let fetchMock: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
   clearCredentials();
+  captureMessage.mockClear();
   fetchMock = vi.fn(async () => new Response('{}', { status: 200 }));
   vi.stubGlobal('fetch', fetchMock);
   vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -75,6 +78,39 @@ describe('purgeCacheTags', () => {
 
     expect(console.error).toHaveBeenCalledWith(expect.stringContaining('HTTP 401'));
     expect(console.log).not.toHaveBeenCalled();
+  });
+
+  it('sends a refused purge to Sentry, and does not call it missing credentials', async () => {
+    // 2026-12-13: an expired token made Netlify answer every purge with 404 for days, seen only
+    // in the function log, which also claimed "no CDN purge credentials set" right after it.
+    setNetlifyCredentials();
+    fetchMock.mockResolvedValueOnce(new Response('Not Found', { status: 404 }));
+
+    await purgeCacheTags(['artist-mono'], 'Profile');
+
+    expect(captureMessage).toHaveBeenCalledTimes(1);
+    expect(captureMessage).toHaveBeenCalledWith(
+      expect.stringContaining('HTTP 404'),
+      expect.objectContaining({ fingerprint: ['netlify-cache-purge-failed'], extra: { tags: ['artist-mono'] } }),
+    );
+    expect(console.warn).not.toHaveBeenCalledWith(expect.stringContaining('no CDN purge credentials set'));
+  });
+
+  it('sends a purge that fails outright to Sentry', async () => {
+    setNetlifyCredentials();
+    fetchMock.mockRejectedValueOnce(new Error('network down'));
+
+    await purgeCacheTags(['artist-mono'], 'Test');
+
+    expect(captureMessage).toHaveBeenCalledWith(expect.stringContaining('network down'), expect.anything());
+  });
+
+  it('tells Sentry nothing when the purge works or is not configured', async () => {
+    await purgeCacheTags(['artist-mono'], 'Test');
+    setNetlifyCredentials();
+    await purgeCacheTags(['artist-mono'], 'Test');
+
+    expect(captureMessage).not.toHaveBeenCalled();
   });
 
   it('never throws at the caller when a purge fails outright', async () => {
