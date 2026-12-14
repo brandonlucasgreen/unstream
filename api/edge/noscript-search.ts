@@ -266,10 +266,14 @@ export default async function handler(request: Request, _context: Context) {
   const url = new URL(request.url);
   const query = url.searchParams.get('q')?.trim() || '';
 
-  // No query — render empty search page
+  // No query — render empty search page. Cheap to render and correct only as of now, so it
+  // stays out of the CDN cache this route opted into
   if (!query) {
     return new Response(renderPage('', []), {
-      headers: { 'Content-Type': 'text/html; charset=utf-8' },
+      headers: {
+        'Content-Type': 'text/html; charset=utf-8',
+        'CDN-Cache-Control': 'no-store',
+      },
     });
   }
 
@@ -285,7 +289,13 @@ export default async function handler(request: Request, _context: Context) {
 
     if (!response.ok) {
       return new Response(renderPage(query, [], 'Search is temporarily unavailable. Please try again.'), {
-        headers: { 'Content-Type': 'text/html; charset=utf-8' },
+        headers: {
+          'Content-Type': 'text/html; charset=utf-8',
+          // The search didn't answer — never cache that (this route is CDN-cached via
+          // cache = "manual" in netlify.toml, and without this header an error page would
+          // inherit Netlify's default CDN TTL).
+          'CDN-Cache-Control': 'no-store',
+        },
       });
     }
 
@@ -296,12 +306,19 @@ export default async function handler(request: Request, _context: Context) {
       headers: {
         'Content-Type': 'text/html; charset=utf-8',
         'Cache-Control': 'public, max-age=300',
+        // The CDN-layer mirror of the header above: /search renders the same page for every
+        // visitor (no crawler/browser split), so it opted into Netlify's CDN cache and repeat
+        // crawler/noscript hits for a query stop re-running the search pipeline.
+        'CDN-Cache-Control': 'public, s-maxage=300, stale-while-revalidate=600',
       },
     });
   } catch {
     return new Response(renderPage(query, [], 'Something went wrong. Please try again.'), {
       status: 500,
-      headers: { 'Content-Type': 'text/html; charset=utf-8' },
+      headers: {
+        'Content-Type': 'text/html; charset=utf-8',
+        'CDN-Cache-Control': 'no-store',
+      },
     });
   }
 }
