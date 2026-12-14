@@ -1,0 +1,23 @@
+# Rules that ship with the repo.
+#
+# Project deny scopes apply even in an untrusted checkout: a fresh clone or a
+# worktree gets these without anyone answering the trust card. Project allow
+# scopes (and any `default`) wait for folder trust, so this file only narrows.
+#
+# Keep this list to actions that are never correct here. "Ask first" actions
+# (commit, push, opening a PR, applying a migration by hand) belong in
+# .maki/lua/repo_guard.lua, which raises a prompt with the reason.
+
+[bash]
+deny = [
+  "sudo *",
+  "rm -rf *",
+  "git push --force*",
+  "git push -f*",
+  "git reset --hard*",
+  "git clean -f*",
+  "netlify deploy*",
+  "wrangler deploy*",
+  "supabase db push*",
+  "gh pr merge*",
+]

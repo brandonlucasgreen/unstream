@@ -1,0 +1,12 @@
+# Grants for .maki/lua/*.lua. Without this file every gated call is denied.
+# The tool slots borrow each tool's capability, so the edit guards need
+# fs_write and the bash guard needs run. Both read and write the transcript.
+min_maki_version = "0.7.4"
+
+[permissions]
+fs_read = true
+fs_write = true
+run = true
+agent = true
+session_read = true
+session_write = true
