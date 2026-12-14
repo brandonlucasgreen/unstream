@@ -66,4 +66,9 @@ describe('binding a client on Node', () => {
     expect(options.environment).toBe('production');
     expect(options.tracesSampleRate).toBe(0);
   });
+
+  it('skips the span hooks, which cannot load in a bundled function and feed nothing with tracing off', () => {
+    // Left on, @sentry/node 11 warned on every cold start that it couldn't register them.
+    expect(sentryOptions().enableRuntimeChannelInjection).toBe(false);
+  });
 });

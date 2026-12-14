@@ -47,12 +47,25 @@ export function resolveSentryEnvironment(): string {
  * commit. Setting SENTRY_RELEASE at deploy time is what would make these events agree with the
  * web bundle's, whose maps scripts/sentry-sourcemaps.sh uploads under the commit SHA.
  */
-export function sentryOptions(): { dsn: string | undefined; environment: string; release: string; tracesSampleRate: number } {
+export function sentryOptions(): {
+  dsn: string | undefined;
+  environment: string;
+  release: string;
+  tracesSampleRate: number;
+  enableRuntimeChannelInjection: boolean;
+} {
   return {
     dsn: process.env.SENTRY_DSN,
     environment: resolveSentryEnvironment(),
     release: process.env.SENTRY_RELEASE || 'unknown',
     tracesSampleRate: 0.0, // no performance tracing — only error/message events
+    // Off: @sentry/node 11 installs module-load hooks so libraries emit spans, and on Node 22
+    // they locate themselves with `import.meta.url`, which is empty once Netlify's esbuild has
+    // bundled the SDK into a CommonJS function. Every cold start then logged "Failed to register
+    // diagnostics-channel injection hooks". The hooks only feed performance spans, which
+    // tracesSampleRate above turns off anyway, so switching them off loses nothing. If tracing is
+    // ever wanted, this has to change with it (and the SDK kept out of the bundle).
+    enableRuntimeChannelInjection: false,
   };
 }
 
