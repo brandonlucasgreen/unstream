@@ -97,6 +97,8 @@ Work on a branch and open a pull request; never commit straight to `main`.
 
 **Check a pull request's state before pushing to its branch, every time** — including a fix Auto-fix asked for. Run `gh pr view <n> --json state` first; only `OPEN` takes the push. If it says `MERGED` or `CLOSED`, push nothing there: branch fresh from `origin/main` (`git checkout -b <name> origin/main`, since `main` is checked out in the primary worktree), bring the commits over with `git cherry-pick`, and open a new PR. PRs here are squash-merged, so a commit pushed to a merged PR's branch is never an ancestor of `main` and reaches nothing — yet the push succeeds, the closed PR shows nothing new, and the work looks shipped. The incident is in `docs/engineering-history.md`.
 
+**After a PR opens, stay on it.** Read the bot feedback right away and triage it: `semantic-revert-check` fires on boilerplate lines and is often a false positive, but verify it against the PR that added the line before calling it one. Then start `scripts/watch-pr.sh <n>` in the background — it polls once a minute and exits on the first human review, comment, inline comment, or merge/closed, delivering the feedback into the session. Handle what it reports instead of ending at "PR opened"; stop it if the session is ending and no review has landed.
+
 ## Deployment
 
 Pushes to `main` trigger Netlify builds (`npm run build`); functions deploy from `api/functions/`, edge from `api/edge/`; routes, redirects, headers/CSP are in `netlify.toml`.

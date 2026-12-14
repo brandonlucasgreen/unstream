@@ -49,6 +49,10 @@ A `CLAUDE.md` counts as never published wherever it sits, except under `apps/web
 
 "Keeping catalogues fresh" is in `api/functions/CLAUDE.md`.
 
+## The PR watcher
+
+`watch-pr.sh` polls an open PR once a minute and exits on the first human review, conversation comment, inline comment, or state change, excluding bots (netlify, github-actions). It is the script the root `CLAUDE.md`, "Branches and pull requests", makes standard after every PR: run it in the background and handle the review when its output arrives. Bots are excluded because their feedback is triaged on the spot, not later.
+
 ## The Dispatch
 
 A weekly music-industry briefing. **The workflow changed on 2026-04-17:** it is delivered to the `#unstream-dispatch` Discord channel by a scheduled agent, and RSS publishing was retired — nothing new is written to `data/dispatch/`. What remains is the archive plus `scripts/generate-dispatch-feed.ts`, which still runs at build time so `/dispatch.xml` renders the historical feed.
