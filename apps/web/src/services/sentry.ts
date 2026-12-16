@@ -197,7 +197,7 @@ export function initSentry(): void {
 
     // Sample rate for error events (100% - capture all errors)
     tracesSampleRate: 0.0, // No performance monitoring by default
-    profilesSampleRate: 0.0,
+    profileSessionSampleRate: 0.0,
 
     // Don't send request data, cookies, or headers by default
     sendDefaultPii: false,
