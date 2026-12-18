@@ -21,3 +21,9 @@ deny = [
   "supabase db push*",
   "gh pr merge*",
 ]
+allow = [
+    "git *",
+    "echo *",
+    "grep *",
+    "true *",
+]
