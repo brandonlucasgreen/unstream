@@ -197,10 +197,24 @@ export function initSentry(): void {
 
     // Sample rate for error events (100% - capture all errors)
     tracesSampleRate: 0.0, // No performance monitoring by default
-    profilesSampleRate: 0.0,
+    profileSessionSampleRate: 0.0,
 
-    // Don't send request data, cookies, or headers by default
-    sendDefaultPii: false,
+    // Don't send request data, cookies, or headers by default. Sentry v11 replaced
+    // sendDefaultPii with dataCollection; this pins Sentry's documented v10-restrictive
+    // baseline so the v11 "collect more by default" behavior change doesn't apply.
+    dataCollection: {
+      userInfo: false,
+      cookies: false,
+      httpHeaders: {
+        request: { deny: ["forwarded", "-ip", "remote-", "via", "-user"] },
+        response: { deny: ["forwarded", "-ip", "remote-", "via", "-user"] },
+      },
+      httpBodies: [],
+      urlQueryParams: { deny: ["forwarded", "-ip", "remote-", "via", "-user"] },
+      genAI: { inputs: false, outputs: false },
+      databaseQueryData: false,
+      graphQL: { document: false, variables: false },
+    },
 
     // Breadcrumbs record each navigation and request by address. Sign-in tokens arrive in the
     // address's fragment (see beforeSend), so query strings and fragments are cut here too.

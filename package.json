@@ -49,7 +49,7 @@
     "@modelcontextprotocol/server": "2.5.0",
     "@resvg/resvg-wasm": "^2.6.2",
     "@sentry/node": "^11.26.0",
-    "@sentry/react": "^10.56.0",
+    "@sentry/react": "^11.26.0",
     "@supabase/supabase-js": "2.119.2",
     "@tailwindcss/typography": "^0.5.20",
     "@upstash/ratelimit": "^2.2.4",
