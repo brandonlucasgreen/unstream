@@ -86,3 +86,4 @@ supabase/.temp/
 *.mobileprovision
 sparkle-private-key*.txt
 
+.worktrees/
