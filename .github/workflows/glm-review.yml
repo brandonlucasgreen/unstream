@@ -63,7 +63,7 @@ jobs:
             exit 1
           fi
           python3 - <<'PY'
-          import os
+          import json, os
           r = json.load(open('review.json'))
           content = r['choices'][0]['message']['content'] or ''
           if not content.strip():
