@@ -1914,6 +1914,10 @@ export async function searchSources(
       if (shouldCapture) {
         Sentry.captureMessage('Search returned 0 results', {
           level: 'info',
+          // Grouped by this constant fingerprint, not the bundle's stack frames:
+          // a redeploy shifted bundle line numbers and regrouped the signal into
+          // a fresh issue ID, orphaning the issue's per-query history every time.
+          fingerprint: ['search-zero-results'],
           // The query has to be a TAG, not just an extra. Every zero-result event
           // shares one message, so Sentry folds them into a single issue where
           // `extra` is only readable one event at a time — you can't see which

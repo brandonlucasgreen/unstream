@@ -86,6 +86,9 @@ describe('zero-result capture', () => {
     expect(JSON.parse(response.body).results).toEqual([]);
     const captures = zeroResultCaptures();
     expect(captures).toHaveLength(1);
+    // The constant fingerprint is what keeps the issue stable across redeploys;
+    // pinned here so the grouping can't silently fall back to stack frames.
+    expect(captures[0][1].fingerprint).toEqual(['search-zero-results']);
     expect(captures[0][1].tags).toEqual({
       search_query: QUERY,
       search_mode: 'fuzzy',
