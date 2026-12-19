@@ -663,6 +663,9 @@ export async function fetchMusicBrainzEnrichment(
       if (shouldCapture) {
         Sentry.captureMessage('MusicBrainz Bandcamp relation points at a retired subdomain', {
           level: 'info',
+          // Same regroup-on-redeploy problem as the zero-results capture: the
+          // fingerprint, not the shifting bundle stack frames, decides the group.
+          fingerprint: ['musicbrainz-retired-bandcamp-subdomain'],
           extra: { artist: artist.name, bandcampUrl, query },
           tags: { platform: 'bandcamp' },
         });

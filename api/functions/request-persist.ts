@@ -179,6 +179,9 @@ async function reportDispatchProblem(kind: 'oversize' | 'failed', detail: string
   if (await checkSentryDedup(`persist-dispatch-${kind}`, 60 * 60)) {
     Sentry.captureMessage(`[persist] search persistence fell back to inline: ${kind}`, {
       level: 'warning',
+      // Fingerprint instead of the shifting bundle stack frames, with the kind in
+      // it so the two failure classes keep separate, redeploy-stable issues.
+      fingerprint: ['search-persist-dispatch-fallback', kind],
       tags: { persist_dispatch: kind },
       extra: { detail },
     });
