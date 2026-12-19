@@ -1,0 +1,191 @@
+name: Dependency fix
+
+# When CI or QA fails on a Dependabot PR, a coding agent (opencode on the Inference Co-op's
+# GLM-5.3-flash) tries to make the upgrade work: adapt the code to a changed API, or bump the
+# partner packages a peer-dependency conflict needs. This is the only place a model touches
+# dependency upkeep; Dependabot opens the PRs and dependabot-automerge.yml merges the clean ones.
+# It replaced the Mac Studio's daily "Unstream PR CI watch" agent for Dependabot PRs.
+#
+# A fix goes on a new branch with its own PR ("Supersedes #N"), never onto Dependabot's branch,
+# which Dependabot rebases and overwrites. When the replacement merges, Dependabot closes its own
+# PR. Nothing here merges. The branch is pushed and the PR opened with AUTOFIX_TOKEN, because
+# with the workflow token CI and QA would never run on it.
+#
+# `workflow_run` runs with this repository's secrets even though Dependabot triggered it, and it
+# installs the upgraded dependency's code, which can run anything (with sudo) on the runner. So
+# `fix` holds no token that can push: `npm ci` runs with no secret, only the agent step sees the
+# Co-op key, and the verified change leaves as a patch. `publish` applies it on a fresh runner
+# that never runs that code, and is the only job with AUTOFIX_TOKEN.
+
+on:
+  workflow_run:
+    workflows: [CI, QA]
+    types: [completed]
+
+permissions:
+  contents: read
+
+# CI and QA can both fail on one commit: the second run waits, then finds the branch exists.
+concurrency:
+  group: dependency-fix-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
+
+env:
+  COOP_MODEL: greenpt/glm-5.3-flash
+  OPENCODE_VERSION: 1.17.6
+
+jobs:
+  fix:
+    if: >-
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      startsWith(github.event.workflow_run.head_branch, 'dependabot/') &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      number: ${{ steps.pr.outputs.number }}
+      branch: ${{ steps.pr.outputs.branch }}
+      outcome: ${{ steps.verify.outputs.outcome }}
+      result: ${{ steps.agent.outputs.result }}
+    env:
+      HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+      HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+      FAILED_RUN: ${{ github.event.workflow_run.id }}
+      FAILED_WORKFLOW: ${{ github.event.workflow_run.name }}
+    steps:
+      - name: Find the PR, and whether this commit was handled
+        id: pr
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          pr=$(gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/pulls" \
+            --jq "[.[] | select(.state == \"open\" and .head.ref == \"$HEAD_BRANCH\")][0].number")
+          if [ -z "$pr" ] || [ "$pr" = "null" ]; then echo "No open PR for $HEAD_BRANCH"; echo "go=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if gh api "repos/$GITHUB_REPOSITORY/issues/$pr/comments" --paginate --jq '.[].body' | grep -qF "<!-- dependency-fix: $HEAD_SHA -->"; then
+            echo "This commit was already handled."; echo "go=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          { echo "Failing workflow: $FAILED_WORKFLOW"; gh run view "$FAILED_RUN" --repo "$GITHUB_REPOSITORY" --log-failed; } \
+            > "$RUNNER_TEMP/failure.log" 2>&1 || true
+          { echo "number=$pr"; echo "branch=autofix/deps-$pr-${HEAD_SHA:0:7}"; echo "go=true"; } >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v7
+        if: steps.pr.outputs.go == 'true'
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        if: steps.pr.outputs.go == 'true'
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies and the agent
+        if: steps.pr.outputs.go == 'true'
+        run: |
+          npm ci
+          npm install --global "opencode-ai@$OPENCODE_VERSION"
+
+      - name: Try to fix the upgrade
+        id: agent
+        if: steps.pr.outputs.go == 'true'
+        env:
+          INFERENCE_COOP_KEY: ${{ secrets.INFERENCE_COOP_KEY }}
+        run: |
+          bash scripts/ai/run-agent.sh scripts/ai/prompts/dependency-fix.md "$RUNNER_TEMP/failure.log" | tee "$RUNNER_TEMP/agent.txt"
+          result=$(grep -E '^RESULT: ' "$RUNNER_TEMP/agent.txt" | tail -n1 || true)
+          echo "result=${result:-RESULT: not-fixable — the agent gave no verdict}" >> "$GITHUB_OUTPUT"
+
+      # The agent is told to leave the tree passing; this checks rather than trusts it.
+      - name: Verify and make the patch
+        id: verify
+        if: steps.pr.outputs.go == 'true'
+        env:
+          RESULT: ${{ steps.agent.outputs.result }}
+        run: |
+          git checkout -- .github 2>/dev/null || true
+          git add -A
+          if [[ "$RESULT" != "RESULT: fixed"* ]] || git diff --cached --quiet; then
+            echo "outcome=not-fixed" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if ! npm run verify > "$RUNNER_TEMP/verify.log" 2>&1; then
+            tail -40 "$RUNNER_TEMP/verify.log"
+            echo "outcome=verify-failed" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          mkdir -p "$RUNNER_TEMP/patch"
+          git diff --cached --binary > "$RUNNER_TEMP/patch/fix.patch"
+          echo "outcome=patch" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        if: steps.verify.outputs.outcome == 'patch'
+        with:
+          name: dependency-fix-patch
+          path: ${{ runner.temp }}/patch/fix.patch
+          retention-days: 3
+
+  publish:
+    needs: fix
+    if: needs.fix.outputs.outcome != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      PR: ${{ needs.fix.outputs.number }}
+      BRANCH: ${{ needs.fix.outputs.branch }}
+      OUTCOME: ${{ needs.fix.outputs.outcome }}
+      RESULT: ${{ needs.fix.outputs.result }}
+      FAILED_WORKFLOW: ${{ github.event.workflow_run.name }}
+      MARKER: '<!-- dependency-fix: ${{ github.event.workflow_run.head_sha }} -->'
+    steps:
+      - name: Report an upgrade that wasn't fixed
+        if: needs.fix.outputs.outcome != 'patch'
+        run: |
+          case "$OUTCOME" in
+            not-fixed) msg="Automated upgrade fix: no change made. ${RESULT#RESULT: }" ;;
+            *) msg="Automated upgrade fix failed \`npm run verify\`, so no replacement PR was opened." ;;
+          esac
+          gh pr comment "$PR" --body "$msg A person needs to look at the $FAILED_WORKFLOW failure. $MARKER"
+
+      - uses: actions/checkout@v7
+        if: needs.fix.outputs.outcome == 'patch'
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v4
+        if: needs.fix.outputs.outcome == 'patch'
+        with:
+          name: dependency-fix-patch
+          path: ${{ runner.temp }}/patch
+
+      # Applies and pushes only: nothing from the upgrade runs here, so AUTOFIX_TOKEN is safe.
+      - name: Push the branch and open the replacement PR
+        if: needs.fix.outputs.outcome == 'patch'
+        env:
+          AUTOFIX_TOKEN: ${{ secrets.AUTOFIX_TOKEN }}
+        run: |
+          [ -n "$AUTOFIX_TOKEN" ] || { echo "::error::AUTOFIX_TOKEN secret is not set"; exit 1; }
+          patch="$RUNNER_TEMP/patch/fix.patch"
+          if git apply --numstat "$patch" | awk '{print $3}' | grep -q '^\.github/'; then
+            echo "::error::The fix patch touches .github/; refusing to push it"; exit 1
+          fi
+          git checkout -q -b "$BRANCH"
+          git apply --index "$patch"
+          title=$(gh pr view "$PR" --json title --jq .title)
+          summary="${RESULT#RESULT: fixed — }"
+          git config user.name "unstream-autofix"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -c core.hooksPath=/dev/null commit --no-verify -q -m "$title" -m "Supersedes #$PR. $summary"
+          git -c core.hooksPath=/dev/null push "https://x-access-token:$AUTOFIX_TOKEN@github.com/$GITHUB_REPOSITORY.git" "HEAD:refs/heads/$BRANCH"
+          body=$(printf 'Supersedes #%s, whose %s checks failed.\n\n%s\n\nOpened by `dependency-fix.yml`; `npm run verify` passed before push. Review before merging.' \
+            "$PR" "$FAILED_WORKFLOW" "$summary")
+          url=$(GH_TOKEN="$AUTOFIX_TOKEN" gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$BRANCH" --title "$title" --body "$body")
+          gh pr comment "$PR" --body "Automated upgrade fix opened $url, which supersedes this PR. $MARKER"

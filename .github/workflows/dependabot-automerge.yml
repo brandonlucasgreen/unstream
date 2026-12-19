@@ -1,0 +1,36 @@
+name: Dependabot auto-merge
+
+# Turns on auto-merge for Dependabot's patch and minor bumps (the `minor-and-patch` group in
+# .github/dependabot.yml), so they merge on their own once the required checks pass. Majors, and
+# the github-actions group when it carries a major, are left for a person. This replaced the
+# merge half of the Mac Studio's daily "Dependency upkeep" job; a bump whose checks fail goes to
+# dependency-fix.yml instead.
+#
+# Needs "Allow auto-merge" on in Settings -> General. The ruleset still decides: auto-merge waits
+# for every required check, and nothing merges red.
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+
+permissions:
+  contents: read
+
+jobs:
+  automerge:
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Read the update's metadata
+        id: meta
+        uses: dependabot/fetch-metadata@v2
+
+      - name: Enable auto-merge for patch and minor
+        if: steps.meta.outputs.update-type == 'version-update:semver-patch' || steps.meta.outputs.update-type == 'version-update:semver-minor'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: gh pr merge --auto --squash "$PR_URL"

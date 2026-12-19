@@ -1,9 +1,10 @@
 # Dependabot: weekly dependency PRs for unstream.
 #
-# Grouped by risk so the daily review job can merge the boring ones and leave
-# the interesting ones alone: patch + minor bumps arrive as one grouped PR per
-# ecosystem, majors arrive separately so a breaking change is never buried
-# inside a group.
+# Grouped by risk so the boring ones merge themselves and the interesting ones
+# wait for a person: patch + minor bumps arrive as one grouped PR per ecosystem
+# and get auto-merge (dependabot-automerge.yml), majors arrive separately so a
+# breaking change is never buried inside a group. A bump whose checks fail goes
+# to dependency-fix.yml.
 #
 # Security updates are not governed by the schedule below. They open as soon as
 # an advisory lands, provided Dependabot alerts are enabled in Settings ->

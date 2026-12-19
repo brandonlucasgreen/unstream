@@ -1,0 +1,240 @@
+name: AI review
+
+# Automated PR review and fix loop on the Inference Co-op's GLM-5.3-flash. It replaced the Mac
+# Studio's webhook listener (local qwen3-coder, GLM-5.3 for big diffs) and its review-fix.sh.
+#
+#   review  sends the PR's diff to the model and posts one comment with its findings, or nothing
+#           when it finds none. The comment carries the head commit, so each push is reviewed once.
+#   fix     when the review found something, a coding agent (opencode, same model) fixes it on the
+#   push    PR branch. `npm run verify` must pass before anything is pushed. The push is made with
+#           AUTOFIX_TOKEN rather than the workflow token, because a push by the workflow token
+#           starts no workflows: CI, QA and this review would never run on the fix, and the
+#           required checks would never report. The re-review can trigger one more round; after
+#           MAX_ROUNDS fix commits the loop stops and says a human is needed.
+#
+# Only PRs from branches in this repository, by people, out of draft. Forks get no secrets on
+# `pull_request` (and must not: the model reads untrusted text), and bot PRs have their own path
+# (dependency-fix.yml for Dependabot). Neither job is a required check: a red one means the
+# review or fix couldn't run, not that the PR is wrong.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+# A new push replaces the run for the old head.
+concurrency:
+  group: ai-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  COOP_MODEL: greenpt/glm-5.3-flash
+  OPENCODE_VERSION: 1.17.6
+  MAX_ROUNDS: 2
+  FIX_COMMIT_SUBJECT: Address automated review findings
+
+jobs:
+  review:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.type != 'Bot' &&
+      !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: write
+    outputs:
+      findings: ${{ steps.review.outputs.findings }}
+    env:
+      PR: ${{ github.event.pull_request.number }}
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Review
+        id: review
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          COOP_API_KEY: ${{ secrets.INFERENCE_COOP_KEY }}
+        run: |
+          marker="<!-- review-head: $HEAD_SHA -->"
+          if gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate --jq '.[].body' | grep -qF "$marker"; then
+            echo "This head was already reviewed."
+            echo "findings=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # Code only: lockfiles, generated data and prose are noise to a code review.
+          git diff --no-color "$BASE_SHA...$HEAD_SHA" -- . \
+            ':(exclude)package-lock.json' ':(exclude)deno.lock' ':(exclude)data/**' ':(exclude)*.md' \
+            > "$RUNNER_TEMP/pr.diff"
+          if [ ! -s "$RUNNER_TEMP/pr.diff" ]; then
+            echo "No code changes to review."
+            echo "findings=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          npx tsx scripts/ai/coop-chat.ts scripts/ai/prompts/review.md "$RUNNER_TEMP/pr.diff" > "$RUNNER_TEMP/review.md"
+          if head -n1 "$RUNNER_TEMP/review.md" | grep -q '^REVIEW-CLEAN'; then
+            echo "Clean review: no comment posted."
+            echo "findings=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          printf '\n\n%s\n' "$marker" >> "$RUNNER_TEMP/review.md"
+          gh pr comment "$PR" --body-file "$RUNNER_TEMP/review.md"
+          echo "findings=true" >> "$GITHUB_OUTPUT"
+
+  # The agent runs PR code with sudo on its runner, so this job holds no token that can push:
+  # it hands a verified patch to `push`, which runs on a fresh runner and never executes PR code.
+  fix:
+    needs: review
+    if: needs.review.outputs.findings == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      pull-requests: write
+    outputs:
+      outcome: ${{ steps.verify.outputs.outcome }}
+    env:
+      PR: ${{ github.event.pull_request.number }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - name: Count earlier rounds and fetch the findings
+        id: rounds
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          rounds=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/commits" --paginate \
+            --jq ".[] | select(.commit.message | startswith(\"$FIX_COMMIT_SUBJECT\")) | .sha" | wc -l | tr -d ' ')
+          if [ "$rounds" -ge "$MAX_ROUNDS" ]; then
+            gh pr comment "$PR" --body "Automated fix loop stopped after $MAX_ROUNDS rounds. The remaining findings need a human."
+            echo "go=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate \
+            --jq ".[] | select(.body | contains(\"review-head: $HEAD_SHA\")) | .body" \
+            | sed '/<!-- review-head:/d' > "$RUNNER_TEMP/findings.md"
+          [ -s "$RUNNER_TEMP/findings.md" ] || { echo "::error::Review comment for $HEAD_SHA not found"; exit 1; }
+          echo "go=true" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v7
+        if: steps.rounds.outputs.go == 'true'
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        if: steps.rounds.outputs.go == 'true'
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies and the agent
+        if: steps.rounds.outputs.go == 'true'
+        run: |
+          npm ci
+          npm install --global "opencode-ai@$OPENCODE_VERSION"
+
+      - name: Fix the findings
+        if: steps.rounds.outputs.go == 'true'
+        env:
+          INFERENCE_COOP_KEY: ${{ secrets.INFERENCE_COOP_KEY }}
+        run: bash scripts/ai/run-agent.sh scripts/ai/prompts/fix.md "$RUNNER_TEMP/findings.md"
+
+      # The agent is told to leave the tree passing; this checks rather than trusts it.
+      - name: Verify and make the patch
+        id: verify
+        if: steps.rounds.outputs.go == 'true'
+        run: |
+          git checkout -- .github 2>/dev/null || true
+          git add -A
+          if git diff --cached --quiet; then echo "outcome=no-change" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if ! npm run verify > "$RUNNER_TEMP/verify.log" 2>&1; then
+            tail -40 "$RUNNER_TEMP/verify.log"
+            echo "outcome=verify-failed" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          mkdir -p "$RUNNER_TEMP/patch"
+          git diff --cached --binary > "$RUNNER_TEMP/patch/fix.patch"
+          echo "outcome=patch" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        if: steps.verify.outputs.outcome == 'patch'
+        with:
+          name: fix-patch
+          path: ${{ runner.temp }}/patch/fix.patch
+          retention-days: 3
+
+  push:
+    needs: fix
+    if: needs.fix.outputs.outcome != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      PR: ${{ github.event.pull_request.number }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      BRANCH: ${{ github.event.pull_request.head.ref }}
+      OUTCOME: ${{ needs.fix.outputs.outcome }}
+    steps:
+      - name: Report a fix that won't be pushed
+        if: needs.fix.outputs.outcome != 'patch'
+        run: |
+          case "$OUTCOME" in
+            no-change) msg="Automated fix pass made no changes." ;;
+            *) msg="Automated fix attempt failed \`npm run verify\`, so nothing was pushed." ;;
+          esac
+          gh pr comment "$PR" --body "$msg The findings above need a human."
+
+      - uses: actions/checkout@v7
+        if: needs.fix.outputs.outcome == 'patch'
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v4
+        if: needs.fix.outputs.outcome == 'patch'
+        with:
+          name: fix-patch
+          path: ${{ runner.temp }}/patch
+
+      # Applies and pushes only: nothing from the PR runs here, so AUTOFIX_TOKEN is safe. A patch
+      # that touches .github is refused (the fix job reverts those edits, so this means tampering).
+      - name: Commit and push
+        if: needs.fix.outputs.outcome == 'patch'
+        env:
+          AUTOFIX_TOKEN: ${{ secrets.AUTOFIX_TOKEN }}
+        run: |
+          [ -n "$AUTOFIX_TOKEN" ] || { echo "::error::AUTOFIX_TOKEN secret is not set"; exit 1; }
+          patch="$RUNNER_TEMP/patch/fix.patch"
+          if git apply --numstat "$patch" | awk '{print $3}' | grep -q '^\.github/'; then
+            echo "::error::The fix patch touches .github/; refusing to push it"; exit 1
+          fi
+          git apply --index "$patch"
+          changed=$(git diff --cached --name-only | wc -l | tr -d ' ')
+          git config user.name "unstream-autofix"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -c core.hooksPath=/dev/null commit --no-verify -q -m "$FIX_COMMIT_SUBJECT" -m "Automated fix round for the review on $HEAD_SHA. Reviewed again on push."
+          # Comment first: the push starts a new run of this workflow, which cancels this one.
+          gh pr comment "$PR" --body "Automated fix pass: pushing $changed changed file(s). The review will run again on the new commit."
+          git -c core.hooksPath=/dev/null push "https://x-access-token:$AUTOFIX_TOKEN@github.com/$GITHUB_REPOSITORY.git" "HEAD:$BRANCH"

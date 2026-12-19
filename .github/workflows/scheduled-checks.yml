@@ -1,0 +1,80 @@
+name: Scheduled checks
+
+# Daily checks that used to run on the Mac Studio (Hermes): the unstream.stream part of the
+# nightly "site health factory" and the weekly "release truth factory", plus a check that the
+# Inference Co-op key the PR review and fixers depend on still works (the job the Mac's
+# "PR webhook canary" did for the local review listener, which no longer exists here).
+#
+# A failure turns the run red, which GitHub emails about. Each job also pings healthchecks.io,
+# so a run that never happens (Actions schedules can be dropped or hours late) is noticed too:
+# the check is created on first ping (`create=1`) under the slug named in the job; set its period
+# to 1 day and grace to a few hours in healthchecks.io after the first run.
+
+on:
+  schedule:
+    - cron: '30 7 * * *' # 07:30 UTC = 2:30am ET, when the Hermes job ran
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  site-health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Site health pass
+        run: npx tsx scripts/qa/site-health.ts
+
+      - name: Ping healthchecks.io
+        if: always()
+        env:
+          HC_PING_KEY: ${{ secrets.HEALTHCHECKS_PING_KEY }}
+          OUTCOME: ${{ job.status }}
+        run: |
+          [ -n "$HC_PING_KEY" ] || { echo "::warning::HEALTHCHECKS_PING_KEY is not set; not pinging"; exit 0; }
+          suffix=""; [ "$OUTCOME" = "success" ] || suffix="/fail"
+          curl -fsS -m 10 --retry 3 -o /dev/null "https://hc-ping.com/$HC_PING_KEY/unstream-site-health$suffix?create=1"
+
+  # The review and the fixers fail quietly from the owner's point of view if the key expires:
+  # PRs just stop getting reviewed. This makes that a red run within a day.
+  coop-gateway:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check the Co-op key
+        env:
+          COOP_API_KEY: ${{ secrets.INFERENCE_COOP_KEY }}
+        run: |
+          [ -n "$COOP_API_KEY" ] || { echo "::error::INFERENCE_COOP_KEY secret is not set"; exit 1; }
+          status=$(curl -sS -m 30 -o "$RUNNER_TEMP/models.json" -w '%{http_code}' \
+            -H "Authorization: Bearer $COOP_API_KEY" https://gateway.inference.coop/v1/models)
+          if [ "$status" != "200" ]; then
+            echo "::error::Co-op gateway answered HTTP $status to /v1/models"
+            exit 1
+          fi
+          grep -q 'greenpt/glm-5.3-flash' "$RUNNER_TEMP/models.json" \
+            || { echo "::error::greenpt/glm-5.3-flash is no longer listed by the Co-op gateway"; exit 1; }
+          echo "Co-op gateway OK; greenpt/glm-5.3-flash available"
+
+      - name: Ping healthchecks.io
+        if: always()
+        env:
+          HC_PING_KEY: ${{ secrets.HEALTHCHECKS_PING_KEY }}
+          OUTCOME: ${{ job.status }}
+        run: |
+          [ -n "$HC_PING_KEY" ] || { echo "::warning::HEALTHCHECKS_PING_KEY is not set; not pinging"; exit 0; }
+          suffix=""; [ "$OUTCOME" = "success" ] || suffix="/fail"
+          curl -fsS -m 10 --retry 3 -o /dev/null "https://hc-ping.com/$HC_PING_KEY/unstream-coop-gateway$suffix?create=1"

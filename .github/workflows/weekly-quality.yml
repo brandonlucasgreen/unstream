@@ -1,0 +1,124 @@
+name: Weekly quality
+
+# The standing version of the QA passes (scripts/qa/), run against production and the current
+# main instead of a PR, so problems that arrive without a code change show up: advisories
+# published against already-merged dependencies, lockfile age, accessibility regressions from
+# production data. qa.yml judges each PR; this judges what's live. It replaced the Mac Studio's
+# Sunday "Unstream quality factory" agent.
+#
+# GLM-5.3-flash (Inference Co-op) turns the raw output into a short plain-language report, which
+# goes on one open issue labeled `weekly-quality`: created when there are findings, commented on
+# each week they remain, and closed the first week everything is clean. The raw output is in the
+# run log. Fixes are not automatic: the report marks which findings are mechanical, so a person
+# can hand those to an agent.
+
+on:
+  schedule:
+    - cron: '0 11 * * 0' # Sundays 11:00 UTC = 6am ET, when the Hermes job ran
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GITLEAKS_VERSION: 8.30.1
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the standing secret scan reads the last 30 days of commits
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies, Chromium and gitleaks
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          cd "$RUNNER_TEMP"
+          base="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
+          tarball="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -sSfLO "$base/$tarball"
+          curl -sSfLO "$base/gitleaks_${GITLEAKS_VERSION}_checksums.txt"
+          sha256sum --check --ignore-missing "gitleaks_${GITLEAKS_VERSION}_checksums.txt"
+          tar -xzf "$tarball" gitleaks
+          sudo install gitleaks /usr/local/bin/gitleaks
+
+      # Each pass exits 0 clean, 1 findings, 2 couldn't run. All four run whatever the others do;
+      # the report says which is which, and the job fails only if a pass couldn't run.
+      - name: Run the passes
+        id: passes
+        env:
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+        run: |
+          out="$RUNNER_TEMP/passes.txt"; : > "$out"
+          broken=0; findings=0
+          run_pass() {
+            local name="$1"; shift
+            set +e; "$@" > "$RUNNER_TEMP/$name.txt" 2>&1; local code=$?; set -e
+            { echo "===== $name (exit $code) ====="; cat "$RUNNER_TEMP/$name.txt"; echo; } >> "$out"
+            [ "$code" -eq 1 ] && findings=1
+            [ "$code" -ge 2 ] && broken=1
+            return 0
+          }
+          run_pass accessibility npx tsx scripts/qa/a11y-pass.ts
+          run_pass performance bash scripts/qa/perf-pass.sh
+          run_pass security bash scripts/qa/security-pass.sh
+          run_pass site-health npx tsx scripts/qa/site-health.ts
+          cat "$out"
+          { echo "findings=$findings"; echo "broken=$broken"; } >> "$GITHUB_OUTPUT"
+
+      - name: Report on the tracking issue
+        if: steps.passes.outputs.findings == '1' || steps.passes.outputs.broken == '1'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          COOP_API_KEY: ${{ secrets.INFERENCE_COOP_KEY }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if ! npx tsx scripts/ai/coop-chat.ts scripts/ai/prompts/quality-triage.md "$RUNNER_TEMP/passes.txt" > "$RUNNER_TEMP/report.md"; then
+            # No model, still a report: the raw findings lines.
+            { echo "The model summary failed this week; raw findings:"; echo; echo '```'; grep -E '^(FINDING|=====)' "$RUNNER_TEMP/passes.txt"; echo '```'; } > "$RUNNER_TEMP/report.md"
+          fi
+          printf '\n\nRun: %s\n' "$RUN_URL" >> "$RUNNER_TEMP/report.md"
+
+          gh label create weekly-quality --color BFD4F2 --description "Weekly quality pass findings" --force
+          issue=$(gh issue list --label weekly-quality --state open --json number --jq '.[0].number')
+          if [ -n "$issue" ]; then
+            gh issue comment "$issue" --body-file "$RUNNER_TEMP/report.md"
+          else
+            gh issue create --label weekly-quality --title "Weekly quality findings" --body-file "$RUNNER_TEMP/report.md"
+          fi
+
+      - name: Close the tracking issue when clean
+        if: steps.passes.outputs.findings == '0' && steps.passes.outputs.broken == '0'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          issue=$(gh issue list --label weekly-quality --state open --json number --jq '.[0].number')
+          [ -z "$issue" ] || gh issue close "$issue" --comment "All weekly quality passes are clean."
+
+      - name: Fail if a pass couldn't run
+        if: steps.passes.outputs.broken == '1'
+        run: |
+          echo "::error::At least one quality pass couldn't run (exit 2); see the Run the passes step."
+          exit 1
+
+      - name: Ping healthchecks.io
+        if: always()
+        env:
+          HC_PING_KEY: ${{ secrets.HEALTHCHECKS_PING_KEY }}
+          OUTCOME: ${{ job.status }}
+        run: |
+          [ -n "$HC_PING_KEY" ] || { echo "::warning::HEALTHCHECKS_PING_KEY is not set; not pinging"; exit 0; }
+          suffix=""; [ "$OUTCOME" = "success" ] || suffix="/fail"
+          curl -fsS -m 10 --retry 3 -o /dev/null "https://hc-ping.com/$HC_PING_KEY/unstream-weekly-quality$suffix?create=1"
