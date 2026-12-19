@@ -74,7 +74,9 @@ jobs:
           COOP_API_KEY: ${{ secrets.INFERENCE_COOP_KEY }}
         run: |
           marker="<!-- review-head: $HEAD_SHA -->"
-          if gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate --jq '.[].body' | grep -qF "$marker"; then
+          # Only this workflow's own comments count: anyone can type the marker into a comment.
+          if gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate \
+            --jq '.[] | select(.user.login == "github-actions[bot]") | .body' | grep -qF "$marker"; then
             echo "This head was already reviewed."
             echo "findings=false" >> "$GITHUB_OUTPUT"
             exit 0
@@ -130,7 +132,7 @@ jobs:
             exit 0
           fi
           gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate \
-            --jq ".[] | select(.body | contains(\"review-head: $HEAD_SHA\")) | .body" \
+            --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | contains(\"<!-- review-head: $HEAD_SHA -->\"))) | .body" \
             | sed '/<!-- review-head:/d' > "$RUNNER_TEMP/findings.md"
           [ -s "$RUNNER_TEMP/findings.md" ] || { echo "::error::Review comment for $HEAD_SHA not found"; exit 1; }
           echo "go=true" >> "$GITHUB_OUTPUT"
@@ -155,6 +157,8 @@ jobs:
 
       - name: Fix the findings
         if: steps.rounds.outputs.go == 'true'
+        # The agent runs PR code (it runs `npm run verify`), so that code can read this key. Accepted:
+        # only branches in this repository reach here, and the key can spend Co-op credit, nothing else.
         env:
           INFERENCE_COOP_KEY: ${{ secrets.INFERENCE_COOP_KEY }}
         run: bash scripts/ai/run-agent.sh scripts/ai/prompts/fix.md "$RUNNER_TEMP/findings.md"

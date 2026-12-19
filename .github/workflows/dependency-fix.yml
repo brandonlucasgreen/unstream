@@ -66,7 +66,8 @@ jobs:
           pr=$(gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/pulls" \
             --jq "[.[] | select(.state == \"open\" and .head.ref == \"$HEAD_BRANCH\")][0].number")
           if [ -z "$pr" ] || [ "$pr" = "null" ]; then echo "No open PR for $HEAD_BRANCH"; echo "go=false" >> "$GITHUB_OUTPUT"; exit 0; fi
-          if gh api "repos/$GITHUB_REPOSITORY/issues/$pr/comments" --paginate --jq '.[].body' | grep -qF "<!-- dependency-fix: $HEAD_SHA -->"; then
+          if gh api "repos/$GITHUB_REPOSITORY/issues/$pr/comments" --paginate \
+            --jq '.[] | select(.user.login == "github-actions[bot]") | .body' | grep -qF "<!-- dependency-fix: $HEAD_SHA -->"; then
             echo "This commit was already handled."; echo "go=false" >> "$GITHUB_OUTPUT"; exit 0
           fi
           { echo "Failing workflow: $FAILED_WORKFLOW"; gh run view "$FAILED_RUN" --repo "$GITHUB_REPOSITORY" --log-failed; } \
@@ -94,6 +95,8 @@ jobs:
       - name: Try to fix the upgrade
         id: agent
         if: steps.pr.outputs.go == 'true'
+        # The upgraded packages' code runs in this step too, so it can read this key. Accepted: it
+        # can spend Co-op credit and nothing else; rotate it if an upgrade turns out malicious.
         env:
           INFERENCE_COOP_KEY: ${{ secrets.INFERENCE_COOP_KEY }}
         run: |
