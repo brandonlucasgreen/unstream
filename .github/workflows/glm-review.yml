@@ -6,7 +6,10 @@ name: GLM flash review
 # advisory and land as a comment; a human still merges. Local-qwen fallback from the
 # webhook review pipeline (dan-review.sh) does not apply here: gate means gate.
 #
-# Requires the repo secret INFERENCE_COOP_KEY (used from GitHub, never logged).
+# Requires the repo secret INFERENCE_COOP_KEY (passed to curl on stdin, so it never
+# reaches a process's command line).
+# Fork and dependabot PRs get no repo secrets and no write token on a pull_request
+# run, so the review cannot run for them — those PRs are marked green without one.
 # No `paths` filter, on purpose: a required check whose workflow is skipped stays
 # pending forever and blocks the merge.
 
@@ -26,19 +29,35 @@ jobs:
   glm-review:
     runs-on: ubuntu-latest
     steps:
+      - name: Skip PRs that cannot access the key
+        if: github.event.pull_request.head.repo.fork == true || github.actor == 'dependabot[bot]'
+        run: |
+          # pull_request runs from forks carry no repo secrets and no write token, and
+          # dependabot runs get neither either, so the review cannot run there. Mark
+          # the required check green and leave those PRs to human review.
+          echo "GLM review not available for this PR (no secret/token access); check marked green without a review."
+
       - uses: actions/checkout@v4
+        if: github.event.pull_request.head.repo.fork != true && github.actor != 'dependabot[bot]'
 
       - name: Fetch PR diff
+        if: github.event.pull_request.head.repo.fork != true && github.actor != 'dependabot[bot]'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh pr diff ${{ github.event.pull_request.number }} > pr.diff
-          # Cap the prompt: the model reviews the first 60k chars of diff, which
+          # Cap the prompt: the model reviews the first 60k bytes of diff, which
           # covers nearly every PR we ship; bigger diffs lose trailing hunks only.
-          head -c 60000 pr.diff > pr.review.diff
+          # errors='ignore' drops a multibyte character the byte cap would otherwise
+          # split, so no stray replacement character lands inside the reviewed diff.
+          python3 - <<'PY'
+          data = open('pr.diff', 'rb').read(60000)
+          open('pr.review.diff', 'w', encoding='utf-8').write(data.decode('utf-8', errors='ignore'))
+          PY
 
       - name: Run GLM flash review
         id: review
+        if: github.event.pull_request.head.repo.fork != true && github.actor != 'dependabot[bot]'
         env:
           INFERENCE_COOP_KEY: ${{ secrets.INFERENCE_COOP_KEY }}
         run: |
@@ -54,8 +73,10 @@ jobs:
           body['messages'][1]['content'] += '```text\n' + diff.replace('```', '``\u200b`') + '\n```'
           json.dump(body, open('body.json', 'w'))
           PY
-          http=$(curl -sS --connect-timeout 15 --max-time 300 -o review.json -w '%{http_code}' https://gateway.inference.coop/v1/chat/completions \
-            -H "Authorization: Bearer $INFERENCE_COOP_KEY" \
+          # The key reaches curl on stdin (--header @-), never as an argument, so it
+          # cannot be seen in the runner's process list.
+          http=$(printf 'Authorization: Bearer %s\n' "$INFERENCE_COOP_KEY" | curl -sS --connect-timeout 15 --max-time 300 -o review.json -w '%{http_code}' https://gateway.inference.coop/v1/chat/completions \
+            --header @- \
             -H "Content-Type: application/json" \
             -d @body.json) || true
           if [ "$http" != "200" ]; then
@@ -73,6 +94,7 @@ jobs:
           PY
 
       - name: Post review comment
+        if: github.event.pull_request.head.repo.fork != true && github.actor != 'dependabot[bot]'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
