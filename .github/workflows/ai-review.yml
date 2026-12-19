@@ -239,6 +239,7 @@ jobs:
           git config user.name "unstream-autofix"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git -c core.hooksPath=/dev/null commit --no-verify -q -m "$FIX_COMMIT_SUBJECT" -m "Automated fix round for the review on $HEAD_SHA. Reviewed again on push."
-          # Comment first: the push starts a new run of this workflow, which cancels this one.
-          gh pr comment "$PR" --body "Automated fix pass: pushing $changed changed file(s). The review will run again on the new commit."
           git -c core.hooksPath=/dev/null push "https://x-access-token:$AUTOFIX_TOKEN@github.com/$GITHUB_REPOSITORY.git" "HEAD:$BRANCH"
+          # The push starts a new run that cancels this one, so this comment can be lost; the
+          # commit on the PR is the record that matters.
+          gh pr comment "$PR" --body "Automated fix pass pushed $changed changed file(s). The review will run again on the new commit."

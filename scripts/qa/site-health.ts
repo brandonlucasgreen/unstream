@@ -49,8 +49,7 @@ function loadBaseline(): Set<string> {
 async function fetchPage(url: string): Promise<{ status: number | null; body: string }> {
   try {
     const response = await fetch(url, { headers: HEADERS, redirect: 'follow', signal: AbortSignal.timeout(TIMEOUT_MS) })
-    const type = response.headers.get('content-type') || ''
-    return { status: response.status, body: type.includes('html') || type.includes('xml') ? await response.text() : '' }
+    return { status: response.status, body: await response.text() }
   } catch {
     return { status: null, body: '' }
   }

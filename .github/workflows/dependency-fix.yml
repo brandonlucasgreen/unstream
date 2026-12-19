@@ -25,7 +25,8 @@ on:
 permissions:
   contents: read
 
-# CI and QA can both fail on one commit: the second run waits, then finds the branch exists.
+# CI and QA can both fail on one commit: the second run waits, then finds the first run's marker
+# comment and stops.
 concurrency:
   group: dependency-fix-${{ github.event.workflow_run.head_branch }}
   cancel-in-progress: false

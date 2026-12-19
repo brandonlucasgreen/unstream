@@ -29,7 +29,12 @@ jobs:
         uses: dependabot/fetch-metadata@v2
 
       - name: Enable auto-merge for patch and minor
-        if: steps.meta.outputs.update-type == 'version-update:semver-patch' || steps.meta.outputs.update-type == 'version-update:semver-minor'
+        # The `minor-and-patch` group can only hold minor and patch bumps (dependabot.yml), so it
+        # qualifies by name, whatever fetch-metadata reports as a group's update type.
+        if: >-
+          steps.meta.outputs.dependency-group == 'minor-and-patch' ||
+          steps.meta.outputs.update-type == 'version-update:semver-patch' ||
+          steps.meta.outputs.update-type == 'version-update:semver-minor'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_URL: ${{ github.event.pull_request.html_url }}
