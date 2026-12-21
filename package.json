@@ -71,7 +71,7 @@
     "@tailwindcss/vite": "^4.3.5",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
-    "@types/node": "^24.10.1",
+    "@types/node": "^26.6.12",
     "@types/pg": "^8.23.1",
     "@types/react": "^19.2.5",
     "@types/react-dom": "^19.2.3",
