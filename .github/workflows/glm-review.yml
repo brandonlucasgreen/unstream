@@ -37,7 +37,7 @@ jobs:
           # the required check green and leave those PRs to human review.
           echo "GLM review not available for this PR (no secret/token access); check marked green without a review."
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: github.event.pull_request.head.repo.fork != true && github.actor != 'dependabot[bot]'
 
       - name: Fetch PR diff
