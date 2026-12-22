@@ -44,6 +44,14 @@ struct SettingsView: View {
     @State private var isValidatingPlex = false
     @State private var plexValidationError: String? = nil
 
+    // Fidelia state
+    @AppStorage("fideliaIntegrationEnabled") private var fideliaEnabled = false
+    @State private var fideliaPort: String = ""
+    @State private var fideliaToken: String = ""
+    @State private var fideliaServerName: String? = nil
+    @State private var isValidatingFidelia = false
+    @State private var fideliaValidationError: String? = nil
+
     // Keyboard shortcut state
     @ObservedObject private var hotkeyManager = GlobalHotkeyManager.shared
     @StateObject private var shortcutRecorder = ShortcutRecorder()
@@ -70,6 +78,7 @@ struct SettingsView: View {
             launchAtLogin = getLaunchAtLoginStatus()
             loadListenBrainzState()
             loadPlexState()
+            loadFideliaState()
         }
     }
 
@@ -419,11 +428,77 @@ struct SettingsView: View {
                     .font(.caption)
                     .foregroundColor(.secondary)
             }
+
+            // Fidelia Integration
+            Section {
+                Toggle("Enable Fidelia music detection", isOn: $fideliaEnabled)
+                    .onChange(of: fideliaEnabled) { newValue in
+                        FideliaService.shared.isEnabled = newValue
+                    }
+
+                if fideliaEnabled {
+                    if let serverName = fideliaServerName {
+                        LabeledContent("Connected to") {
+                            HStack {
+                                Text(serverName)
+                                    .foregroundColor(.secondary)
+                                Spacer()
+                                Button("Disconnect") {
+                                    disconnectFidelia()
+                                }
+                            }
+                        }
+                    } else {
+                        SecureField("Token", text: $fideliaToken, prompt: Text("From Fidelia ▸ Settings ▸ Agent"))
+                        TextField("Port", text: $fideliaPort, prompt: Text(String(FideliaService.defaultPort)))
+
+                        HStack {
+                            Spacer()
+                            if isValidatingFidelia {
+                                ProgressView()
+                                    .controlSize(.small)
+                            }
+                            Button(isValidatingFidelia ? "Connecting…" : "Connect") {
+                                validateFideliaConnection()
+                            }
+                            .disabled(fideliaToken.isEmpty || isValidatingFidelia)
+                        }
+
+                        if let error = fideliaValidationError {
+                            Text(error)
+                                .font(.caption)
+                                .foregroundColor(.red)
+                        }
+
+                        Link("Turning on Fidelia's agent access",
+                             destination: URL(string: "https://github.com/weareaudiofile/fidelia-mcp#what-you-need")!)
+                            .font(.caption)
+                    }
+                }
+            } header: {
+                HStack {
+                    Text("Fidelia")
+                    if fideliaServerName != nil {
+                        Image(systemName: "checkmark.circle.fill")
+                            .foregroundColor(.green)
+                            .font(.caption)
+                            .accessibilityLabel("Fidelia connected")
+                    }
+                }
+            } footer: {
+                Text("Fidelia can't be read like other players. In Fidelia, turn on Settings ▸ Agent ▸ Let AI apps use Fidelia, then paste the token shown there.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
         }
         .formStyle(.grouped)
         .onReceive(NotificationCenter.default.publisher(for: .plexAuthError)) { _ in
             plexServerName = nil
             plexValidationError = "Plex token is invalid or expired. Please reconnect."
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .fideliaAuthError)) { _ in
+            fideliaServerName = nil
+            fideliaValidationError = FideliaError.unauthorized.errorDescription
         }
     }
 
@@ -574,6 +649,56 @@ struct SettingsView: View {
         plexServerName = nil
         plexValidationError = nil
         plexEnabled = false
+    }
+
+    // MARK: - Fidelia Functions
+
+    private func loadFideliaState() {
+        fideliaPort = FideliaService.shared.port
+        fideliaToken = FideliaService.shared.token ?? ""
+
+        // Confirm the saved token still works (Fidelia's New Token turns the old one away)
+        if !fideliaToken.isEmpty && fideliaEnabled {
+            validateFideliaConnection()
+        }
+    }
+
+    private func validateFideliaConnection() {
+        isValidatingFidelia = true
+        fideliaValidationError = nil
+
+        // Save config before validating
+        FideliaService.shared.port = fideliaPort
+        FideliaService.shared.token = fideliaToken
+
+        FideliaService.shared.validateConnection { result in
+            DispatchQueue.main.async {
+                isValidatingFidelia = false
+                switch result {
+                case .success(let serverName):
+                    fideliaServerName = serverName
+                    fideliaValidationError = nil
+                    FideliaService.shared.isEnabled = true
+                    fideliaEnabled = true
+                case .failure(let error):
+                    fideliaServerName = nil
+                    fideliaValidationError = error.localizedDescription
+                    if case .unauthorized = error {
+                        FideliaService.shared.token = nil
+                        fideliaToken = ""
+                    }
+                }
+            }
+        }
+    }
+
+    private func disconnectFidelia() {
+        FideliaService.shared.disconnect()
+        fideliaPort = ""
+        fideliaToken = ""
+        fideliaServerName = nil
+        fideliaValidationError = nil
+        fideliaEnabled = false
     }
 
     private func disconnectListenBrainz() {

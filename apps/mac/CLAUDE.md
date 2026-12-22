@@ -21,6 +21,12 @@ Xcode Cloud ran a "Default" workflow, configured in App Store Connect rather tha
 
 It failed because it compiles the committed `Unstream.xcodeproj`, which falls behind `project.yml` whenever a Swift file is added without regenerating it. `mac-build.yml` runs `xcodegen generate` first, so it builds what's actually in `project.yml`. It stays: it never signs or uploads, and it is the only check that catches a compile error before it reaches `main`.
 
+## Now-playing sources
+
+`Platform/macOS/MediaObserver.swift` polls each player every 5 seconds, in order: Music, Spotify, Radiccio (AppleScript), Fidelia, Parachord (a WebSocket on port 9876), Plex (its HTTP API). The system Now Playing info can't be read: macOS 15.4 restricted it to Apple's own processes. A new player needs whatever it publishes itself.
+
+**Fidelia has no AppleScript dictionary** (UNS-244). It is read through the MCP server built into it (`Services/FideliaService.swift`): JSON-RPC over HTTP at `127.0.0.1:38412/mcp` with a bearer token, which the person turns on in Fidelia ▸ Settings ▸ Agent and pastes into Unstream's Integrations settings, as with Plex. Fidelia documents its `now_playing` tool but not the reply's field names, so `parseNowPlaying` accepts a few likely shapes and logs any 200 it can't read. Once a real reply has been seen, narrow it to that shape and pin it in `FideliaNowPlayingTests.swift`.
+
 ## Copies of shared logic
 
 The app cannot import the TypeScript in `api/shared/`, so it keeps its own copies. A fix here reaches users only with the app's next release.

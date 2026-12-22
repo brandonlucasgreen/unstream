@@ -32,6 +32,7 @@ enum PlaybackSource: String, Equatable {
     case appleMusic = "Apple Music"
     case spotify = "Spotify"
     case radiccio = "Radiccio"
+    case fidelia = "Fidelia"
     case parachord = "Parachord"
     case plex = "Plex"
 }
