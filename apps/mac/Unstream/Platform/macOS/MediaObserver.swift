@@ -78,8 +78,8 @@ class MediaObserver: ObservableObject {
                 if errorNum == -1743 {
                     // Music automation is denied. Report it, but keep polling: this
                     // check only probes Music, while Spotify and Radiccio have their own
-                    // separate automation permissions, and Parachord (WebSocket) and
-                    // Plex (HTTP) need no Apple events at all. Returning here used to
+                    // separate automation permissions, and Fidelia and Plex (HTTP) and
+                    // Parachord (WebSocket) need no Apple events at all. Returning here used to
                     // disable detection for every source because of one denied prompt.
                     DispatchQueue.main.async {
                         self.permissionStatus = "Music access denied. Enable Unstream for Music in System Settings > Privacy & Security > Automation. Other players still work."
@@ -143,6 +143,13 @@ class MediaObserver: ObservableObject {
         if let radiccioInfo = getRadiccioNowPlaying() {
             print("[MediaObserver] Got Radiccio info: \(radiccioInfo.artist ?? "?") - \(radiccioInfo.title ?? "?") (\(radiccioInfo.duration ?? 0)s)")
             updateTrack((radiccioInfo.artist, radiccioInfo.title, radiccioInfo.album, radiccioInfo.duration, .radiccio))
+            return
+        }
+
+        // Then try Fidelia (no AppleScript — read through its local MCP server)
+        if let fideliaInfo = getFideliaNowPlaying() {
+            print("[MediaObserver] Got Fidelia info: \(fideliaInfo.artist ?? "?") - \(fideliaInfo.title ?? "?") (\(fideliaInfo.duration ?? 0)s)")
+            updateTrack((fideliaInfo.artist, fideliaInfo.title, fideliaInfo.album, fideliaInfo.duration, .fidelia))
             return
         }
 
@@ -335,6 +342,16 @@ class MediaObserver: ObservableObject {
         return trackInfo
     }
 
+
+    // MARK: - Fidelia Detection
+
+    private func getFideliaNowPlaying() -> (artist: String?, title: String?, album: String?, duration: Double?)? {
+        // Only when the person has connected Fidelia in Settings, and only while it runs:
+        // Fidelia's server lives inside the app, so there is nothing to ask otherwise.
+        guard FideliaService.shared.isConfigured,
+              isAppRunning(FideliaService.bundleIdentifier) else { return nil }
+        return FideliaService.shared.getNowPlaying()
+    }
 
     // MARK: - Plex Detection
 
