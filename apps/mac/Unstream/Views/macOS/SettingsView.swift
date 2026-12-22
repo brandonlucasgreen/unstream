@@ -486,7 +486,7 @@ struct SettingsView: View {
                     }
                 }
             } footer: {
-                Text("Fidelia can't be read like other players. In Fidelia, turn on Settings ▸ Agent ▸ Let AI apps use Fidelia, then paste the token shown there.")
+                Text("Fidelia shares what's playing only through its local agent server. In Fidelia, turn on Settings ▸ Agent ▸ Let AI apps use Fidelia, then paste the token shown there. Unstream only asks what's playing, on this Mac; no AI is involved.")
                     .font(.caption)
                     .foregroundColor(.secondary)
             }

@@ -10,9 +10,10 @@ import Foundation
 /// tool. The person turns it on in Fidelia ▸ Settings ▸ Agent ("Let AI apps use
 /// Fidelia") and pastes the token shown there into Unstream's settings.
 ///
-/// The server keeps no session: Fidelia's own bridge forwards each message on its own,
-/// with no `Mcp-Session-Id`, and gets a plain JSON reply. So `initialize` is only sent
-/// by Connect, to check the token, and each poll is a single `tools/call`.
+/// The server keeps no session and answers plain JSON: a bare `tools/call` with no
+/// `initialize` before it works (checked against Fidelia 2.14.5). So `initialize` is only
+/// sent by Connect, to check the token and read the server's name, and each poll is a
+/// single `tools/call`.
 ///
 /// The token lets an app read the library and control playback, so it lives in the
 /// Keychain, like the Plex token.
@@ -210,12 +211,13 @@ class FideliaService {
 
     /// Read a `tools/call` reply for `now_playing`.
     ///
-    /// Fidelia documents the tool ("the track, where in it, the volume, shuffle and
-    /// repeat, and where in the queue") but not its field names. Its other tools answer
-    /// JSON with snake_case keys (`by_album`, `next_offset`), so this reads the result's
-    /// `structuredContent`, or else the JSON in its first text block, and looks for the
-    /// track under `track` (or the reply itself) and the state under `state`, `playing`
-    /// or `is_playing`. When it finds no track it says so rather than reporting silence.
+    /// The shape, as Fidelia 2.14.5 sends it (seen on a real Mac, UNS-244): the same object
+    /// as `structuredContent` and as JSON in the first text block, with `state`
+    /// ("playing" or "paused") and a `track` holding `title`, `artist`, `album` and its
+    /// length in `seconds`, beside `position_seconds`, volume, shuffle, repeat and queue
+    /// fields. Paused still carries the track, so the state decides. `structuredContent`
+    /// is read first; the text block is the fallback for a server that leaves it out.
+    /// A reply without `state` or without a track to play is a failure, not silence.
     static func parseNowPlaying(_ data: Data) -> NowPlayingReply {
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             return .unreadable("not JSON")
@@ -232,25 +234,20 @@ class FideliaService {
         guard let payload = payload(of: result) else {
             return .unreadable("no JSON content")
         }
-
-        if isStopped(payload) { return .notPlaying }
-
-        guard let track = (payload["track"] as? [String: Any])
-                ?? (payload["now_playing"] as? [String: Any])
-                ?? (payload["current"] as? [String: Any])
-                ?? (text(payload["title"]) != nil ? payload : nil) else {
-            // Nothing loaded: Fidelia answers with no track when idle.
-            if payload["track"] is NSNull || payload.isEmpty { return .notPlaying }
-            return .unreadable("no track")
+        guard let state = payload["state"] as? String else {
+            return .unreadable("no state")
         }
+        guard state == "playing" else { return .notPlaying }
 
-        let title = text(track["title"]) ?? text(track["name"])
-        let artist = text(track["artist"]) ?? text(track["album_artist"])
-        let album = text(track["album"]) ?? text((track["album"] as? [String: Any])?["title"])
-        let duration = number(track["duration"]) ?? number(track["duration_seconds"])
-
+        guard let track = payload["track"] as? [String: Any] else {
+            return .unreadable("playing with no track")
+        }
+        let title = text(track["title"])
+        let artist = text(track["artist"])
         guard artist != nil || title != nil else { return .unreadable("track has no title or artist") }
-        return .playing(artist: artist, title: title, album: album, duration: duration)
+
+        return .playing(artist: artist, title: title, album: text(track["album"]),
+                        duration: (track["seconds"] as? NSNumber)?.doubleValue)
     }
 
     private static func payload(of result: [String: Any]) -> [String: Any]? {
@@ -268,28 +265,10 @@ class FideliaService {
         return nil
     }
 
-    /// Paused or stopped. Only an explicit `false` or a stop word counts: a reply with no
-    /// state, or a state value we didn't guess, reads as playing, so an unexpected field
-    /// can't switch detection off.
-    private static func isStopped(_ payload: [String: Any]) -> Bool {
-        for key in ["playing", "is_playing"] {
-            if let playing = payload[key] as? Bool { return !playing }
-        }
-        let stopWords: Set<String> = ["paused", "stopped", "idle"]
-        for key in ["state", "player_state", "status"] {
-            if let state = payload[key] as? String, stopWords.contains(state.lowercased()) { return true }
-        }
-        return false
-    }
-
     private static func text(_ value: Any?) -> String? {
         guard let string = (value as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
               !string.isEmpty else { return nil }
         return string
-    }
-
-    private static func number(_ value: Any?) -> Double? {
-        (value as? NSNumber)?.doubleValue
     }
 
     // MARK: - Disconnect

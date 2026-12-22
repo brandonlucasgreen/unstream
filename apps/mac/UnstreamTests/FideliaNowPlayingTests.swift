@@ -1,68 +1,56 @@
 import XCTest
 @testable import Unstream
 
-/// Reading Fidelia's `now_playing` MCP reply (UNS-244). Fidelia documents the tool but not
-/// its field names, so these pin the shapes the parser accepts and, as much, that a reply
-/// it can't read is reported as unreadable rather than as "nothing playing".
+/// Reading Fidelia's `now_playing` MCP reply (UNS-244). The fixtures are replies Fidelia
+/// 2.14.5 sent on a real Mac, trimmed of nothing but the text block's duplicate of
+/// `structuredContent` where a test needs one or the other. A reply the parser can't read
+/// must come back as unreadable, never as "nothing playing".
 final class FideliaNowPlayingTests: XCTestCase {
 
-    /// A JSON-RPC `tools/call` reply with `payload` as the tool's JSON text block.
-    private func textReply(_ payload: [String: Any]) throws -> Data {
-        let text = String(decoding: try JSONSerialization.data(withJSONObject: payload), as: UTF8.self)
-        return try JSONSerialization.data(withJSONObject: [
-            "jsonrpc": "2.0", "id": 1,
-            "result": ["content": [["type": "text", "text": text]]]
-        ])
+    /// The `now_playing` payload Fidelia sent while a song played.
+    private let playingPayload: [String: Any] = [
+        "position_seconds": 12, "queue_length": 1, "queue_position": 1, "repeat": "off",
+        "shuffle": false, "state": "playing", "volume": 75,
+        "summary": "Playing hold together 20261128 by Kid Lightbulbs, from LP5.",
+        "track": [
+            "added": "2026-12-22", "album": "LP5", "album_id": "bHA1CmtpZCBsaWdodGJ1bGJz",
+            "artist": "Kid Lightbulbs", "composer": "Brandon Lucas Green", "format": "AAC",
+            "id": "C49A81F3-4DD4-48BF-9BC3-52041B46C7CC", "seconds": 162,
+            "title": "hold together 20261128", "year": 2026
+        ]
+    ]
+
+    private let expectedTrack = FideliaService.NowPlayingReply.playing(
+        artist: "Kid Lightbulbs", title: "hold together 20261128", album: "LP5", duration: 162)
+
+    /// A JSON-RPC reply as Fidelia sends it: the payload as JSON text and as structuredContent.
+    private func reply(_ payload: [String: Any], structured: Bool = true, text: Bool = true) throws -> Data {
+        var result: [String: Any] = ["isError": false]
+        let json = String(decoding: try JSONSerialization.data(withJSONObject: payload), as: UTF8.self)
+        result["content"] = [["type": "text", "text": text ? json : "Playing"]]
+        if structured { result["structuredContent"] = payload }
+        return try JSONSerialization.data(withJSONObject: ["jsonrpc": "2.0", "id": 1, "result": result])
     }
 
-    private func structuredReply(_ payload: [String: Any]) throws -> Data {
-        try JSONSerialization.data(withJSONObject: [
-            "jsonrpc": "2.0", "id": 1,
-            "result": ["content": [["type": "text", "text": "Playing"]], "structuredContent": payload]
-        ])
+    private func with(_ changes: [String: Any]) -> [String: Any] {
+        playingPayload.merging(changes) { _, new in new }
     }
 
-    func testReadsANestedTrackFromTheTextBlock() throws {
-        let data = try textReply([
-            "state": "playing",
-            "track": ["title": "The Butterfly", "artist": "Planxty", "album": "Planxty", "duration": 186.5],
-            "position": 42.0
-        ])
-        XCTAssertEqual(FideliaService.parseNowPlaying(data),
-                       .playing(artist: "Planxty", title: "The Butterfly", album: "Planxty", duration: 186.5))
+    func testReadsTheTrackFidelia2145SendsWhilePlaying() throws {
+        XCTAssertEqual(FideliaService.parseNowPlaying(try reply(playingPayload)), expectedTrack)
     }
 
-    func testPrefersStructuredContent() throws {
-        let data = try structuredReply([
-            "playing": true,
-            "track": ["title": "Music for a Found Harmonium", "artist": "Patrick Street"]
-        ])
-        XCTAssertEqual(FideliaService.parseNowPlaying(data),
-                       .playing(artist: "Patrick Street", title: "Music for a Found Harmonium", album: nil, duration: nil))
+    func testFallsBackToTheTextBlockWithoutStructuredContent() throws {
+        XCTAssertEqual(FideliaService.parseNowPlaying(try reply(playingPayload, structured: false)), expectedTrack)
     }
 
-    func testReadsATrackAtTheTopLevelAndAnAlbumObject() throws {
-        let data = try textReply([
-            "title": "Si Bheag, Si Mhor", "artist": "The Chieftains",
-            "album": ["id": "a1", "title": "The Chieftains 4"]
-        ])
-        XCTAssertEqual(FideliaService.parseNowPlaying(data),
-                       .playing(artist: "The Chieftains", title: "Si Bheag, Si Mhor", album: "The Chieftains 4", duration: nil))
-    }
-
-    func testPausedAndStoppedAreNotPlaying() throws {
-        let paused = try textReply(["state": "paused", "track": ["title": "x", "artist": "y"]])
-        let notPlaying = try textReply(["is_playing": false, "track": ["title": "x", "artist": "y"]])
-        let idle = try textReply(["track": NSNull()])
-        XCTAssertEqual(FideliaService.parseNowPlaying(paused), .notPlaying)
-        XCTAssertEqual(FideliaService.parseNowPlaying(notPlaying), .notPlaying)
-        XCTAssertEqual(FideliaService.parseNowPlaying(idle), .notPlaying)
-    }
-
-    func testAStateValueItDoesNotKnowStillReadsAsPlaying() throws {
-        let data = try textReply(["status": "ok", "track": ["title": "x", "artist": "y"]])
-        XCTAssertEqual(FideliaService.parseNowPlaying(data),
-                       .playing(artist: "y", title: "x", album: nil, duration: nil))
+    /// Paused still carries the track; only the state says it isn't playing.
+    func testPausedIsNotPlayingEvenWithATrack() throws {
+        let paused = with(["state": "paused",
+                           "summary": "Paused on hold together 20261128 by Kid Lightbulbs, from LP5."])
+        XCTAssertEqual(FideliaService.parseNowPlaying(try reply(paused)), .notPlaying)
+        XCTAssertEqual(FideliaService.parseNowPlaying(try reply(with(["state": "stopped", "track": NSNull()]))),
+                       .notPlaying)
     }
 
     func testPortMustBeEmptyOrInRange() {
@@ -74,17 +62,20 @@ final class FideliaNowPlayingTests: XCTestCase {
     }
 
     func testAReplyItCannotReadIsUnreadableNotSilence() throws {
-        let prose = try JSONSerialization.data(withJSONObject: [
-            "jsonrpc": "2.0", "id": 1,
-            "result": ["content": [["type": "text", "text": "Planxty — The Butterfly"]]]
-        ])
-        let toolError = try JSONSerialization.data(withJSONObject: [
-            "jsonrpc": "2.0", "id": 1,
-            "result": ["isError": true, "content": [["type": "text", "text": "Fidelia is locked"]]]
-        ])
-        let unknownShape = try textReply(["song": ["name_of_song": "x"]])
-
-        for data in [prose, toolError, unknownShape, Data("<html>".utf8)] {
+        var noState = playingPayload
+        noState.removeValue(forKey: "state")
+        let cases: [Data] = [
+            try reply(noState),
+            try reply(with(["track": NSNull()])),                               // playing, no track
+            try reply(with(["track": ["seconds": 162]])),                       // track without names
+            try reply(playingPayload, structured: false, text: false),          // prose only
+            try JSONSerialization.data(withJSONObject: [                        // tool error
+                "jsonrpc": "2.0", "id": 1,
+                "result": ["isError": true, "content": [["type": "text", "text": "Fidelia is locked"]]]
+            ]),
+            Data("<html>".utf8)
+        ]
+        for data in cases {
             guard case .unreadable = FideliaService.parseNowPlaying(data) else {
                 return XCTFail("expected unreadable for \(String(decoding: data, as: UTF8.self))")
             }
