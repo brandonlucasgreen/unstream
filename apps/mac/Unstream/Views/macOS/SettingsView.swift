@@ -664,6 +664,10 @@ struct SettingsView: View {
     }
 
     private func validateFideliaConnection() {
+        guard FideliaService.isValidPort(fideliaPort) else {
+            fideliaValidationError = "The port must be a number from 1 to 65535, as shown in Fidelia ▸ Settings ▸ Agent."
+            return
+        }
         isValidatingFidelia = true
         fideliaValidationError = nil
 

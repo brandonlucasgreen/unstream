@@ -67,9 +67,18 @@ class FideliaService {
         return true
     }
 
+    /// A port typed in Settings: empty means the default; anything else must be 1–65535.
+    static func isValidPort(_ value: String) -> Bool {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty { return true }
+        guard let number = Int(trimmed) else { return false }
+        return (1...65535).contains(number)
+    }
+
     /// Fidelia listens on 127.0.0.1 only (not `localhost`, which can resolve to ::1 first).
     private var endpoint: URL? {
         let trimmed = port.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard FideliaService.isValidPort(trimmed) else { return nil }
         let portNumber = Int(trimmed) ?? FideliaService.defaultPort
         return URL(string: "http://127.0.0.1:\(portNumber)/mcp")
     }
@@ -259,14 +268,16 @@ class FideliaService {
         return nil
     }
 
-    /// Paused or stopped. A reply with no state at all counts as playing, so a field
-    /// name we didn't guess can't switch detection off.
+    /// Paused or stopped. Only an explicit `false` or a stop word counts: a reply with no
+    /// state, or a state value we didn't guess, reads as playing, so an unexpected field
+    /// can't switch detection off.
     private static func isStopped(_ payload: [String: Any]) -> Bool {
         for key in ["playing", "is_playing"] {
             if let playing = payload[key] as? Bool { return !playing }
         }
+        let stopWords: Set<String> = ["paused", "stopped", "idle"]
         for key in ["state", "player_state", "status"] {
-            if let state = payload[key] as? String { return state.lowercased() != "playing" }
+            if let state = payload[key] as? String, stopWords.contains(state.lowercased()) { return true }
         }
         return false
     }

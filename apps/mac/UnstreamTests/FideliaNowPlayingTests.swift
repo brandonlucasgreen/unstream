@@ -59,6 +59,20 @@ final class FideliaNowPlayingTests: XCTestCase {
         XCTAssertEqual(FideliaService.parseNowPlaying(idle), .notPlaying)
     }
 
+    func testAStateValueItDoesNotKnowStillReadsAsPlaying() throws {
+        let data = try textReply(["status": "ok", "track": ["title": "x", "artist": "y"]])
+        XCTAssertEqual(FideliaService.parseNowPlaying(data),
+                       .playing(artist: "y", title: "x", album: nil, duration: nil))
+    }
+
+    func testPortMustBeEmptyOrInRange() {
+        XCTAssertTrue(FideliaService.isValidPort(""))
+        XCTAssertTrue(FideliaService.isValidPort(" 38412 "))
+        XCTAssertFalse(FideliaService.isValidPort("0"))
+        XCTAssertFalse(FideliaService.isValidPort("99999"))
+        XCTAssertFalse(FideliaService.isValidPort("38412/evil"))
+    }
+
     func testAReplyItCannotReadIsUnreadableNotSilence() throws {
         let prose = try JSONSerialization.data(withJSONObject: [
             "jsonrpc": "2.0", "id": 1,
