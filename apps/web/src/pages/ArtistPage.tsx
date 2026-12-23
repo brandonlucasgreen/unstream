@@ -70,9 +70,28 @@ export function ArtistPage() {
         if (data === null) setNotFound(true);
         else setPayload(data);
       })
+      // Transport-level fetch failures are the fan's connection dropping mid-request; the
+      // retry card already handles them, so they are info-level with a stable fingerprint,
+      // never error spam (WEB-33, WEB-2Y pattern). The browser engines reject `fetch()` with
+      // exactly one of these messages — Chrome ("Failed to fetch"), Safari ("Load failed"),
+      // Firefox ("NetworkError when attempting to fetch resource.") — and a JSON parse or
+      // HTTP-status failure in this chain never carries them, so an exact match cannot
+      // mistake a real bug down to info (review comment on #887).
       .catch(err => {
         if (cancelled) return;
-        Sentry.captureException(err, { extra: { context: 'ArtistPage.fetchArtistPage', slug } });
+        const transportMessages = [
+          'Failed to fetch',
+          'Load failed',
+          'NetworkError when attempting to fetch resource.',
+        ];
+        if (err instanceof TypeError && transportMessages.includes(err.message)) {
+          Sentry.captureMessage(`artist page load interrupted by client network (${slug})`, {
+            level: 'info',
+            fingerprint: ['artist-page-client-network-blip'],
+          });
+        } else {
+          Sentry.captureException(err, { extra: { context: 'ArtistPage.fetchArtistPage', slug } });
+        }
         setLoadFailed(true);
       })
       .finally(() => { if (!cancelled) setIsLoading(false); });
