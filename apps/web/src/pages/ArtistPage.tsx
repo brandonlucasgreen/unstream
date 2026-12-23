@@ -72,7 +72,17 @@ export function ArtistPage() {
       })
       .catch(err => {
         if (cancelled) return;
-        Sentry.captureException(err, { extra: { context: 'ArtistPage.fetchArtistPage', slug } });
+        // Transport-level failures ("Failed to fetch" / "Load failed") are the fan's
+        // connection dropping mid-request; the retry card already handles them, so they
+        // are info-level with a stable fingerprint, never error spam (WEB-33, WEB-2Y pattern).
+        if (err instanceof TypeError && /failed to fetch|load failed/i.test(String(err))) {
+          Sentry.captureMessage(`artist page load interrupted by client network (${slug})`, {
+            level: 'info',
+            fingerprint: ['artist-page-client-network-blip'],
+          });
+        } else {
+          Sentry.captureException(err, { extra: { context: 'ArtistPage.fetchArtistPage', slug } });
+        }
         setLoadFailed(true);
       })
       .finally(() => { if (!cancelled) setIsLoading(false); });
