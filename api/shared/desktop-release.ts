@@ -34,14 +34,14 @@ export interface MacRelease {
 }
 
 export const MAC_RELEASE: MacRelease = {
-  shortVersion: '3.8.3',
-  build: '23',
-  url: 'https://github.com/brandonlucasgreen/unstream/releases/download/v3.8.3/Unstream-3.8.3.dmg',
-  lengthBytes: 4358065,
-  edSignature: 'QupOvHN0+ZBMYgPS23QbfCeuaFkEpYie8q+FweYMq6q7VH5vQjssQ7hTnyqHAhlzyfEmeH9q5JdvtwSt6d86Cg==',
-  publishedAt: '2026-10-28T00:00:00Z',
+  shortVersion: '3.9.0',
+  build: '24',
+  url: 'https://github.com/brandonlucasgreen/unstream/releases/download/v3.9.0/Unstream-3.9.0.dmg',
+  lengthBytes: 4459545,
+  edSignature: 'mW6u4cMLG7O/l08uCOZqn4yUrLv0ZtMHngWESYLnYS/WnLyauiW1c5LEchwlYCHHkZ6iShzDzNotXHr6RJ5tAw==',
+  publishedAt: '2026-12-23T00:00:00Z',
   minimumSystemVersion: '13.0',
-  releaseNotes: "Artists who share a name stay apart, so one artist's links and details no longer turn up on another's card.",
+  releaseNotes: 'Detects music playing in Fidelia, searches Audius and Acid Nation, and counts the artists you play by month, kept only on your Mac (turn it off in Settings).',
   releasesPageUrl: 'https://github.com/brandonlucasgreen/unstream/releases',
 };
 
