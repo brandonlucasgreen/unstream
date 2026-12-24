@@ -1,0 +1,128 @@
+name: Quality factory (weekly)
+
+# The scheduled counterpart of the PR-time QA gate (.github/workflows/qa.yml, whose
+# job names the `main` ruleset requires — do not reuse them here). Every Sunday it runs
+# the same repo-native passes (scripts/qa/) against main in its standing (non-PR) mode:
+#
+#   - qa:a11y       axe-core over six pages of a preview build
+#   - qa:perf       bundle budgets + image sizing (no base metrics: weekly = standing check)
+#   - qa:security   secret scan + npm audit + lockfile age (a full audit, calendar-dependent)
+#
+# New findings (baseline-known ones are reported KNOWN and don't fail) become ONE GitHub
+# issue per category, so they live with the repo's work instead of a chat digest. An
+# already-open issue for the category gets a comment instead of a duplicate — issues are
+# never state-changed, closed or reopened by this workflow.
+#
+# Findings do not block anything: main's quality is judged at merge time by the PR gate;
+# this pass catches slow drift (calendar-driven advisories, dependency creep, content
+# regressions on the live design).
+
+on:
+  schedule:
+    - cron: '0 11 * * 0'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read # npm ci runs third-party install scripts; only issue creation needs more
+  issues: write
+
+concurrency:
+  group: quality-factory
+  cancel-in-progress: false
+
+jobs:
+  passes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the security pass scans commit history
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      # Public Supabase coordinates, as in the production bundle, so the sign-in page
+      # renders what visitors see (same as the qa.yml accessibility job).
+      - name: Build the web app
+        env:
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+        run: cd apps/web && npx vite build
+
+      - name: Accessibility pass
+        run: |
+          (cd apps/web && npx vite preview --port 4173 --strictPort > "$RUNNER_TEMP/preview.log" 2>&1 &)
+          for i in $(seq 1 30); do curl -sf -o /dev/null http://localhost:4173/ && break; sleep 1; done
+          set +e
+          QA_BASE_URL=http://localhost:4173 QA_API_ORIGIN=https://unstream.stream \
+            npx tsx scripts/qa/a11y-pass.ts > "$RUNNER_TEMP/accessibility.txt" 2>&1
+          echo "$?" > "$RUNNER_TEMP/accessibility.rc"
+          set -e
+          pkill -f "vite preview" || true
+
+      - name: Performance pass
+        run: |
+          set +e
+          QA_METRICS_OUT="$RUNNER_TEMP/metrics.json" \
+            bash scripts/qa/perf-pass.sh > "$RUNNER_TEMP/performance.txt" 2>&1
+          echo "$?" > "$RUNNER_TEMP/performance.rc"
+          set -e
+
+      - name: Install gitleaks
+        run: |
+          cd "$RUNNER_TEMP"
+          base="https://github.com/gitleaks/gitleaks/releases/download/v8.30.1"
+          tarball="gitleaks_8.30.1_linux_x64.tar.gz"
+          curl -sSfLO "$base/$tarball"
+          curl -sSfLO "$base/gitleaks_8.30.1_checksums.txt"
+          sha256sum --check --ignore-missing "gitleaks_8.30.1_checksums.txt"
+          tar -xzf "$tarball" gitleaks
+          sudo install gitleaks /usr/local/bin/gitleaks
+          gitleaks version
+
+      - name: Security pass
+        run: |
+          set +e
+          bash scripts/qa/security-pass.sh > "$RUNNER_TEMP/security.txt" 2>&1
+          echo "$?" > "$RUNNER_TEMP/security.rc"
+          set -e
+
+      - name: File findings
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          today="$(date -u +%F)"
+          for category in accessibility performance security; do
+            rc="$(cat "$RUNNER_TEMP/$category.rc" 2>/dev/null || echo 0)"
+            [ "$rc" = "0" ] && continue
+            body_file="$RUNNER_TEMP/$category.issue.md"
+            {
+              echo "The weekly quality factory ($today) found new **$category** findings on \`main\` — findings below, baseline-accepted ones excluded."
+              echo
+              echo '```'
+              tail -c 60000 "$RUNNER_TEMP/$category.txt"
+              echo '```'
+              echo
+              echo "Run: $RUN_URL — queued from the \`quality-factory\` scheduled workflow; merging is still human."
+            } > "$body_file"
+            number="$(gh issue list --state open --search "Quality factory weekly: $category in:title" --json number --jq '.[0].number' || true)"
+            if [ -n "$number" ]; then
+              gh issue comment "$number" --body-file "$body_file"
+            else
+              gh issue create \
+                --title "Quality factory weekly: $category findings ($today)" \
+                --body-file "$body_file"
+            fi
+          done
