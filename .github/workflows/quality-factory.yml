@@ -63,6 +63,9 @@ jobs:
         run: |
           (cd apps/web && npx vite preview --port 4173 --strictPort > "$RUNNER_TEMP/preview.log" 2>&1 &)
           for i in $(seq 1 30); do curl -sf -o /dev/null http://localhost:4173/ && break; sleep 1; done
+          # The loop above ends silently after 30s; without this check a dead port (build
+          # config change, crash) would be filed as fake accessibility findings.
+          curl -sf -o /dev/null http://localhost:4173/ || { echo "preview server never came up — infrastructure failure, not accessibility findings"; cat "$RUNNER_TEMP/preview.log"; exit 1; }
           set +e
           QA_BASE_URL=http://localhost:4173 QA_API_ORIGIN=https://unstream.stream \
             npx tsx scripts/qa/a11y-pass.ts > "$RUNNER_TEMP/accessibility.txt" 2>&1
@@ -108,21 +111,30 @@ jobs:
             rc="$(cat "$RUNNER_TEMP/$category.rc" 2>/dev/null || echo 0)"
             [ "$rc" = "0" ] && continue
             body_file="$RUNNER_TEMP/$category.issue.md"
+            # Pass logs land in a public issue. security-pass.sh already runs gitleaks
+            # with --redact and prints only its own summary, but this masks any
+            # secret-looking token too — a pasted value must never be the disclosure.
             {
               echo "The weekly quality factory ($today) found new **$category** findings on \`main\` — findings below, baseline-accepted ones excluded."
               echo
-              echo '```'
-              tail -c 60000 "$RUNNER_TEMP/$category.txt"
-              echo '```'
+              echo '````'
+              tail -c 60000 "$RUNNER_TEMP/$category.txt" | sed -E 's/(sk_live_|rk_live_|whsec_|sbp_|ghp_|gho_|github_pat_|AIza|xoxb-)[A-Za-z0-9_-]{10,}/\1[REDACTED]/g'
+              echo '````'
               echo
               echo "Run: $RUN_URL — queued from the \`quality-factory\` scheduled workflow; merging is still human."
             } > "$body_file"
-            number="$(gh issue list --state open --search "Quality factory weekly: $category in:title" --json number --jq '.[0].number' || true)"
+            # Dedup by a stable per-category label, not title search: GitHub search
+            # tokenizes punctuation and an issue created moments ago may not be indexed,
+            # which would file a duplicate.
+            gh label create "quality-factory:$category" --color D93F0B \
+              --description "Weekly quality factory findings: $category" 2>/dev/null || true
+            number="$(gh issue list --state open --label "quality-factory:$category" --json number --jq '.[0].number' || true)"
             if [ -n "$number" ]; then
               gh issue comment "$number" --body-file "$body_file"
             else
               gh issue create \
                 --title "Quality factory weekly: $category findings ($today)" \
+                --label "quality-factory:$category" \
                 --body-file "$body_file"
             fi
           done
