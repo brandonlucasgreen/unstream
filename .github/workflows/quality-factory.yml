@@ -88,7 +88,9 @@ jobs:
           tarball="gitleaks_8.30.1_linux_x64.tar.gz"
           curl -sSfLO "$base/$tarball"
           curl -sSfLO "$base/gitleaks_8.30.1_checksums.txt"
-          sha256sum --check --ignore-missing "gitleaks_8.30.1_checksums.txt"
+          # Check only this tarball's line: --ignore-missing would pass vacuously if the
+          # file name didn't match (review on #888). A checksum-file mismatch fails the run.
+          grep -E "^[0-9a-f]{64}  ${tarball//./\\.}\$" "gitleaks_8.30.1_checksums.txt" | sha256sum --check -
           tar -xzf "$tarball" gitleaks
           sudo install gitleaks /usr/local/bin/gitleaks
           gitleaks version
