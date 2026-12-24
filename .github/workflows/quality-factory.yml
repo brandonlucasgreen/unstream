@@ -108,18 +108,25 @@ jobs:
         run: |
           today="$(date -u +%F)"
           for category in accessibility performance security; do
-            rc="$(cat "$RUNNER_TEMP/$category.rc" 2>/dev/null || echo 0)"
+            # A run can fail before a pass even starts (npm ci, the web build, gitleaks
+            # install): the step is skipped and the rc file is never written. That must
+            # be reported, not read as a pass — broken \`main\` gets an issue either way.
+            rc="$(cat "$RUNNER_TEMP/$category.rc" 2>/dev/null || echo missing)"
             [ "$rc" = "0" ] && continue
             body_file="$RUNNER_TEMP/$category.issue.md"
             # Pass logs land in a public issue. security-pass.sh already runs gitleaks
             # with --redact and prints only its own summary, but this masks any
             # secret-looking token too — a pasted value must never be the disclosure.
             {
-              echo "The weekly quality factory ($today) found new **$category** findings on \`main\` — findings below, baseline-accepted ones excluded."
-              echo
-              echo '````'
-              tail -c 60000 "$RUNNER_TEMP/$category.txt" | sed -E 's/(sk_live_|rk_live_|whsec_|sbp_|ghp_|gho_|github_pat_|AIza|xoxb-)[A-Za-z0-9_-]{10,}/\1[REDACTED]/g'
-              echo '````'
+              if [ "$rc" = "missing" ]; then
+                echo "The weekly quality factory ($today) could not complete the **$category** pass — the run failed before it (install, build or tooling failure), so there are no findings to read:"
+              else
+                echo "The weekly quality factory ($today) found new **$category** findings on \`main\` — findings below, baseline-accepted ones excluded."
+                echo
+                echo '````'
+                tail -c 60000 "$RUNNER_TEMP/$category.txt" | sed -E 's/(sk_live_|rk_live_|whsec_|sbp_|ghp_|gho_|github_pat_|AIza|xoxb-)[A-Za-z0-9_-]{10,}/\1[REDACTED]/g'
+                echo '````'
+              fi
               echo
               echo "Run: $RUN_URL — queued from the \`quality-factory\` scheduled workflow; merging is still human."
             } > "$body_file"
@@ -133,7 +140,7 @@ jobs:
               gh issue comment "$number" --body-file "$body_file"
             else
               gh issue create \
-                --title "Quality factory weekly: $category findings ($today)" \
+                --title "Quality factory weekly: $category $([ "$rc" = "missing" ] && echo 'pass did not complete' || echo "findings ($today)")" \
                 --label "quality-factory:$category" \
                 --body-file "$body_file"
             fi
