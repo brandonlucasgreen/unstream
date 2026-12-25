@@ -83,15 +83,20 @@ function toText(raw: string): string {
     .replace(/(\s+Source)$/i, ''); // some feeds end every summary with the word "Source"
 }
 
-/** Decode a numeric entity, skipping invalid or control code points outright. */
+/** Decode a numeric entity, skipping invalid code points and lone surrogates outright:
+ *  `String.fromCodePoint` doesn't throw below 0x10ffff, but an unpaired surrogate would
+ *  surface as replacement garbage and could break the XML in generate-dispatch-feed.ts. */
 function safeChar(code: number): string {
-  return code > 31 && code < 0x10ffff && !isNaN(code) ? String.fromCodePoint(code) : ' ';
+  if (Number.isNaN(code) || code <= 31 || code >= 0x10ffff) return ' ';
+  if (code >= 0xd800 && code <= 0xdfff) return ' ';
+  return String.fromCodePoint(code);
 }
 
 function snippet(text: string, chars = SNIPPET_CHARS): string {
   if (text.length <= chars) return text;
   const cut = text.slice(0, chars);
-  return `${cut.slice(0, cut.lastIndexOf(' '))}…`;
+  const space = cut.lastIndexOf(' ');
+  return (space > 0 ? cut.slice(0, space) : cut) + '…';
 }
 
 /** Link text and URL are untrusted: no brackets in link text, http(s) URLs only. */
@@ -153,7 +158,9 @@ async function fetchFeed(source: { name: string; url: string }): Promise<FeedIte
 function previouslyCuratedLinks(): Set<string> {
   const seen = new Set<string>();
   if (!existsSync(DATA_DIR)) return seen;
-  for (const file of readdirSync(DATA_DIR).filter((f) => f.endsWith('.md'))) {
+  // README/PROMPT files live here too (same ignore list as generate-dispatch-feed.ts);
+  // their links must never enter the dedupe set (review on #889).
+  for (const file of readdirSync(DATA_DIR).filter((f) => f.endsWith('.md') && !/^(README|PROMPT)/.test(f))) {
     const content = readFileSync(join(DATA_DIR, file), 'utf-8');
     for (const match of content.matchAll(/\((https?:\/\/[^)]+)\)/g)) seen.add(match[1]);
   }

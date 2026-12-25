@@ -79,7 +79,12 @@ jobs:
           fi
           git commit -m "Dispatch feed: week $week"
           git push -q -f origin dispatch-feed
-          gh pr list --repo brandonlucasgreen/unstream --head dispatch-feed --state open --json number --jq '.[0].number' | grep -q . || \
+          # The PR-existence check must distinguish "no PR" from "the API call failed":
+          # on a gh failure we leave the open PR alone rather than attempt a duplicate create.
+          pr_number="$(gh pr list --repo brandonlucasgreen/unstream --head dispatch-feed --state open --json number --jq '.[0].number')" \
+            || { echo "gh pr list failed; the existing PR (if any) stays as it is — retry next run."; exit 0; }
+          if [ -z "$pr_number" ]; then
             gh pr create --repo brandonlucasgreen/unstream --base main --head dispatch-feed \
               --title "Dispatch feed: week $week" \
-              --body "Auto-curated weekly dispatch: keyword-filtered music-industry links (no LLM, no private notes) plus repo activity, and the regenerated \`apps/web/public/dispatch.xml\`. Merging publishes the feed at https://unstream.stream/dispatch.xml. Runs Fridays 13:30 UTC via \`dispatch-feed.yml\`; step details are in that file. Close this PR to stop publication for a week — the next run opens a fresh one."
+              --body "Auto-curated weekly dispatch: keyword-filtered music-industry links plus the GLM weekly take, and the regenerated \`apps/web/public/dispatch.xml\`. Merging publishes the feed at https://unstream.stream/dispatch.xml. Runs Fridays 13:30 UTC via \`dispatch-feed.yml\`; step details are in that file. Close this PR to stop publication for a week — the next run opens a fresh one."
+          fi
