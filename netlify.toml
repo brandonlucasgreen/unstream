@@ -751,6 +751,15 @@
   to = "/index.html"
   status = 404
 
+# The Unstream Dispatch moved to unstream-automations and rides the cards CDN instead of
+# this site's static former copy (2026-12-25). Force=true beats the static archive file
+# apps/web/public/dispatch.xml and the SPA catch-all: old subscribers keep their feed URL.
+[[redirects]]
+  from = "/dispatch.xml"
+  to = "https://cards.unstream.stream/dispatch.xml"
+  status = 302
+  force = true
+
 # SPA catch-all: serve index.html for all routes (must be last)
 [[redirects]]
   from = "/*"
