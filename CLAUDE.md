@@ -57,7 +57,7 @@ Some tasks cross directories. Open these before starting:
 - **Any UI change**: `apps/web/DESIGN.md` (primitives, tokens; `design-system.test.ts` enforces them).
 - **A feature flag, or a new way into a flagged feature**: `apps/web/CLAUDE.md`, "Feature flags: the server decides, everywhere".
 
-**Removed on purpose.** Each of these was tried and taken out; read the note before proposing it again: hosting on Cloudflare Workers (below) · the Discord bot, search as a cataloguing trigger, release type as release identity, tips Phase 1 (`api/functions/CLAUDE.md`) · passkeys as a second step, the guides section, translations (`apps/web/CLAUDE.md`) · Xcode Cloud and App Store builds (`apps/mac/CLAUDE.md`) · a weekly digest in this repo, the Dispatch as RSS (`scripts/CLAUDE.md`).
+**Removed on purpose.** Each of these was tried and taken out; read the note before proposing it again: hosting on Cloudflare Workers (below) · the Discord bot, search as a cataloguing trigger, release type as release identity, tips Phase 1 (`api/functions/CLAUDE.md`) · passkeys as a second step, the guides section, translations (`apps/web/CLAUDE.md`) · Xcode Cloud and App Store builds (`apps/mac/CLAUDE.md`) · a weekly digest with private notes in this repo (`scripts/CLAUDE.md`; the curated, public-feeds-only Dispatch RSS returned 2026-12-26 via `dispatch-feed.yml` — Brandon's call).
 
 ## Commands
 

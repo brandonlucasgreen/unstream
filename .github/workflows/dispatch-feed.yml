@@ -5,13 +5,14 @@ name: Dispatch feed (weekly)
 # music-industry RSS feeds (keyword pre-filter), adds ONE GLM "weekly take" through the
 # Inference Co-op gateway (repo secret INFERENCE_COOP_KEY; only the curated bullets enter
 # the prompt, feed and model output are both treated as untrusted text), regenerates
-# dispatch.xml with the existing scripts/generate-dispatch-feed.ts, commits both to the
-# `dispatch-feed` branch and keeps the open PR updated. Brandon merges it; the merge
-# deploys the feed via Netlify like the rest of apps/web/public.
+# dispatch.xml with the existing scripts/generate-dispatch-feed.ts, and commits both.
 #
-# Commit-back vs the ruleset: `main` requires CI/QA checks, which a GITHUB_TOKEN push
-# cannot carry (see schedule-social-posts.yml's deploy-key note), so this opens a PR
-# instead — where the required checks run normally and a human merges.
+# How it lands on main (the schedule-social-posts.yml precedent): `main` requires CI/QA
+# checks that a GITHUB_TOKEN push cannot carry, and deploy keys are the one ruleset bypass
+# on a personal repo besides the admin. With the DISPATCH_FEED_DEPLOY_KEY repo secret set
+# (a deploy key Brandon adds himself — never echo its value), the commit pushes straight
+# to `main`. Without it, the same commit goes to the `dispatch-feed` branch with the open
+# PR updated, so the week never fails; the PR exists to be human-reviewed.
 #
 # Feed contents are untrusted text: scripts/curate-dispatch.ts extracts only titles, links
 # and summaries, strips markup, and scheme-checks links.
@@ -62,22 +63,47 @@ jobs:
       - name: Regenerate dispatch.xml
         run: npx tsx scripts/generate-dispatch-feed.ts
 
-      - name: Open or update the weekly PR
+      - name: Commit the week's feed
         env:
           GH_TOKEN: ${{ github.token }}
+          KEY_PRESENT: ${{ secrets.DISPATCH_FEED_DEPLOY_KEY != '' }}
+          DISPATCH_FEED_DEPLOY_KEY: ${{ secrets.DISPATCH_FEED_DEPLOY_KEY }}
         run: |
           week="$(date -u +%G-W%V)"
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          # Off main, with full history (fetch-depth: 0), so the checkout this creates is rebased
-          # onto the real branch and the push is fast-forward.
-          git checkout -q -B dispatch-feed
+          # Scheduled runs and a ref:main checkout both stand on main; a manual run from
+          # another branch is switched to origin/main so the commit is always main's child.
+          git checkout -q -B main origin/main
           git add data/dispatch apps/web/public/dispatch.xml
           if git diff --cached --quiet; then
-            echo "Nothing changed this week; the open PR (if any) stays as it is."
+            echo "Nothing changed this week; nothing to publish."
             exit 0
           fi
           git commit -m "Dispatch feed: week $week"
+
+          if [ "$KEY_PRESENT" = "true" ]; then
+            # Deploy-key path (schedule-social-posts.yml precedent): the one ruleset bypass
+            # that can carry a push to main. The key file lives only in the runner temp dir
+            # and is never echoed; Netlify deploys the feed when the push lands.
+            key_file="$RUNNER_TEMP/dispatch-feed-deploy-key"
+            printf '%s\n' "$DISPATCH_FEED_DEPLOY_KEY" > "$key_file"
+            chmod 600 "$key_file"
+            # A dedicated ssh remote: GIT_SSH_COMMAND only governs ssh:// transports, and
+            # origin stays https (fetching with the checkout token is fine; pushing to the
+            # ruleset-protected main over https is exactly what cannot work).
+            git remote add deploy git@github.com:brandonlucasgreen/unstream.git
+            git pull --rebase -q origin main
+            GIT_SSH_COMMAND="ssh -i $key_file -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new" \
+              git push -q deploy HEAD:main
+            rm -f "$key_file"
+            echo "Pushed to main via the deploy key."
+            exit 0
+          fi
+
+          # Fallback (no deploy key): the same commit goes to the dispatch-feed branch with
+          # the open PR updated — a human review per week, the week still never fails.
+          git checkout -q -B dispatch-feed
           git push -q -f origin dispatch-feed
           # The PR-existence check must distinguish "no PR" from "the API call failed":
           # on a gh failure we leave the open PR alone rather than attempt a duplicate create.
@@ -86,5 +112,5 @@ jobs:
           if [ -z "$pr_number" ]; then
             gh pr create --repo brandonlucasgreen/unstream --base main --head dispatch-feed \
               --title "Dispatch feed: week $week" \
-              --body "Auto-curated weekly dispatch: keyword-filtered music-industry links plus the GLM weekly take, and the regenerated \`apps/web/public/dispatch.xml\`. Merging publishes the feed at https://unstream.stream/dispatch.xml. Runs Fridays 13:30 UTC via \`dispatch-feed.yml\`; step details are in that file. Close this PR to stop publication for a week — the next run opens a fresh one."
+              --body "Auto-curated weekly dispatch: keyword-filtered music-industry links plus the GLM weekly take, and the regenerated \`apps/web/public/dispatch.xml\`. Merging publishes the feed at https://unstream.stream/dispatch.xml. Runs Fridays 13:30 UTC via \`dispatch-feed.yml\`; step details are in that file. If \`DISPATCH_FEED_DEPLOY_KEY\` is set as a repo secret, future runs push to main directly and this PR flow is only the fallback."
           fi

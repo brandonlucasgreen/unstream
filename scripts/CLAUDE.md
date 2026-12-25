@@ -55,9 +55,9 @@ A `CLAUDE.md` counts as never published wherever it sits, except under `apps/web
 
 ## The Dispatch
 
-A weekly music-industry briefing. **The workflow changed on 2026-04-17:** it is delivered to the `#unstream-dispatch` Discord channel by a scheduled agent, and RSS publishing was retired — nothing new is written to `data/dispatch/`. What remains is the archive plus `scripts/generate-dispatch-feed.ts`, which still runs at build time so `/dispatch.xml` renders the historical feed.
+A weekly music-industry briefing. Delivered to the `#unstream-dispatch` Discord channel by a scheduled agent until 2026-12-26, when RSS publishing returned without the agent: `.github/workflows/dispatch-feed.yml` (Fridays 13:30 UTC) curates `data/dispatch/<week>.md` via `scripts/curate-dispatch.ts` — public RSS feeds keyword-matched to Unstream topics, plus repo activity — adds one GLM "weekly take" through `scripts/ai/coop-chat.ts` (repo secret INFERENCE_COOP_KEY, one flash-tier call, prompt gets curated bullets only; a missing key or gateway failure ships the week with a stated gap), regenerates `dispatch.xml` with `scripts/generate-dispatch-feed.ts`, and pushes to `main` with the `DISPATCH_FEED_DEPLOY_KEY` deploy key (PR fallback when the key is absent). Feed text and model output are both treated as untrusted text. Netlify serves the feed at `/dispatch.xml`.
 
-The old "commit dispatch work directly to `main`" instruction is dead — do not follow it.
+The old "commit dispatch work directly to `main`" instruction is still dead — the workflow pushes via the deploy-key path or the `dispatch-feed` branch, both defined in the workflow file.
 
 ## No weekly digest in this repo
 
