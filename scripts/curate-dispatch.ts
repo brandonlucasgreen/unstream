@@ -99,10 +99,14 @@ function snippet(text: string, chars = SNIPPET_CHARS): string {
   return (space > 0 ? cut.slice(0, space) : cut) + '…';
 }
 
-/** Link text and URL are untrusted: no brackets in link text, http(s) URLs only. */
+/** Link text and URL are untrusted: no brackets in link text, http(s) URLs only. Parens
+ *  and backslashes are percent-encoded so a feed-supplied URL cannot terminate or warp
+ *  the markdown link (rendering-integrity guard, review on #889). */
 function markdownLink(title: string, url: string): string {
   const safeTitle = title.replace(/[[\]]/g, "'").trim() || 'Untitled';
-  const safeUrl = /^https?:\/\//.test(url) ? url.replace(/[<>\s]/g, '') : '';
+  const safeUrl = /^https?:\/\//.test(url)
+    ? url.replace(/[<>\s\\]/g, '').replace(/\(/g, '%28').replace(/\)/g, '%29')
+    : '';
   return safeUrl ? `[${safeTitle}](${safeUrl})` : safeTitle;
 }
 

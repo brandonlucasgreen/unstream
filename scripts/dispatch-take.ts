@@ -33,13 +33,16 @@ function toProse(raw: string): string {
     .trim();
 }
 
-/** Bullets only: the curated file's own sanitized lines, minus headings and frontmatter. */
+/** Bullets only: the curated file's own sanitized lines, minus headings and frontmatter.
+ *  Includes the two-space-indented summary lines — the prompt tells the model it has the
+ *  articles' one-liners, so it must actually receive them (review on #889). */
 function curatedBullets(markdown: string): string[] {
   const body = markdown.replace(/^---[\s\S]*?---\n?/, '');
   return body
     .split('\n')
-    .filter((line) => /^ {2}- |^- /.test(line))
-    .map((line) => line.trim());
+    .filter((line) => /^- /.test(line.trim()) || /^ {2,}\S/.test(line))
+    .map((line) => line.trim())
+    .filter(Boolean);
 }
 
 const prompt = (bullets: string[], failsWorded: boolean): string => `You write the weekly take for Unstream's Dispatch — one RSS item a week for independent artists and music-industry watchers. Unstream (unstream.stream) searches alternative platforms (Bandcamp, Mirlo, Ampwall, Subvert, Faircamp, ...) and shows verified, artist-first links with payout percentages, so appreciation turns into lasting direct support. Values: artists first, transparency.
@@ -64,6 +67,12 @@ async function main(): Promise<void> {
   }
   const markdown = readFileSync(mdPath, 'utf-8');
   const bullets = curatedBullets(markdown);
+  if (bullets.length === 0) {
+    // Nothing curated at all (a week this empty shouldn't happen — curate never skips —
+    // but if it does, asking a model to take from nothing invites fabrication).
+    console.error('dispatch-take: no curated bullets to take from — shipping without the take');
+    return;
+  }
 
   let take = '';
   if (!process.env.COOP_API_KEY) {
@@ -83,7 +92,10 @@ async function main(): Promise<void> {
           timeout: 10 * 60 * 1000,
         })
       );
-      if (take.length > TAKE_MAX_CHARS) take = `${take.slice(0, take.lastIndexOf(' ', TAKE_MAX_CHARS))}…`;
+      if (take.length > TAKE_MAX_CHARS) {
+        const space = take.lastIndexOf(' ', TAKE_MAX_CHARS);
+        take = (space > 0 ? take.slice(0, space) : take.slice(0, TAKE_MAX_CHARS)) + '…';
+      }
     } catch (err) {
       const reason = err instanceof Error ? err.message.split('\n')[0] : String(err);
       console.error(`dispatch-take: synthesis failed (${reason.slice(0, 300)}) — shipping without the take`);
@@ -92,10 +104,12 @@ async function main(): Promise<void> {
     }
   }
 
+  // Idempotent: a re-run replaces the previous take instead of stacking sections.
+  const base = markdown.replace(/\n## The take\n[\s\S]*$/, '\n');
   const section = take
     ? `\n## The take\n\n${take}\n`
     : '\n## The take\n\n_(The weekly-take synthesis didn\'t run this week — the curated links above stand on their own.)_\n';
-  writeFileSync(mdPath, markdown.replace(/\n*$/, '\n') + section);
+  writeFileSync(mdPath, base.replace(/\n*$/, '\n') + section);
   console.log(take ? 'Weekly take appended.' : 'Weekly take skipped; gap noted.');
 }
 
