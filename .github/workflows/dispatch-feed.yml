@@ -1,0 +1,75 @@
+name: Dispatch feed (weekly)
+
+# The Unstream Dispatch, back as a weekly public feed at unstream.stream/dispatch.xml,
+# without the agent: this workflow curates a data/dispatch/<week>.md from public
+# music-industry RSS feeds (keyword match, no LLM, no private notes) plus the repo's own
+# activity, regenerates dispatch.xml with the existing scripts/generate-dispatch-feed.ts,
+# commits both to the `dispatch-feed` branch and keeps the open PR updated. Brandon merges
+# it; the merge deploys the feed via Netlify like the rest of apps/web/public.
+#
+# Commit-back vs the ruleset: `main` requires CI/QA checks, which a GITHUB_TOKEN push
+# cannot carry (see schedule-social-posts.yml's deploy-key note), so this opens a PR
+# instead — where the required checks run normally and a human merges.
+#
+# Feed contents are untrusted text: scripts/curate-dispatch.ts extracts only titles, links
+# and summaries, strips markup, and scheme-checks links.
+
+on:
+  schedule:
+    - cron: '30 13 * * 5' # Fridays 13:30 UTC = 9:30 ET, the Dispatch's historical slot
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: dispatch-feed
+  cancel-in-progress: false
+
+jobs:
+  curate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # full history: the checks read origin/main and prior weeks dedupe on it
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Curate the week's dispatch markdown
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: npx tsx scripts/curate-dispatch.ts
+
+      - name: Regenerate dispatch.xml
+        run: npx tsx scripts/generate-dispatch-feed.ts
+
+      - name: Open or update the weekly PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          week="$(date -u +%G-W%V)"
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          # Off main, with full history (fetch-depth: 0), so the checkout this creates is rebased
+          # onto the real branch and the push is fast-forward.
+          git checkout -q -B dispatch-feed
+          git add data/dispatch apps/web/public/dispatch.xml
+          if git diff --cached --quiet; then
+            echo "Nothing changed this week; the open PR (if any) stays as it is."
+            exit 0
+          fi
+          git commit -m "Dispatch feed: week $week"
+          git push -q -f origin dispatch-feed
+          gh pr list --repo brandonlucasgreen/unstream --head dispatch-feed --state open --json number --jq '.[0].number' | grep -q . || \
+            gh pr create --repo brandonlucasgreen/unstream --base main --head dispatch-feed \
+              --title "Dispatch feed: week $week" \
+              --body "Auto-curated weekly dispatch: keyword-filtered music-industry links (no LLM, no private notes) plus repo activity, and the regenerated \`apps/web/public/dispatch.xml\`. Merging publishes the feed at https://unstream.stream/dispatch.xml. Runs Fridays 13:30 UTC via \`dispatch-feed.yml\`; step details are in that file. Close this PR to stop publication for a week — the next run opens a fresh one."
