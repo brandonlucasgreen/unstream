@@ -2,10 +2,12 @@ name: Dispatch feed (weekly)
 
 # The Unstream Dispatch, back as a weekly public feed at unstream.stream/dispatch.xml,
 # without the agent: this workflow curates a data/dispatch/<week>.md from public
-# music-industry RSS feeds (keyword match, no LLM, no private notes) plus the repo's own
-# activity, regenerates dispatch.xml with the existing scripts/generate-dispatch-feed.ts,
-# commits both to the `dispatch-feed` branch and keeps the open PR updated. Brandon merges
-# it; the merge deploys the feed via Netlify like the rest of apps/web/public.
+# music-industry RSS feeds (keyword pre-filter), adds ONE GLM "weekly take" through the
+# Inference Co-op gateway (repo secret INFERENCE_COOP_KEY; only the curated bullets enter
+# the prompt, feed and model output are both treated as untrusted text), regenerates
+# dispatch.xml with the existing scripts/generate-dispatch-feed.ts, commits both to the
+# `dispatch-feed` branch and keeps the open PR updated. Brandon merges it; the merge
+# deploys the feed via Netlify like the rest of apps/web/public.
 #
 # Commit-back vs the ruleset: `main` requires CI/QA checks, which a GITHUB_TOKEN push
 # cannot carry (see schedule-social-posts.yml's deploy-key note), so this opens a PR
@@ -48,6 +50,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: npx tsx scripts/curate-dispatch.ts
+
+      # One GLM call for the whole week ("the take"), through scripts/ai/coop-chat.ts. The
+      # step never fails the run: dispatch-take ships a stated gap note when the key or
+      # gateway is unavailable. The secret is never echoed; GitHub masks it regardless.
+      - name: Add the weekly take (GLM synthesis)
+        env:
+          COOP_API_KEY: ${{ secrets.INFERENCE_COOP_KEY }}
+        run: npx tsx scripts/dispatch-take.ts "data/dispatch/$(date -u +%G-W%V).md"
 
       - name: Regenerate dispatch.xml
         run: npx tsx scripts/generate-dispatch-feed.ts
