@@ -43,7 +43,7 @@ Only the non-obvious parts; `ls` covers the rest.
 | Any UI, in any client | `apps/web/DESIGN.md` | The design system: principles, tokens, primitives, states, token copies outside the SPA |
 | `apps/mac/` — the Apple app | `apps/mac/CLAUDE.md` | XcodeGen, Sparkle, its copies of shared logic |
 | `apps/extension/` — the MV3 extension | `apps/extension/CLAUDE.md` | Its copies of shared logic, packaging |
-| `scripts/`, `data/` | `scripts/CLAUDE.md` | Build order, which pushes deploy, social posts, the Dispatch archive, no digest |
+| `scripts/`, `data/` | `scripts/CLAUDE.md` | Build order, which pushes deploy, social posts, what runs in the private `unstream-automations` repo instead |
 | `supabase/` | `supabase/CLAUDE.md` | How migrations deploy, the dry run, backups, plan and provider decisions |
 | `.maki/` | `.maki/permissions.toml`, `.maki/init.lua` | Maki guardrails: denied commands, commit/push approval, immutable migrations, `npm run verify` before a turn ends. Needs `maki trust add` for the hooks |
 
@@ -57,7 +57,7 @@ Some tasks cross directories. Open these before starting:
 - **Any UI change**: `apps/web/DESIGN.md` (primitives, tokens; `design-system.test.ts` enforces them).
 - **A feature flag, or a new way into a flagged feature**: `apps/web/CLAUDE.md`, "Feature flags: the server decides, everywhere".
 
-**Removed on purpose.** Each of these was tried and taken out; read the note before proposing it again: hosting on Cloudflare Workers (below) · the Discord bot, search as a cataloguing trigger, release type as release identity, tips Phase 1 (`api/functions/CLAUDE.md`) · passkeys as a second step, the guides section, translations (`apps/web/CLAUDE.md`) · Xcode Cloud and App Store builds (`apps/mac/CLAUDE.md`) · a weekly digest in this repo, the Dispatch as RSS (`scripts/CLAUDE.md`).
+**Removed on purpose.** Each of these was tried and taken out; read the note before proposing it again: hosting on Cloudflare Workers (below) · the Discord bot, search as a cataloguing trigger, release type as release identity, tips Phase 1 (`api/functions/CLAUDE.md`) · passkeys as a second step, the guides section, translations (`apps/web/CLAUDE.md`) · Xcode Cloud and App Store builds (`apps/mac/CLAUDE.md`) · a weekly digest in this repo (`scripts/CLAUDE.md`).
 
 ## Commands
 
@@ -85,7 +85,7 @@ npm run sentry:sourcemaps · package:extension
 npm run migrate:link|migrate:dry-run|migrate:list        # Supabase CLI, --linked
 ```
 
-`npm run build` runs, in order: dispatch feed → changelog feed → sitemap → root `tsc -b` → `apps/web` `tsc -b` → `vite build`. Any failure blocks the deploy, so a type error can't ship. A generator that runs after `vite build` is never published; `scripts/CLAUDE.md`, "Build order", has the rule.
+`npm run build` runs, in order: changelog feed → sitemap → root `tsc -b` → `apps/web` `tsc -b` → `vite build`. Any failure blocks the deploy, so a type error can't ship. A generator that runs after `vite build` is never published; `scripts/CLAUDE.md`, "Build order", has the rule.
 
 **The test suites are not part of the build** — they run in GitHub Actions (`ci.yml`), because Actions minutes are free here and Netlify builds are not. So **run `npm run verify` before considering work done**, and note that **a red check blocks the merge, not the deploy**: the `main` ruleset requires CI and QA to pass, but Brandon (admin) can override it, and Netlify builds whatever lands.
 

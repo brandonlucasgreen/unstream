@@ -2,9 +2,9 @@ name: QA
 
 # Accessibility, performance and security passes on every PR (scripts/qa/). Each job fails when
 # its pass reports a new finding; findings accepted on purpose go in scripts/qa/baseline.txt.
-# These were the weekly passes in the unstream-qa-factory repo, which only reported after the
-# fact; here they judge the PR's own build before it merges. Required by the `main` ruleset
-# alongside CI, so keep the job names stable: renaming one silently drops it from the gate.
+# The private unstream-automations repo runs the same scripts weekly against main; here they
+# judge the PR's own build before it merges. Required by the `main` ruleset alongside CI,
+# so keep the job names stable: renaming one silently drops it from the gate.
 #
 # No `paths` filter, on purpose: a required check whose workflow is skipped stays pending
 # forever and blocks the merge.

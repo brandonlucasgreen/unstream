@@ -489,6 +489,8 @@ bypasses: the admin role, for an emergency merge past a broken check, and deploy
 the weekly social-posts history commit. GitHub refuses GitHub Actions itself as a bypass on a
 personal-account repo, so that workflow pushes with its own deploy key
 (`SOCIAL_POSTS_DEPLOY_KEY`), the repo's only one; a new deploy key would inherit the bypass.
+**Ended 2026-12-26 (UNS-246):** the weekly job moved to the private `unstream-automations` repo and
+keeps its history there, so nothing needs that key or the deploy-key bypass any more.
 
 `npm run lint` is not in the gate because ESLint reports 64 pre-existing errors (unused
 vars and `any` in test files, plus a few pages), so enforcing it would fail every PR for
@@ -601,12 +603,9 @@ The Dispatch is a weekly music-industry briefing. It is now delivered to the
 `#unstream-dispatch` Discord channel by a scheduled agent, and RSS publishing was retired.
 Nothing new is written to `data/dispatch/`.
 
-What remains in the repo is the archive: `data/dispatch/2026-W16.md` and earlier, plus
-`scripts/generate-dispatch-feed.ts`, which still runs at build time so `/dispatch.xml`
-keeps rendering the historical feed. See `data/dispatch/README.md` for the full history.
-
-The old "commit dispatch work directly to `main`" instruction is dead — do not follow it.
-Dispatch-related repo changes go through the normal branch workflow like everything else.
+**Changed again 2026-12-26 (UNS-246):** the feed is back, built from public RSS sources by the private
+`unstream-automations` repo and served from the cards CDN; `/dispatch.xml` redirects there. The April
+archive moved with it, and this repo's generator and `data/dispatch/` were deleted.
 
 ## Social posts: what six months of metrics said
 

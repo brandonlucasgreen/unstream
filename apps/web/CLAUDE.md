@@ -4,7 +4,7 @@ Read this with the root `CLAUDE.md` (rules for every change, local dev, testing)
 
 ## What is here
 
-- **`apps/web/`** — the SPA: `src/services/sources.ts` is platform config + search client, `src/contexts/AuthContext` holds auth and saved artists, `public/` carries the generated `sitemap.xml` / `dispatch.xml`, `tests/` is `unit/` + `integration/` + `fixtures/`.
+- **`apps/web/`** — the SPA: `src/services/sources.ts` is platform config + search client, `src/contexts/AuthContext` holds auth and saved artists, `public/` carries the generated `sitemap.xml` / `changelog.xml`, `tests/` is `unit/` + `integration/` + `fixtures/`.
 - **`apps/web/server/`** — dev-only API served by Vite, **not production**. See "Local dev".
 
 Nothing in `public/` is private: `vite build` copies it to the live site as-is, so never put notes or docs there.

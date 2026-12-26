@@ -7,8 +7,7 @@ name: Release catalogue sweep
 # artist page keeps showing the releases they had that day. See api/functions/recatalog-sweep.ts.
 #
 # A GitHub Actions cron rather than a scheduled Netlify function: there are no scheduled Netlify
-# functions in this repo, and this is the established precedent (schedule-social-posts.yml,
-# upstash-keepalive.yml).
+# functions in this repo, and this is the established precedent (upstash-keepalive.yml).
 #
 # ## Cadence: every 12 hours
 #
