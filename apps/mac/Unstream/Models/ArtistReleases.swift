@@ -28,13 +28,16 @@ struct ArtistRelease: Codable, Hashable, Identifiable {
     let offerSummary: String?
     /// Platforms carrying this release, artist-paying-first. Empty on an older deploy.
     let platforms: [String]?
+    /// "CC BY-NC", only when the license lets people share the release. Computed by the server;
+    /// nil for all rights reserved, for a license we don't know, and on an older deploy.
+    let licenseTag: String?
 
     var id: String { slug }
     var isUpcoming: Bool { status == "announced" }
 
     private enum CodingKeys: String, CodingKey {
         case slug, title, releaseType, releaseDate, datePrecision, status, artworkUrl
-        case offerSummary, platforms
+        case offerSummary, platforms, licenseTag
     }
 }
 

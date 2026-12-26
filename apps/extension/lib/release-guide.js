@@ -44,6 +44,8 @@ export function renderReleaseGuide(panel, detail, fallbackUrl, onOpenUrl) {
     }
   }
 
+  if (detail.release?.license) children.push(buildLicense(detail.release.license, onOpenUrl));
+
   const footnote = document.createElement('div');
   footnote.className = 'guide-footnote';
   footnote.textContent = 'Payout estimates use published rates, before payment processing.';
@@ -51,6 +53,20 @@ export function renderReleaseGuide(panel, detail, fallbackUrl, onOpenUrl) {
   children.push(guideLink('Open on Unstream', detail.pageUrl || fallbackUrl, onOpenUrl));
 
   panel.replaceChildren(...children);
+}
+
+/**
+ * What people may do with the release: "CC BY-NC 4.0: Share and adapt with credit, …". The wording
+ * is the server's. A missing license means we don't know, so the caller shows nothing.
+ */
+function buildLicense(license, onOpenUrl) {
+  const line = document.createElement('div');
+  line.className = 'guide-license';
+  line.append(
+    license.url ? guideLink(license.label, license.url, onOpenUrl) : license.label,
+    license.summary ? `: ${license.summary}` : ''
+  );
+  return line;
 }
 
 function buildGuideSource(source, onOpenUrl) {

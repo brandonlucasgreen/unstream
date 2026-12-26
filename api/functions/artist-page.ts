@@ -9,6 +9,7 @@ import { Sentry, withSentry } from '../lib/sentry';
 import { isPublishedArtistSlug } from '../shared/published-artist-slugs';
 import { PLATFORMS } from '../shared/platform-registry';
 import { isBandcampFriday } from '../shared/bandcamp-friday';
+import { openLicenseTag } from '../shared/license';
 import { leadingOfferSummary, orderedSourcePlatforms } from '../shared/release-display';
 import { mainLinkDividerIndexes } from '../shared/link-dividers';
 import { sanitizeEmbed } from './artist-profile';
@@ -208,6 +209,9 @@ export async function artistPage(slug: string | undefined, timer: SearchTimer = 
     ...release,
     offerSummary: leadingOfferSummary(release.sources),
     platforms: orderedSourcePlatforms(release.sources),
+    // "CC BY-NC", only for an open license. For the Mac app and the extension, which would
+    // otherwise each need a copy of the license rules.
+    licenseTag: openLicenseTag(release.license),
   }));
 
   const payload = {
