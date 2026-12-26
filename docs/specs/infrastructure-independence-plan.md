@@ -596,8 +596,8 @@ SMTP); move when it's generally available.
 
 - **CI runs on Brandon's Mac Studio.** One `forgejo-runner` takes every job; Codeberg's hosted
   Actions are deliberately limited.
-  - Linux jobs run in containers through Colima (open source); `mac-build` runs in host mode for
-    Xcode.
+  - Linux jobs run in containers through Colima (open source). The Apple app has no CI job; it is
+    checked with `npm run verify:mac`.
   - Run it under its own macOS user account, so jobs can't read Brandon's files.
   - **Contributors' PRs run on the Mac.** Forgejo holds a fork PR's workflows until someone with
     write access approves them, and approving runs whatever the PR changed, workflow files
@@ -619,7 +619,6 @@ SMTP); move when it's generally available.
   | `ci.yml` | Straight port |
   | `supabase-migrate.yml`, `db-backup.yml` | Straight ports |
   | `semantic-revert-check.yml` | Its PR comments use the GitHub API; port to Forgejo's |
-  | `mac-build.yml` | Host mode on the Mac Studio |
   | `schedule-social-posts.yml` | Commits back; needs a Codeberg push token |
   | `analytics-recap.yml` | Daily; port or delete |
 
