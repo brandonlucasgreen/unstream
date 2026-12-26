@@ -1,9 +1,12 @@
-// Builds the buying-guide panel that expands under a release alert in the popup.
+// Builds the buying-guide panel that expands under a release alert — or under a release in an
+// artist's catalogue — in the popup.
 //
 // Pure DOM construction from a GET /api/release/{artist}/{release} response — no `chrome.*` and
 // no fetching, so the same code can be rendered outside the extension to look at. Opening a URL
-// arrives as a callback, because only the popup knows that it means `chrome.tabs.create` behind
-// an allowlist check.
+// arrives as a callback, because only the popup knows that it means `chrome.tabs.create`. Every
+// link in a guide, the Buy buttons included, is held to `isGuideUrl` (any web address) rather
+// than ALLOWED_RELEASE_DOMAINS: a shop can be on the artist's own domain. The allowlist keeps
+// guarding release alerts and notification clicks.
 
 import {
   AVAILABILITY_LABELS,

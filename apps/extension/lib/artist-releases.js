@@ -8,8 +8,9 @@
 //
 // Pure DOM from a GET /api/artist-page?slug={slug} response — no `chrome.*` and no fetching, so it
 // can be rendered outside the extension to look at. Fetching and opening URLs arrive as callbacks,
-// because only the popup knows those mean `fetch` behind host permissions and `chrome.tabs.create`
-// behind an allowlist check.
+// because only the popup knows those mean `fetch` behind host permissions and `chrome.tabs.create`.
+// Each row expands into a release guide, so its links open on the same terms as any other guide's
+// (`isGuideUrl`, not the release-alert allowlist): a shop can be on the artist's own domain.
 
 import { renderReleaseGuide, guideMessage } from './release-guide.js';
 import { formatReleaseDate } from './release-display.js';
