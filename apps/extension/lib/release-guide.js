@@ -156,7 +156,13 @@ function buildGuideOffer(offer, payoutPercent) {
  *
  * Not ALLOWED_RELEASE_DOMAINS, which guards alerts: a shop can be on the artist's own domain
  * (Faircamp always, Bandcamp sometimes), so a list of hosts leaves Buy buttons that do nothing.
- * These URLs come from our own API, and the web release page links to the same ones.
+ * The trust boundary is the server's, not this check's: `release_sources` is read-only to the
+ * public (RLS), so a stored URL is either written by our ingest or by a verified artist on their
+ * own release — and that endpoint protocol-checks the URL with `isHttpUrl`, the same rule the
+ * profile page applies to its links, no domain allowlist, because shops live on arbitrary hosts.
+ * The web release page renders these same URLs as plain links; the Buy button opens nothing the
+ * site doesn't already open one click away. What this check adds is the schemes: a value that
+ * shouldn't have been stored can't turn into a `javascript:` URL here.
  */
 export function isGuideUrl(url) {
   try {
