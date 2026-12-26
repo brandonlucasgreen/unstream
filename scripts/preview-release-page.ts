@@ -212,7 +212,7 @@ const server = createServer(async (req, res) => {
 
   const cached = detailCache.get(release.slug);
   const detail = cached?.detail as
-    | { releaseDate: string | null; datePrecision: string; status: string; offers: Array<Record<string, unknown>> }
+    | { releaseDate: string | null; datePrecision: string; status: string; offers: Array<Record<string, unknown>>; license: string | null }
     | undefined;
 
   setRows(
@@ -228,6 +228,7 @@ const server = createServer(async (req, res) => {
         {
           platform: 'bandcamp',
           url: release.source.url,
+          license: detail?.license ?? null,
           detail_checked_at: cached?.checkedAt ?? null,
           release_offers: (detail?.offers ?? []).map(offer => ({
             ...offer,

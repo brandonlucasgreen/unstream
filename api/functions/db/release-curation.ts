@@ -1,6 +1,7 @@
 // What a verified artist does to their own releases: order, hide, edit, add a link, create one.
 
 import { deriveStatus, mapReleaseType, parseReleaseDate, releaseMatchKey, uniqueReleaseSlug } from '../release-utils';
+import { releaseLicense } from '../../shared/license';
 import { getClient } from './client';
 
 // --- Artist release curation (spec §11) ---
@@ -93,6 +94,10 @@ export interface OwnerReleaseItem {
   note: string | null;
   /** Who made the cover, as the artist wrote it. */
   artworkCredit: string | null;
+  /** The license the artist chose, or null to use what the platforms say. */
+  license: string | null;
+  /** What the platforms say, so the editor can show what "use theirs" means. */
+  platformLicense: string | null;
   sources: { platform: string; url: string }[];
 }
 
@@ -113,8 +118,8 @@ export async function getArtistReleasesForOwner(artistId: string): Promise<Owner
       .from('releases')
       .select(
         'id, title, slug, release_type, release_date, date_precision, artwork_url, is_hidden,' +
-        ' needs_review, flagged_against_release_id, display_order, note, artwork_credit,' +
-        ' release_sources ( platform, url )'
+        ' needs_review, flagged_against_release_id, display_order, note, artwork_credit, license,' +
+        ' release_sources ( platform, url, license )'
       )
       .eq('artist_id', artistId)
       .order('display_order', { ascending: true, nullsFirst: false })
@@ -140,7 +145,8 @@ export async function getArtistReleasesForOwner(artistId: string): Promise<Owner
       display_order: number | null;
       note: string | null;
       artwork_credit: string | null;
-      release_sources: { platform: string; url: string }[] | null;
+      license: string | null;
+      release_sources: { platform: string; url: string; license: string | null }[] | null;
     };
 
     const rows = (data as unknown as Row[]) || [];
@@ -166,6 +172,8 @@ export async function getArtistReleasesForOwner(artistId: string): Promise<Owner
       displayOrder: r.display_order,
       note: r.note,
       artworkCredit: r.artwork_credit,
+      license: r.license,
+      platformLicense: releaseLicense(null, r.release_sources || []),
       sources: (r.release_sources || []).map(s => ({ platform: s.platform, url: s.url })),
     }));
   } catch (error) {
@@ -224,6 +232,8 @@ export interface ReleaseFieldPatch {
   note?: string | null;
   /** Who made the cover; null clears it. */
   artworkCredit?: string | null;
+  /** A code from api/shared/license.ts; null goes back to what the platforms say. */
+  license?: string | null;
 }
 
 /**
@@ -277,7 +287,7 @@ export async function updateArtistReleaseFields(
     update.artwork_url = patch.artworkUrl;
     curated.add('artwork_url');
   }
-  // Ingest never writes either of these, but they're the artist's words, so they're marked as
+  // Ingest never writes any of these, but they're the artist's words, so they're marked as
   // theirs like every other field here (the release-autopost migration's note on `note`).
   if (patch.note !== undefined) {
     update.note = patch.note;
@@ -286,6 +296,11 @@ export async function updateArtistReleaseFields(
   if (patch.artworkCredit !== undefined) {
     update.artwork_credit = patch.artworkCredit;
     curated.add('artwork_credit');
+  }
+  if (patch.license !== undefined) {
+    update.license = patch.license;
+    if (patch.license) curated.add('license');
+    else curated.delete('license');
   }
 
   if (Object.keys(update).length === 0) return true;

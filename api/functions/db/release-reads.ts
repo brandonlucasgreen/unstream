@@ -3,6 +3,7 @@
 
 import { artistSlug } from '../../shared/artist-slug';
 import { oneSourcePerPlatform } from '../../shared/release-display';
+import { releaseLicense } from '../../shared/license';
 import { getClient } from './client';
 
 // --- Releases for an artist page ---
@@ -15,6 +16,8 @@ export interface ArtistPageRelease {
   datePrecision: string | null;
   status: string;
   artworkUrl: string | null;
+  /** A code from api/shared/license.ts, or null when nobody has said. */
+  license: string | null;
   // Platform attribution kept per-source (not flattened) so the UI can show *where* a release
   // is available, not just the cheapest number across everywhere it happens to be sold.
   sources: { platform: string; offers: { price: number | null; currency: string | null; availability: string }[] }[];
@@ -70,8 +73,8 @@ async function readArtistPageReleases(
 
   try {
     const select =
-      'slug, title, release_type, release_date, date_precision, status, artwork_url,' +
-      ' release_sources ( platform, release_offers ( price, currency, availability ) )';
+      'slug, title, release_type, release_date, date_precision, status, artwork_url, license,' +
+      ' release_sources ( platform, license, release_offers ( price, currency, availability ) )';
     const query = 'artistId' in artist
       ? client.from('releases').select(select, { count: 'exact' }).eq('artist_id', artist.artistId)
       : client.from('releases').select(`${select}, artists!inner ( slug )`, { count: 'exact' }).eq('artists.slug', artist.slug);
@@ -96,8 +99,10 @@ async function readArtistPageReleases(
       date_precision: string | null;
       status: string;
       artwork_url: string | null;
+      license: string | null;
       release_sources: {
         platform: string;
+        license: string | null;
         release_offers: { price: number | null; currency: string | null; availability: string }[] | null;
       }[] | null;
     };
@@ -112,6 +117,7 @@ async function readArtistPageReleases(
       datePrecision: r.date_precision,
       status: r.status,
       artworkUrl: r.artwork_url,
+      license: releaseLicense(r.license, r.release_sources || []),
       sources: (r.release_sources || []).map(s => ({ platform: s.platform, offers: s.release_offers || [] })),
     }));
 
@@ -153,6 +159,8 @@ export interface ReleaseDetail {
     datePrecision: string | null;
     status: string;
     artworkUrl: string | null;
+    /** A code from api/shared/license.ts, or null when nobody has said. */
+    license: string | null;
     sources: ReleaseDetailSource[];
   };
 }
@@ -214,8 +222,8 @@ export async function getReleaseDetail(
     const { data, error } = await client
       .from('releases')
       .select(
-        'slug, title, release_type, release_date, date_precision, status, artwork_url,' +
-        ' release_sources ( platform, url, source, detail_checked_at,' +
+        'slug, title, release_type, release_date, date_precision, status, artwork_url, license,' +
+        ' release_sources ( platform, url, source, license, detail_checked_at,' +
         ' release_offers ( format, price, currency, availability, captured_at ) )'
       )
       .eq('artist_id', artistRow.id)
@@ -237,10 +245,12 @@ export async function getReleaseDetail(
       date_precision: string | null;
       status: string;
       artwork_url: string | null;
+      license: string | null;
       release_sources: {
         platform: string;
         url: string;
         source: string | null;
+        license: string | null;
         detail_checked_at: string | null;
         release_offers: {
           format: string;
@@ -267,6 +277,8 @@ export async function getReleaseDetail(
           datePrecision: row.date_precision,
           status: row.status,
           artworkUrl: row.artwork_url,
+          // Every source, before the one-per-platform cut: a listing we don't show still counts.
+          license: releaseLicense(row.license, row.release_sources || []),
           // One row per platform, matching the edge page exactly — this is that page's JSON
           // twin, and a release an admin merged out of two Discogs masters must not describe
           // itself differently to a native client than it does on the web.

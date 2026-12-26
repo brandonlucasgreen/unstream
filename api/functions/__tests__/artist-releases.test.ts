@@ -200,6 +200,17 @@ describe('POST — update', () => {
     }));
   });
 
+  it('saves a license from the list, clears it with null, and refuses anything else', async () => {
+    mocks.updateArtistReleaseFields.mockResolvedValue(true);
+    for (const license of ['cc-by-nc-4.0', null]) {
+      await post({ action: 'update', slug: SLUG, releaseId: RELEASE_A, license });
+      expect(mocks.updateArtistReleaseFields).toHaveBeenLastCalledWith('artist-1', RELEASE_A, expect.objectContaining({ license }));
+    }
+    const calls = mocks.updateArtistReleaseFields.mock.calls.length;
+    expect((await post({ action: 'update', slug: SLUG, releaseId: RELEASE_A, license: 'do-what-you-like' })).statusCode).toBe(400);
+    expect(mocks.updateArtistReleaseFields).toHaveBeenCalledTimes(calls);
+  });
+
   it('clears the artwork credit when it’s emptied', async () => {
     await post({ action: 'update', slug: SLUG, releaseId: RELEASE_A, artworkCredit: '' });
     expect(mocks.updateArtistReleaseFields).toHaveBeenLastCalledWith('artist-1', RELEASE_A, expect.objectContaining({ artworkCredit: null }));

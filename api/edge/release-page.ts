@@ -39,6 +39,7 @@ import {
   relativeDays,
   releaseTypeLabel,
 } from "../shared/release-display.ts";
+import { licenseInfo, releaseLicense, type LicenseInfo } from "../shared/license.ts";
 import { escapeHtml } from "../shared/html.ts";
 
 const CSS = `${SITE_CHROME_CSS}
@@ -111,8 +112,19 @@ interface SourceRow {
   platform: string;
   url: string;
   source: string | null;
+  license: string | null;
   detail_checked_at: string | null;
   release_offers: OfferRow[] | null;
+}
+
+/** What people may do with this release, linked to the license itself. Empty when unknown. */
+function renderLicense(license: LicenseInfo | null): string {
+  if (!license) return '';
+  const label = escapeHtml(license.label);
+  const name = license.url
+    ? `<a href="${escapeHtml(license.url)}" rel="license noopener" target="_blank">${label}</a>`
+    : label;
+  return `<div style="margin-top:10px;font-size:13px;color:var(--muted)">${name}${license.summary ? `: ${escapeHtml(license.summary)}` : ''}</div>`;
 }
 
 // Every way out of this function that isn't the rendered page goes through here.
@@ -208,6 +220,7 @@ export default async function handler(request: Request, context: Context) {
       status: string;
       artwork_url: string | null;
       artwork_credit: string | null;
+      license: string | null;
       release_sources: SourceRow[] | null;
     };
 
@@ -285,8 +298,8 @@ export default async function handler(request: Request, context: Context) {
         .from('releases')
         .select(`
           id, title, release_type, release_date, date_precision, status, artwork_url,
-          artwork_credit,
-          release_sources ( platform, url, source, detail_checked_at,
+          artwork_credit, license,
+          release_sources ( platform, url, source, license, detail_checked_at,
             release_offers ( format, price, currency, availability )
           )
         `)
@@ -324,6 +337,7 @@ export default async function handler(request: Request, context: Context) {
     // Whoever made the cover, as the artist wrote it on Manage Releases (2026-12-01).
     const artworkCredit = artworkUrl ? release.artwork_credit?.trim() || null : null;
     const bcFriday = isBandcampFriday();
+    const licenseHtml = renderLicense(licenseInfo(releaseLicense(release.license, release.release_sources || [])));
 
     const dateText = formatReleaseDate(release.release_date, release.date_precision);
     // Upper-cased here, not in the helper: this page shouts the label where the lists sentence-case
@@ -462,6 +476,7 @@ export default async function handler(request: Request, context: Context) {
           <h1 style="font-size:32px;font-weight:700;line-height:1.1;margin-top:4px">${title}</h1>
           <div style="margin-top:6px;font-size:16px;color:var(--muted)">${artistName}</div>
           ${statusText ? `<div style="margin-top:10px;font-size:16px;color:var(--muted)">${escapeHtml(statusText)}</div>` : ''}
+          ${licenseHtml}
           ${artworkCredit ? `<div style="margin-top:10px;font-size:13px;color:var(--muted)">${escapeHtml(artworkCredit)}</div>` : ''}
         </div>
       </div>

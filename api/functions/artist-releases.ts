@@ -11,6 +11,7 @@
 // anything, exactly like `api/functions/artist-profile.ts` does for bio/link edits.
 
 import { withSentry } from '../lib/sentry';
+import { isLicenseCode } from '../shared/license';
 import {
   getClient,
   resolveOwnedArtist,
@@ -189,6 +190,7 @@ async function handleRequest(request: SignedInRequest): Promise<EndpointResult> 
     artworkUrl?: string | null;
     note?: unknown;
     artworkCredit?: unknown;
+    license?: unknown;
     releaseType?: string;
     platform?: string;
     url?: string;
@@ -333,7 +335,11 @@ async function handleRequest(request: SignedInRequest): Promise<EndpointResult> 
     if (artworkCredit !== undefined && !(await canUseImageCredits(user.email))) {
       return { status: 403, body: { error: 'Artwork credits aren’t available on Unstream yet.' } };
     }
-    ok = await updateArtistReleaseFields(artistId, releaseId, { title, releaseDate, artworkUrl, note, artworkCredit });
+    const { license } = body;
+    if (license !== undefined && license !== null && !isLicenseCode(license)) {
+      return { status: 400, body: { error: 'license must be one of the listed licenses or null' } };
+    }
+    ok = await updateArtistReleaseFields(artistId, releaseId, { title, releaseDate, artworkUrl, note, artworkCredit, license });
   } else if (action === 'reorder' || action === 'resetOrder') {
     // Two actions, one write: `resetOrder` is an empty arrangement, which the RPC reads as
     // "clear every position and go back to newest first".

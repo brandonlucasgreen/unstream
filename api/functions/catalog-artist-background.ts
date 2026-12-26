@@ -20,6 +20,7 @@ import {
   persistMirloReleases,
   persistMusicBrainzEnrichment,
   persistReleaseDetail,
+  persistSourceLicense,
   persistReleases,
   recordCatalogOutcome,
   attachDiscoveredSource,
@@ -920,8 +921,9 @@ async function catalogJamcoop(
     const takenSlugs = new Set<string>();
     const toPersist: Parameters<typeof persistJamcoopReleases>[1] = [];
     // Offers are read now but written after the release rows exist, since an offer hangs off a
-    // `release_sources.id` that only comes into being at persist time.
+    // `release_sources.id` that only comes into being at persist time. Same for the license.
     const offersByUrl = new Map<string, IngestedOffer[]>();
+    const licenseByUrl = new Map<string, string | null>();
 
     for (const candidate of candidates) {
       if (budget.fetchesLeft <= 0 || Date.now() > budget.deadline) {
@@ -947,6 +949,7 @@ async function catalogJamcoop(
         takenSlugs.add(release.slug);
         toPersist.push(release);
         if (release.offers.length > 0) offersByUrl.set(release.externalUrl, release.offers);
+        licenseByUrl.set(release.externalUrl, release.license);
       } catch (error) {
         console.warn(
           `[catalog] jam.coop album fetch failed for ${safeHostname(candidate.url)}:`,
@@ -962,7 +965,11 @@ async function catalogJamcoop(
     let detailed = 0;
     for (const release of written) {
       const offers = offersByUrl.get(release.url);
-      if (!offers) continue;
+      const license = licenseByUrl.get(release.url);
+      if (!offers) {
+        if (license !== undefined) await persistSourceLicense(release.sourceId, license, { onlyIfChanged: true });
+        continue;
+      }
 
       // status null: the release row's date and status were already written by
       // persistJamcoopReleases from this same page, so restating them here would be a second
@@ -972,6 +979,7 @@ async function catalogJamcoop(
         datePrecision: 'unknown',
         status: null,
         offers,
+        license,
       });
       if (ok) detailed++;
     }
@@ -1051,9 +1059,14 @@ async function catalogMirlo(
     const offersByUrl = new Map(
       releases.filter(r => r.offers.length > 0).map(r => [r.externalUrl, r.offers])
     );
+    const licenseByUrl = new Map(releases.map(r => [r.externalUrl, r.license]));
     for (const release of written) {
       const offers = offersByUrl.get(release.url);
-      if (!offers) continue;
+      const license = licenseByUrl.get(release.url);
+      if (!offers) {
+        if (license !== undefined) await persistSourceLicense(release.sourceId, license, { onlyIfChanged: true });
+        continue;
+      }
 
       // status null: the date and status were already written by persistMirloReleases from this
       // same response, so restating them would be a second write of the same fact — and could
@@ -1063,6 +1076,7 @@ async function catalogMirlo(
         datePrecision: 'unknown',
         status: null,
         offers,
+        license,
       });
     }
 
