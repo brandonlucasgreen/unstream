@@ -2,7 +2,7 @@
 
 Read this with the root `CLAUDE.md`. Pushes that touch only `apps/mac/` do not deploy the website. The Apple app has XCTest coverage in `apps/mac/UnstreamTests/`.
 
-**Run `npm run verify:mac` before you push any change under `apps/mac/`, and say in the PR that it passed.** Nothing in CI compiles Swift, so this is the only check that catches a compile error or a failing test before it reaches `main`. It regenerates the project from `project.yml`, builds and tests on macOS, and builds for the iOS Simulator (`scripts/verify-mac.sh`; about a minute). It needs a Mac with Xcode 26+ and XcodeGen. If your session has no Mac, say in the PR that it hasn't run, so it gets run on Brandon's Mac Studio before merging.
+**Run `npm run verify:mac` before you push any change under `apps/mac/`, and say in the PR that it passed.** Nothing in CI compiles Swift, so this is the only check that catches a compile error or a failing test before it reaches `main`. It regenerates the project from `project.yml` (and stops if that changes the committed `.xcodeproj`: commit the result and rerun), builds and tests on macOS, and builds for the iOS Simulator (`scripts/verify-mac.sh`; about a minute). It needs a Mac with Xcode 26+ and XcodeGen. If your session has no Mac, say in the PR that it hasn't run, so it gets run on Brandon's Mac Studio before merging.
 
 It replaced the GitHub Actions job `mac-build.yml` on 2026-12-26, which kept failing because GitHub had no Mac runner free. **Don't register a Mac as a self-hosted runner instead:** this repo is public, so a stranger's pull request could run code on it.
 

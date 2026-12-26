@@ -31,8 +31,8 @@ fi
 
 # project.yml is the source of truth: regenerate before building so the builds test what
 # project.yml currently says. If that changes the committed .xcodeproj, it has fallen behind
-# project.yml — the failure that killed mac-build.yml — so fail here, where the cause is
-# obvious, instead of in a Note buried under xcodebuild output at the end.
+# project.yml, which is what broke the old Xcode Cloud builds, so stop before building.
+# Committing or staging the regenerated project clears it.
 xcodegen generate
 if ! git diff --quiet -- Unstream.xcodeproj; then
   echo "verify:mac: regenerating Unstream.xcodeproj changed it, so the committed project is stale." >&2
