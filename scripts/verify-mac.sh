@@ -34,9 +34,14 @@ fi
 # project.yml, which is what broke the old Xcode Cloud builds, so stop before building.
 # Committing or staging the regenerated project clears it.
 xcodegen generate
-if ! git diff --quiet -- Unstream.xcodeproj; then
+# git status rather than git diff, so a *new* file xcodegen generates into Unstream.xcodeproj
+# (a scheme, say) fails the check too — a diff only sees files git already tracks. A downloaded
+# archive of the repo has no git to compare against, so there the check only warns.
+if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  echo "==> Skipping the Unstream.xcodeproj staleness check: not a git checkout"
+elif [ -n "$(git status --porcelain -- Unstream.xcodeproj)" ]; then
   echo "verify:mac: regenerating Unstream.xcodeproj changed it, so the committed project is stale." >&2
-  echo "Run 'git diff -- Unstream.xcodeproj' to review it, then commit the generated project with your change." >&2
+  echo "Run 'git status -- Unstream.xcodeproj' to review it, then commit the generated project with your change." >&2
   exit 1
 fi
 
