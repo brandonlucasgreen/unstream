@@ -29,9 +29,16 @@ if [ "${xcode_major:-0}" -lt 26 ]; then
   exit 2
 fi
 
-# project.yml is the source of truth and the committed .xcodeproj is generated from it, so
-# build what project.yml says even if nobody regenerated the project.
+# project.yml is the source of truth: regenerate before building so the builds test what
+# project.yml currently says. If that changes the committed .xcodeproj, it has fallen behind
+# project.yml — the failure that killed mac-build.yml — so fail here, where the cause is
+# obvious, instead of in a Note buried under xcodebuild output at the end.
 xcodegen generate
+if ! git diff --quiet -- Unstream.xcodeproj; then
+  echo "verify:mac: regenerating Unstream.xcodeproj changed it, so the committed project is stale." >&2
+  echo "Run 'git diff -- Unstream.xcodeproj' to review it, then commit the generated project with your change." >&2
+  exit 1
+fi
 
 # Build output stays in this checkout (gitignored), so worktrees don't share or clobber it.
 build() {
@@ -51,9 +58,5 @@ build -destination 'platform=macOS' test
 # build proves nothing about iOS.
 echo "==> Build (iOS Simulator)"
 build -destination 'generic/platform=iOS Simulator' build
-
-if ! git diff --quiet -- Unstream.xcodeproj; then
-  echo "Note: Unstream.xcodeproj has uncommitted changes. If XcodeGen just made them, commit them with your change."
-fi
 
 echo "verify:mac passed"
