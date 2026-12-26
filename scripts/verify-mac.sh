@@ -32,7 +32,7 @@ fi
 # project.yml is the source of truth: regenerate before building so the builds test what
 # project.yml currently says. If that changes the committed .xcodeproj, it has fallen behind
 # project.yml, which is what broke the old Xcode Cloud builds, so stop before building.
-# Committing or staging the regenerated project clears it.
+# Committing the regenerated project clears it.
 xcodegen generate
 # git status rather than git diff, so a *new* file xcodegen generates into Unstream.xcodeproj
 # (a scheme, say) fails the check too — a diff only sees files git already tracks. A downloaded
