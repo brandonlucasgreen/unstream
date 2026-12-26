@@ -1,9 +1,12 @@
-// Builds the buying-guide panel that expands under a release alert in the popup.
+// Builds the buying-guide panel that expands under a release alert — or under a release in an
+// artist's catalogue — in the popup.
 //
 // Pure DOM construction from a GET /api/release/{artist}/{release} response — no `chrome.*` and
 // no fetching, so the same code can be rendered outside the extension to look at. Opening a URL
-// arrives as a callback, because only the popup knows that it means `chrome.tabs.create` behind
-// an allowlist check.
+// arrives as a callback, because only the popup knows that it means `chrome.tabs.create`. Every
+// link in a guide, the Buy buttons included, is held to `isGuideUrl` (any web address) rather
+// than ALLOWED_RELEASE_DOMAINS: a shop can be on the artist's own domain. The allowlist keeps
+// guarding release alerts and notification clicks.
 
 import {
   AVAILABILITY_LABELS,
@@ -164,6 +167,27 @@ function buildGuideOffer(offer, payoutPercent) {
   }
 
   return row;
+}
+
+/**
+ * May a link in a buying guide be opened? Any web address, but never `javascript:` and the like.
+ *
+ * Not ALLOWED_RELEASE_DOMAINS, which guards alerts: a shop can be on the artist's own domain
+ * (Faircamp always, Bandcamp sometimes), so a list of hosts leaves Buy buttons that do nothing.
+ * The trust boundary is the server's, not this check's: `release_sources` is read-only to the
+ * public (RLS), so a stored URL is either written by our ingest or by a verified artist on their
+ * own release — and that endpoint protocol-checks the URL with `isHttpUrl`, the same rule the
+ * profile page applies to its links, no domain allowlist, because shops live on arbitrary hosts.
+ * The web release page renders these same URLs as plain links; the Buy button opens nothing the
+ * site doesn't already open one click away. What this check adds is the schemes: a value that
+ * shouldn't have been stored can't turn into a `javascript:` URL here.
+ */
+export function isGuideUrl(url) {
+  try {
+    return ['https:', 'http:'].includes(new URL(url).protocol);
+  } catch {
+    return false;
+  }
 }
 
 export function guideMessage(text) {
