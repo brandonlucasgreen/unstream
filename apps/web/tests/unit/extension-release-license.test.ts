@@ -42,6 +42,12 @@ describe('license in the release guide', () => {
   it.each([null, undefined])('shows nothing when the license is unknown (%s)', license => {
     expect(guide(license)).toBeNull();
   });
+
+  it('shows nothing when the license has no label', () => {
+    expect(
+      guide({ summary: 'Share and adapt with credit', url: 'https://creativecommons.org/licenses/by/4.0/' })
+    ).toBeNull();
+  });
 });
 
 describe('license tag in the release list', () => {

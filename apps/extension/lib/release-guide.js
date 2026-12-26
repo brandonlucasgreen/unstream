@@ -44,7 +44,8 @@ export function renderReleaseGuide(panel, detail, fallbackUrl, onOpenUrl) {
     }
   }
 
-  if (detail.release?.license) children.push(buildLicense(detail.release.license, onOpenUrl));
+  // A license with no label is nothing to show either, so it takes the same "don't know" path.
+  if (detail.release?.license?.label) children.push(buildLicense(detail.release.license, onOpenUrl));
 
   const footnote = document.createElement('div');
   footnote.className = 'guide-footnote';
@@ -57,7 +58,8 @@ export function renderReleaseGuide(panel, detail, fallbackUrl, onOpenUrl) {
 
 /**
  * What people may do with the release: "CC BY-NC 4.0: Share and adapt with credit, …". The wording
- * is the server's. A missing license means we don't know, so the caller shows nothing.
+ * is the server's, and the caller shows nothing when there is nothing to show — no license at all,
+ * or one without a label.
  */
 function buildLicense(license, onOpenUrl) {
   const line = document.createElement('div');
