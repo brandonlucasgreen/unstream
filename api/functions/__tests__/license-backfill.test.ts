@@ -74,8 +74,15 @@ describe('one batch', () => {
     expect(mocks.captureMessage).toHaveBeenCalled();
   });
 
+  it('marks a stray unreadable page as read, so the queue can reach zero', async () => {
+    mocks.getSourcesWithoutLicenseCheck.mockResolvedValue([source('odd'), source('gone')]);
+    mocks.safeFetch.mockResolvedValueOnce(answer('<html></html>')).mockResolvedValueOnce(answer('', 404));
+    await run();
+    expect(mocks.persistSourceLicense.mock.calls).toEqual([['gone', null], ['odd', null]]);
+  });
+
   it('marks nothing as read when the markup looks changed', async () => {
-    mocks.getSourcesWithoutLicenseCheck.mockResolvedValue([source('one'), source('two')]);
+    mocks.getSourcesWithoutLicenseCheck.mockResolvedValue(['1', '2', '3', '4', '5', '6'].map(id => source(id)));
     mocks.safeFetch.mockImplementation(async () => answer('<html></html>'));
     await run();
     expect(mocks.persistSourceLicense).not.toHaveBeenCalled();

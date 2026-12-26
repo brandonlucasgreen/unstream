@@ -49,6 +49,11 @@ describe('Bandcamp', () => {
     expect(bandcamp({ album: 'Attribution', tracks: ['attribution', 'all_rights_reserved'], line: ccLine('by') })).toBe('mixed');
   });
 
+  it('keeps all rights reserved when the release says so, even if its tracks differ', () => {
+    expect(bandcamp({ album: 'Attribution', tracks: ['attribution', 'attribution_non_commercial'], line: arrLine })).toBe(ARR);
+    expect(bandcamp({ album: 'All Rights Reserved', tracks: ['attribution', 'all_rights_reserved'] })).toBe(ARR);
+  });
+
   it('says nothing when a page states no license, or one we do not know', () => {
     expect(bandcamp({})).toBeNull();
     expect(bandcamp({ album: 'Attribution', tracks: ['attribution'], line: '<a href="https://example.com/new">new</a>' })).toBeNull();

@@ -644,31 +644,33 @@ const BANDCAMP_LICENSES: Record<string, string> = {
  * Bandcamp states it three times: `copyrightNotice` for the release, `license_name` on each track,
  * and the line a visitor reads in `#license`. They can contradict each other (seen live
  * 2026-12-26: "Attribution" in the data, "all rights reserved" on the page), so the strictest one
- * wins. Tracks that differ among themselves are a real mix, not a contradiction.
+ * wins. Tracks that differ among themselves are a real mix, not a contradiction,
+ * unless the release itself says all rights reserved.
  *
  * A value we don't recognise makes the whole answer null. It could be stricter than the ones we do.
  */
 function parseBandcampLicense(html: string, graph: Record<string, unknown>): string | null {
-  const names: string[] = [];
-  if (typeof graph.copyrightNotice === 'string') names.push(graph.copyrightNotice);
+  const toCode = (name: string): string | null =>
+    BANDCAMP_LICENSES[name.trim().toLowerCase().replace(/[\s-]+/g, '_')] ?? null;
 
   const tracks = isRecord(graph.track) ? asArray(graph.track.itemListElement) : [];
   const trackNames = tracks
     .map(entry => (isRecord(entry) && isRecord(entry.item) ? additionalProperty(entry.item.additionalProperty, 'license_name') : null))
     .filter((name): name is string => !!name);
-  names.push(...trackNames);
+  const trackClaims = trackNames.map(toCode);
 
-  const claims: (string | null)[] = names.map(name => BANDCAMP_LICENSES[name.trim().toLowerCase().replace(/[\s-]+/g, '_')] ?? null);
-
+  const releaseClaims: (string | null)[] = [];
+  if (typeof graph.copyrightNotice === 'string') releaseClaims.push(toCode(graph.copyrightNotice));
   const line = parse(html).querySelector('#license');
   if (line) {
     const href = line.querySelector('a')?.getAttribute('href');
-    if (href) claims.push(licenseFromUrl(href));
-    else if (/all rights reserved/i.test(line.textContent ?? '')) claims.push(ALL_RIGHTS_RESERVED);
+    if (href) releaseClaims.push(licenseFromUrl(href));
+    else if (/all rights reserved/i.test(line.textContent ?? '')) releaseClaims.push(ALL_RIGHTS_RESERVED);
   }
 
+  const claims = [...releaseClaims, ...trackClaims];
   if (claims.some(claim => claim === null)) return null;
-  if (new Set(trackNames).size > 1) return MIXED;
+  if (new Set(trackClaims).size > 1) return strictestLicense([...releaseClaims, MIXED]);
   return strictestLicense(claims);
 }
 

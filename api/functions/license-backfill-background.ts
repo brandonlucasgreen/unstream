@@ -18,7 +18,11 @@ const BATCH_SIZE = 100;
 const DELAY_BETWEEN_FETCHES_MS = 5_000;
 /** Stop starting reads here, well inside the 15 minutes Netlify allows. */
 const BUDGET_MS = 11 * 60_000;
-/** More unreadable pages than this share of a batch means our parser broke, not the pages. */
+/**
+ * More than this many unreadable pages, and more than this share of those that answered 200, means
+ * our parser broke, not the pages. The count lets the last, tiny batches still finish the queue.
+ */
+const MAX_UNREADABLE = 5;
 const MAX_UNREADABLE_SHARE = 0.2;
 
 export type LicenseRead =
@@ -46,7 +50,7 @@ export function licenseSourceUrl({ platform, url }: SourceToLicense): string | n
   if (platform === 'jamcoop') return hostname === 'jam.coop' ? url : null;
   if (platform === 'mirlo' && hostname === 'mirlo.space') {
     // The same API, and the same permission, as the Mirlo pass (release-ingest.ts).
-    const match = pathname.match(/^\/([^/]+)\/release\/([^/]+)\/?$/);
+    const match = pathname.match(/^\/([^/&]+)\/release\/([^/&]+)\/?$/);
     if (match) return `https://api.mirlo.space/v1/trackGroups/${match[2]}?artistId=${match[1]}`;
   }
   return null;
@@ -115,7 +119,8 @@ async function handleRequest(): Promise<EndpointResult> {
 
   // A few odd pages are marked as read so they aren't asked for again forever. Many at once means
   // the markup changed under us, so they stay in the queue and someone hears about it.
-  const parserBroke = unreadable.length > (tally.read + unreadable.length) * MAX_UNREADABLE_SHARE;
+  const parserBroke = unreadable.length > MAX_UNREADABLE
+    && unreadable.length > (tally.read + unreadable.length) * MAX_UNREADABLE_SHARE;
   if (!parserBroke) {
     for (const source of unreadable) await persistSourceLicense(source.id, null);
   }
