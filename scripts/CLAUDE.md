@@ -61,7 +61,7 @@ A workflow belongs here only if it builds, tests or runs the product: PR checks,
 
 ## No weekly digest in this repo
 
-Brandon's weekly Unstream analysis runs on his Mac Studio (a Hermes cron) and is served from there, not from unstream.stream. Both repo-hosted versions were removed on 2026-10-25: the Ollama-compiled industry digest (`industry-digest.yml`, `scripts/industry-digest/`, `digest-feed.ts`, #672) and its short-lived replacement relay (`dispatch-feed.ts` at `/digest/dispatch.xml`, #671), along with the `industry-digest` branch they read. **Don't bring a digest back into this repo:** the repo is public, so anything on any branch is readable by anyone, and the analysis draws on Brandon's private notes. The code is in git history.
+The music-industry digest is the Dispatch, built in `unstream-automations` from public sources only. The private analysis Brandon ran from his Mac Studio was retired on 2026-12-26. Both versions hosted in this repo were removed on 2026-10-25: the Ollama-compiled industry digest (`industry-digest.yml`, `scripts/industry-digest/`, `digest-feed.ts`, #672) and its short-lived replacement relay (`dispatch-feed.ts` at `/digest/dispatch.xml`, #671), along with the `industry-digest` branch they read. **Don't bring a digest back into this repo:** the repo is public, so anything on any branch is readable by anyone, and those digests drew on Brandon's private notes. The code is in git history.
 
 ## Rules written up in other files
 
