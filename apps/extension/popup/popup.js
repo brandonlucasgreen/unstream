@@ -4,7 +4,7 @@ import { isBandcampFriday } from '../lib/bandcamp-friday.js';
 import { ALLOWED_RELEASE_DOMAINS, SOURCE_CONFIG, PAYOUT_PERCENTAGES } from '../lib/constants.js';
 import { releaseSlugsFromUrl } from '../lib/release-display.js';
 import { releaseSummaryLine } from '../lib/release-alerts.js';
-import { renderReleaseGuide, guideMessage, guideLink } from '../lib/release-guide.js';
+import { renderReleaseGuide, guideMessage, guideLink, isGuideUrl } from '../lib/release-guide.js';
 import { renderArtistReleases } from '../lib/artist-releases.js';
 import { bioTarget, shouldFillBio, renderArtistBio } from '../lib/artist-bio.js';
 import { enrichmentIsAnotherArtist } from '../lib/bandcamp-identity.js';
@@ -1419,6 +1419,13 @@ function openReleaseUrl(url) {
   }
 }
 
+/** Buy buttons and the other links inside a buying guide. */
+function openGuideUrl(url) {
+  if (isGuideUrl(url)) {
+    chrome.tabs.create({ url });
+  }
+}
+
 /** Fetched guides, keyed by "artist/release", so reopening a row doesn't refetch. */
 const releaseGuideCache = new Map();
 
@@ -1437,7 +1444,7 @@ async function toggleReleaseGuide(release, slugs, toggleBtn, panel) {
 
   const key = `${slugs.artist}/${slugs.release}`;
   if (releaseGuideCache.has(key)) {
-    renderReleaseGuide(panel, releaseGuideCache.get(key), release.releaseUrl, openReleaseUrl);
+    renderReleaseGuide(panel, releaseGuideCache.get(key), release.releaseUrl, openGuideUrl);
     return;
   }
 
@@ -1462,7 +1469,7 @@ async function toggleReleaseGuide(release, slugs, toggleBtn, panel) {
 
     const detail = await response.json();
     releaseGuideCache.set(key, detail);
-    renderReleaseGuide(panel, detail, release.releaseUrl, openReleaseUrl);
+    renderReleaseGuide(panel, detail, release.releaseUrl, openGuideUrl);
   } catch (error) {
     console.error('[Unstream] Release guide fetch failed:', error);
     panel.replaceChildren(
@@ -1522,7 +1529,7 @@ async function toggleArtistReleases() {
   elements.artistReleasesToggle.setAttribute('aria-expanded', 'true');
 
   if (artistPageCache.has(slug)) {
-    renderArtistReleases(panel, artistPageCache.get(slug), slug, fetchReleaseDetail, openReleaseUrl);
+    renderArtistReleases(panel, artistPageCache.get(slug), slug, fetchReleaseDetail, openGuideUrl);
     return;
   }
 
@@ -1539,7 +1546,7 @@ async function toggleArtistReleases() {
 
     const page = await response.json();
     artistPageCache.set(slug, page);
-    renderArtistReleases(panel, page, slug, fetchReleaseDetail, openReleaseUrl);
+    renderArtistReleases(panel, page, slug, fetchReleaseDetail, openGuideUrl);
   } catch (error) {
     console.error('[Unstream] Artist page fetch failed:', error);
     panel.replaceChildren(guideMessage("Couldn't load releases just now."));

@@ -3,7 +3,8 @@
 // Run `npm run sync:bandcamp-dates` after updating Bandcamp Friday dates in the web app.
 
 // Where a release alert is allowed to send someone. Guards both the popup's link and the
-// notification click, so an alert can never open an arbitrary URL.
+// notification click, so an alert can never open an arbitrary URL. Links inside
+// a buying guide are not held to this list: see `isGuideUrl` in release-guide.js.
 //
 // `unstream.stream` is first because it is now the *usual* destination, not an exception: a
 // catalogued release's `releaseUrl` is our own release page, so a fan lands on the payout

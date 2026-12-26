@@ -148,6 +148,21 @@ function buildGuideOffer(offer, payoutPercent) {
   return row;
 }
 
+/**
+ * May a link in a buying guide be opened? Any web address, but never `javascript:` and the like.
+ *
+ * Not ALLOWED_RELEASE_DOMAINS, which guards alerts: a shop can be on the artist's own domain
+ * (Faircamp always, Bandcamp sometimes), so a list of hosts leaves Buy buttons that do nothing.
+ * These URLs come from our own API, and the web release page links to the same ones.
+ */
+export function isGuideUrl(url) {
+  try {
+    return ['https:', 'http:'].includes(new URL(url).protocol);
+  } catch {
+    return false;
+  }
+}
+
 export function guideMessage(text) {
   const div = document.createElement('div');
   div.className = 'guide-message';
