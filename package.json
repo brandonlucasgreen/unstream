@@ -83,7 +83,6 @@
     "fast-xml-parser": "^5.12.1",
     "globals": "^17.15.0",
     "jsdom": "^29.1.1",
-    "marked": "^18.4.2",
     "pg": "^8.23.1",
     "playwright": "1.66.1",
     "react": "^19.2.9",

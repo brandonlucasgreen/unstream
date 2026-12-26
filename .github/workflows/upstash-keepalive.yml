@@ -5,8 +5,8 @@ name: Upstash keepalive
 # production search to 13-30s and re-scraping partner sites on every repeat query.
 #
 # This runs twice a week (max 4-day gap) so the database never approaches that threshold, and
-# it is a separate workflow rather than a step in schedule-social-posts.yml on purpose: a
-# failure over there must not take the keepalive down with it.
+# it is a separate workflow rather than a step in another one on purpose: a
+# failure elsewhere must not take the keepalive down with it.
 #
 # It is a backstop, not the primary signal. Real traffic keeps the database warm on its own;
 # if this workflow is the only thing touching Redis, that is itself worth knowing.

@@ -7,7 +7,7 @@ name: Tips review notifications
 # seen last run), and api/functions/admin-push.ts for the push.
 #
 # A GitHub Actions cron rather than a scheduled Netlify function: there are no scheduled Netlify
-# functions in this repo — same precedent as recatalog-sweep.yml, schedule-social-posts.yml, and
+# functions in this repo — same precedent as recatalog-sweep.yml and
 # upstash-keepalive.yml.
 #
 # Cadence: every 30 minutes. The alert's whole point is to beat the artist's expectation that
