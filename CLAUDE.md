@@ -66,6 +66,7 @@ npm run dev        # Full stack: netlify dev :8888 — real functions, edge func
                    #   production Supabase data + auth. Use this by default (still production).
 npm run dev:fast   # Vite only :5173 (no functions, no auth). CSS/layout only.
 npm run verify     # THE CI GATE: typecheck + API + web unit tests (~45s)
+npm run verify:mac # Apple app: build + tests. Not in CI; run it for any apps/mac/ change
 npm run build      # Full build (see below) · npm run preview · npm run lint (advisory)
 
 npm run test       # web + API · test:web · test:unit (CI) · test:api (CI) · test:watch

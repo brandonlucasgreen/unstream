@@ -1,6 +1,10 @@
 # apps/mac/ — the Apple app
 
-Read this with the root `CLAUDE.md`. Pushes that touch only `apps/mac/` do not deploy the website. The Apple app has XCTest coverage in `apps/mac/UnstreamTests/`, run by `mac-build.yml` on changes under `apps/mac/`.
+Read this with the root `CLAUDE.md`. Pushes that touch only `apps/mac/` do not deploy the website. The Apple app has XCTest coverage in `apps/mac/UnstreamTests/`.
+
+**Run `npm run verify:mac` before you push any change under `apps/mac/`, and say in the PR that it passed.** Nothing in CI compiles Swift, so this is the only check that catches a compile error or a failing test before it reaches `main`. It regenerates the project from `project.yml` (and stops if that changes the committed `.xcodeproj`: commit the result and rerun), builds and tests on macOS, and builds for the iOS Simulator (`scripts/verify-mac.sh`; about a minute). It needs a Mac with Xcode 26+ and XcodeGen. If your session has no Mac, say in the PR that it hasn't run, so it gets run on Brandon's Mac Studio before merging.
+
+It replaced the GitHub Actions job `mac-build.yml` on 2026-12-26, which kept failing because GitHub had no Mac runner free. **Don't register a Mac as a self-hosted runner instead:** this repo is public, so a stranger's pull request could run code on it.
 
 **The tests run inside a real launch of the app, and must never raise a macOS prompt.** A prompt blocks the test that triggered it until someone clicks, so an unattended run hangs (a keychain prompt held one for almost eight hours). The test build is unsigned, so the keychain items, Automation consent and other permissions your installed app holds don't carry over. `UnitTestHost.isActive` skips the app's startup during tests (menu bar item, Sparkle, welcome window, Apple events to Music), and `KeychainHelper` stops the run if a test reaches the keychain. Keep code under test free of the keychain, Apple events and permission requests, and put any new startup work behind the same guard.
 
@@ -19,7 +23,7 @@ The Mac app ships only as the Developer ID build described above, and the iOS ap
 
 Xcode Cloud ran a "Default" workflow, configured in App Store Connect rather than in this repo, that archived both platforms on every push to `main`, web-only pushes included. The iOS archive sometimes uploaded a build to App Store Connect, which emailed the owner every time; the macOS archive failed on every run. Nothing used the output, so it was switched off. If "Xcode Cloud | Unstream" checks show up on commits again, turn the workflow off in App Store Connect (Apps → Unstream → Xcode Cloud → Manage Workflows) and remove the Xcode Cloud GitHub App's access to the repo. Don't fix the build.
 
-It failed because it compiles the committed `Unstream.xcodeproj`, which falls behind `project.yml` whenever a Swift file is added without regenerating it. `mac-build.yml` runs `xcodegen generate` first, so it builds what's actually in `project.yml`. It stays: it never signs or uploads, and it is the only check that catches a compile error before it reaches `main`.
+It failed because it compiles the committed `Unstream.xcodeproj`, which falls behind `project.yml` whenever a Swift file is added without regenerating it. `npm run verify:mac` runs `xcodegen generate` first, so it builds what's actually in `project.yml`.
 
 ## Now-playing sources
 
