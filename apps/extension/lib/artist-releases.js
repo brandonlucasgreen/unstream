@@ -78,6 +78,14 @@ function buildReleaseRow(release, artistSlug, fetchRelease, onOpenUrl) {
     meta.textContent = formatReleaseDate(release.releaseDate, release.datePrecision);
   }
 
+  // "CC BY-NC", sent by the server only when the license lets people share the release.
+  if (release.licenseTag) {
+    const license = document.createElement('span');
+    license.className = 'artist-release-license';
+    license.textContent = meta.textContent ? ` · ${release.licenseTag}` : release.licenseTag;
+    meta.appendChild(license);
+  }
+
   info.appendChild(title);
   if (meta.textContent) info.appendChild(meta);
 

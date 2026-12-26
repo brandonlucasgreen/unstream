@@ -366,6 +366,14 @@ private struct ReleaseListRow: View {
                                 Text(dateText).font(.smallerText).foregroundColor(.secondary)
                             }
                         }
+
+                        if let licenseTag = release.licenseTag {
+                            Text(licenseTag)
+                                .font(.smallerText)
+                                .foregroundColor(.secondary)
+                                .lineLimit(1)
+                                .fixedSize()
+                        }
                     }
                 }
 

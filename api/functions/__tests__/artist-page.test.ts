@@ -381,6 +381,17 @@ describe('GET /api/artist-page', () => {
       expect(body.releases[0].offerSummary).toBe('');
     });
 
+    it('tags an open license, and nothing else', async () => {
+      const licenses = ['cc-by-nc-4.0', 'all-rights-reserved', null];
+      mocks.getArtistReleasesBySlug.mockResolvedValue({
+        releases: licenses.map(license => ({ ...release, license })),
+        total: 3,
+      });
+
+      const body = JSON.parse((await call('funkadelic')).body);
+      expect(body.releases.map((r: { licenseTag: string | null }) => r.licenseTag)).toEqual(['CC BY-NC', null, null]);
+    });
+
     it('keeps every field the release already had', async () => {
       mocks.getArtistReleasesBySlug.mockResolvedValue({ releases: [release], total: 1 });
 

@@ -16,6 +16,7 @@ export const ALLOWED_RELEASE_DOMAINS = [
   'qobuz.com',
   'ampwall.com',
   'faircamp.eu',
+  'creativecommons.org', // the license link in a release's guide
 ];
 
 export const SOURCE_CONFIG = {

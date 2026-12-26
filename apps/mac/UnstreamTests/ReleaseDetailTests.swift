@@ -248,6 +248,47 @@ final class ReleaseDetailTests: XCTestCase {
         XCTAssertEqual(detail.release.sources.count, 2)
     }
 
+    // MARK: - License
+
+    func testAResponseWithoutALicenseIsUnknownNotAllRightsReserved() throws {
+        // `responseJSON` has no license field, as an older cached response wouldn't.
+        let detail = try JSONDecoder().decode(ReleaseDetail.self, from: Data(responseJSON.utf8))
+        XCTAssertNil(detail.release.license)
+    }
+
+    func testDecodesTheLicenseWithTheServersWording() throws {
+        let json = responseJSON.replacingOccurrences(
+            of: "\"status\": \"released\",",
+            with: """
+            "status": "released",
+            "license": { "code": "cc-by-4.0", "label": "CC BY 4.0", "summary": "Share and adapt with credit",
+                         "url": "https://creativecommons.org/licenses/by/4.0/" },
+            """
+        )
+        let license = try XCTUnwrap(JSONDecoder().decode(ReleaseDetail.self, from: Data(json.utf8)).release.license)
+        XCTAssertEqual(license.label, "CC BY 4.0")
+        XCTAssertEqual(license.summary, "Share and adapt with credit")
+        XCTAssertEqual(license.url, "https://creativecommons.org/licenses/by/4.0/")
+    }
+
+    func testAllRightsReservedDecodesWithNothingToLinkTo() throws {
+        let json = #"{ "code": "all-rights-reserved", "label": "All rights reserved", "summary": null, "url": null }"#
+        let license = try JSONDecoder().decode(ReleaseDetailLicense.self, from: Data(json.utf8))
+        XCTAssertEqual(license.label, "All rights reserved")
+        XCTAssertNil(license.summary)
+        XCTAssertNil(license.url)
+    }
+
+    func testTheReleaseListReadsTheLicenseTagAndCopesWithoutOne() throws {
+        let json = #"""
+        [ { "slug": "a", "title": "A", "releaseType": "album", "status": "released", "licenseTag": "CC BY-NC" },
+          { "slug": "b", "title": "B", "releaseType": "album", "status": "released", "licenseTag": null },
+          { "slug": "c", "title": "C", "releaseType": "album", "status": "released" } ]
+        """#
+        let releases = try JSONDecoder().decode([ArtistRelease].self, from: Data(json.utf8))
+        XCTAssertEqual(releases.map(\.licenseTag), ["CC BY-NC", nil, nil])
+    }
+
     func testSourceOrderIsTheServersAndIsNotResorted() throws {
         let detail = try JSONDecoder().decode(ReleaseDetail.self, from: Data(responseJSON.utf8))
 

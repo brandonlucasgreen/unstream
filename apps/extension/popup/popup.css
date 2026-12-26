@@ -832,6 +832,11 @@ body {
   color: #9CA3AF;
 }
 
+.guide-license {
+  font-size: 11px;
+  color: #9CA3AF;
+}
+
 .guide-footnote {
   font-size: 10px;
   color: #8B95A5;
@@ -1504,6 +1509,10 @@ body {
 
 .artist-release-date {
   font-size: 10px;
+  color: #9CA3AF;
+}
+
+.artist-release-license {
   color: #9CA3AF;
 }
 

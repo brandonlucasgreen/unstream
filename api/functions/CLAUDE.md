@@ -200,6 +200,8 @@ What a release may be used for ("CC BY-NC 4.0"), read from Bandcamp, Jam.coop an
 - **Null is "we don't know", never "all rights reserved".** An unrecognised value is null too, including a Mirlo `licenseId` missing from `MIRLO_LICENSES`.
 - **A page that was read and states no license clears the stored one**, the exception to "never overwrite with null": an artist who withdraws an open license must not keep it here.
 
+- **The Mac app and the extension hold no license rules.** They show the server's words: `license` on `/api/release` and `licenseTag` on `/api/artist-page`. Don't give them a copy of `license.ts`.
+
 **The backfill is temporary.** `license-backfill.yml` starts `license-backfill.ts` every two hours, which has `license-backfill-background.ts` read 100 pages catalogued before licenses were kept (`license_checked_at IS NULL`), including artists nobody follows. It writes only the license, so their prices stay frozen. When a run reports `remaining: 0`, delete all three.
 
 ### Collections, and why most items start unlinked

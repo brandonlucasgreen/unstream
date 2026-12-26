@@ -200,6 +200,10 @@ struct ReleaseGuideView: View {
                         Text(dateText).font(.smallerText).foregroundColor(.secondary)
                     }
                 }
+
+                if let license = detail?.release.license {
+                    licenseLines(license)
+                }
             }
             .textSelection(.enabled)
 
@@ -210,6 +214,31 @@ struct ReleaseGuideView: View {
             openTitle: "Open on Unstream",
             onOpen: { open(URL(string: detail?.pageUrl ?? webPageURL)) }
         )
+    }
+
+    /// The license, linked to its own page, and what it allows.
+    private func licenseLines(_ license: ReleaseDetailLicense) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            if let url = license.url.flatMap(URL.init(string:)) {
+                Button(license.label) { open(url) }
+                    .buttonStyle(.plain)
+                    .foregroundColor(.accentColor)
+                    .accessibilityLabel("License: \(license.label)")
+                    #if os(macOS)
+                    .help("Read the license")
+                    #endif
+                    .linkActions(url: url, openTitle: "Read the License", onOpen: { open(url) })
+            } else {
+                Text(license.label).foregroundColor(.secondary)
+            }
+
+            if let summary = license.summary {
+                Text(summary)
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .font(.smallerText)
     }
 
     private var artwork: some View {

@@ -48,6 +48,17 @@ struct ReleaseDetailSource: Codable, Hashable, Identifiable {
     var id: String { platform }
 }
 
+/// What people may do with the release. The wording is the server's, so the app and the web page
+/// can't describe one license two ways.
+struct ReleaseDetailLicense: Codable, Hashable {
+    /// "CC BY-NC-SA 4.0", or "All rights reserved".
+    let label: String
+    /// What it allows, in one line. Nil where the label already says it.
+    let summary: String?
+    /// The license's own page. Nil when there isn't one.
+    let url: String?
+}
+
 struct ReleaseDetailRelease: Codable, Hashable {
     let slug: String
     let title: String
@@ -58,6 +69,9 @@ struct ReleaseDetailRelease: Codable, Hashable {
     let artworkUrl: String?
     /// The oldest price across every source — the honest freshness claim, ISO-8601.
     let pricesCheckedAt: String?
+    /// Nil means we don't know. Never show that as "All rights reserved": that is a claim about
+    /// someone's work, and only the artist or a platform gets to make it.
+    let license: ReleaseDetailLicense?
     /// Already ordered artist-paying-first by the server, and each source's offers already
     /// ordered buyable-and-cheapest-first. **Do not re-sort.** Ordering needs the payout
     /// registry, and duplicating that here is exactly the drift these types exist to avoid.
