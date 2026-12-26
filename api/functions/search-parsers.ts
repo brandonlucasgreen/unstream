@@ -8,6 +8,7 @@ import {
   normalizeForComparison,
   namesMatch,
 } from './search-utils';
+import { ALL_RIGHTS_RESERVED, MIXED, licenseFromUrl, strictestLicense } from '../shared/license';
 
 // ---------------------------------------------------------------------------
 // Bandcamp
@@ -550,6 +551,8 @@ export interface BandcampReleaseDetail {
    */
   datePublished: string | null;
   offers: BandcampDetailOffer[];
+  /** A code from api/shared/license.ts; null when the page states none we recognise. */
+  license: string | null;
 }
 
 /**
@@ -621,7 +624,52 @@ export function parseBandcampReleaseDetail(html: string): BandcampReleaseDetail 
     }
   }
 
-  return { datePublished, offers };
+  return { datePublished, offers, license: parseBandcampLicense(html, graph) };
+}
+
+/** Bandcamp's six Creative Commons choices, as its JSON-LD names them. It only offers 4.0. */
+const BANDCAMP_LICENSES: Record<string, string> = {
+  all_rights_reserved: ALL_RIGHTS_RESERVED,
+  attribution: 'cc-by-4.0',
+  attribution_share_alike: 'cc-by-sa-4.0',
+  attribution_non_commercial: 'cc-by-nc-4.0',
+  attribution_non_commercial_share_alike: 'cc-by-nc-sa-4.0',
+  attribution_no_derivatives: 'cc-by-nd-4.0',
+  attribution_non_commercial_no_derivatives: 'cc-by-nc-nd-4.0',
+};
+
+/**
+ * The license a release page states.
+ *
+ * Bandcamp states it three times: `copyrightNotice` for the release, `license_name` on each track,
+ * and the line a visitor reads in `#license`. They can contradict each other (seen live
+ * 2026-12-26: "Attribution" in the data, "all rights reserved" on the page), so the strictest one
+ * wins. Tracks that differ among themselves are a real mix, not a contradiction.
+ *
+ * A value we don't recognise makes the whole answer null. It could be stricter than the ones we do.
+ */
+function parseBandcampLicense(html: string, graph: Record<string, unknown>): string | null {
+  const names: string[] = [];
+  if (typeof graph.copyrightNotice === 'string') names.push(graph.copyrightNotice);
+
+  const tracks = isRecord(graph.track) ? asArray(graph.track.itemListElement) : [];
+  const trackNames = tracks
+    .map(entry => (isRecord(entry) && isRecord(entry.item) ? additionalProperty(entry.item.additionalProperty, 'license_name') : null))
+    .filter((name): name is string => !!name);
+  names.push(...trackNames);
+
+  const claims: (string | null)[] = names.map(name => BANDCAMP_LICENSES[name.trim().toLowerCase().replace(/[\s-]+/g, '_')] ?? null);
+
+  const line = parse(html).querySelector('#license');
+  if (line) {
+    const href = line.querySelector('a')?.getAttribute('href');
+    if (href) claims.push(licenseFromUrl(href));
+    else if (/all rights reserved/i.test(line.textContent ?? '')) claims.push(ALL_RIGHTS_RESERVED);
+  }
+
+  if (claims.some(claim => claim === null)) return null;
+  if (new Set(trackNames).size > 1) return MIXED;
+  return strictestLicense(claims);
 }
 
 /**

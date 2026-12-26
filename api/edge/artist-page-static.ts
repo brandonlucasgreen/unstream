@@ -11,6 +11,7 @@ import {
   type PageSectionKey,
 } from "../shared/page-sections.ts";
 import { leadingOfferSummary, orderedSourcePlatforms, formatReleaseDate, releaseTypeLabel } from "../shared/release-display.ts";
+import { openLicenseTag, releaseLicense } from "../shared/license.ts";
 import { isSocialCrawler, isIndexingCrawler } from "../shared/crawler-detection.ts";
 import { cachedCrawlerRender, rememberCrawlerRender } from "../shared/crawler-render-cache.ts";
 import { GUESSED_SLUG_CANDIDATE_LIMIT, nameGuessPattern, pickArtistForGuessedSlug } from "../shared/guessed-slug.ts";
@@ -64,8 +65,10 @@ interface ReleaseRow {
   date_precision: string | null;
   status: string;
   artwork_url: string | null;
+  license: string | null;
   release_sources: {
     platform: string;
+    license: string | null;
     release_offers: { price: number | null; currency: string | null; availability: string }[] | null;
   }[] | null;
 }
@@ -123,7 +126,8 @@ function renderReleaseRow(release: ReleaseRow, artistSlug: string): string {
   // leadingOfferSummary, not the globally cheapest price across every source — see the
   // function's own doc for why picking the absolute cheapest could rank a Discogs secondhand
   // listing above a Bandcamp direct purchase.
-  const meta = [type, date, leadingOfferSummary(sources)].filter(Boolean).join(' · ');
+  const license = openLicenseTag(releaseLicense(release.license, release.release_sources || []));
+  const meta = [type, date, leadingOfferSummary(sources), license].filter(Boolean).join(' · ');
 
   // Same artist-paying-first order as the summary above and the release page itself.
   const platformsHtml = orderedSourcePlatforms(sources)
@@ -638,8 +642,8 @@ export default async function handler(request: Request, context: Context) {
       const { data: releasesData, count } = await supabase
         .from('releases')
         .select(
-          'slug, title, release_type, release_date, date_precision, status, artwork_url,' +
-          ' release_sources ( platform, release_offers ( price, currency, availability ) )',
+          'slug, title, release_type, release_date, date_precision, status, artwork_url, license,' +
+          ' release_sources ( platform, license, release_offers ( price, currency, availability ) )',
           { count: 'exact' }
         )
         .eq('artist_id', artist.id)

@@ -7,6 +7,7 @@ import { useReportArtistName } from '../hooks/useReportArtistName';
 import { PlatformIcon } from '../components/PlatformIcon';
 import { PLATFORMS } from '../../../../api/shared/platform-registry';
 import { formatReleaseDate, releaseTypeLabel } from '../../../../api/shared/release-display';
+import { LICENSE_CHOICES, licenseInfo } from '../../../../api/shared/license';
 import { MAX_CREDIT_LENGTH } from '../../../../api/shared/image-credit';
 import { sources } from '../services/sources';
 import { applyPendingOrder } from '../utils/releaseOrder';
@@ -58,6 +59,9 @@ interface OwnerRelease {
   note: string | null;
   /** Who made the cover, as the artist wrote it: {credit} in posts, and under it on its page. */
   artworkCredit: string | null;
+  /** The license the artist chose, or null to use what the platforms say. */
+  license: string | null;
+  platformLicense: string | null;
   sources: { platform: string; url: string }[];
 }
 
@@ -68,6 +72,7 @@ interface ReleasePatch {
   artworkUrl?: string | null;
   note?: string | null;
   artworkCredit?: string | null;
+  license?: string | null;
 }
 
 /** `releases.note`'s limit. */
@@ -713,6 +718,7 @@ function EditReleaseForm({
   const [artworkUrl, setArtworkUrl] = useState(release.artworkUrl ?? '');
   const [note, setNote] = useState(release.note ?? '');
   const [artworkCredit, setArtworkCredit] = useState(release.artworkCredit ?? '');
+  const [license, setLicense] = useState(release.license ?? '');
   const [linkPlatform, setLinkPlatform] = useState<string>(PLATFORM_OPTIONS[0]?.id ?? '');
   const [linkUrl, setLinkUrl] = useState('');
   const [linkStatus, setLinkStatus] = useState<{ ok: boolean; message: string } | null>(null);
@@ -783,6 +789,24 @@ function EditReleaseForm({
             </p>
           </>
         )}
+        <label htmlFor={`edit-license-${release.id}`} className="block text-xs font-medium text-text-muted">License</label>
+        <select
+          id={`edit-license-${release.id}`}
+          value={license}
+          onChange={e => setLicense(e.target.value)}
+          aria-describedby={`edit-license-hint-${release.id}`}
+          className="field"
+        >
+          <option value="">
+            Use what my platforms say ({licenseInfo(release.platformLicense)?.label ?? 'not found yet'})
+          </option>
+          {LICENSE_CHOICES.map(code => (
+            <option key={code} value={code}>{licenseInfo(code)?.label}</option>
+          ))}
+        </select>
+        <p id={`edit-license-hint-${release.id}`} className="text-xs text-text-muted">
+          {licenseInfo(license)?.summary ?? 'What people may do with this release. Shown on its release page.'}
+        </p>
         <label htmlFor={`edit-note-${release.id}`} className="block text-xs font-medium text-text-muted">A line about it</label>
         <textarea
           id={`edit-note-${release.id}`}
@@ -804,6 +828,7 @@ function EditReleaseForm({
               releaseDate: releaseDate !== (release.releaseDate ?? '') ? releaseDate || null : undefined,
               artworkUrl: artworkUrl !== (release.artworkUrl ?? '') ? artworkUrl || null : undefined,
               note: note.trim() !== (release.note ?? '') ? note.trim() || null : undefined,
+              license: license !== (release.license ?? '') ? license || null : undefined,
               artworkCredit: imageCredits && artworkCredit.trim() !== (release.artworkCredit ?? '') ? artworkCredit.trim() || null : undefined,
             })
           }

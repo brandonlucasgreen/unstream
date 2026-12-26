@@ -110,6 +110,21 @@ describe('a detail pass that re-derives exactly what is stored', () => {
     expect(writesTo('release_sources', 'update')).toHaveLength(1);
   });
 
+  it('puts the license on that same stamp, and clears one the page no longer states', async () => {
+    await persistReleaseDetail(RELEASE, { ...DETAIL, license: 'cc-by-4.0' });
+    await persistReleaseDetail(RELEASE, { ...DETAIL, license: null });
+
+    const [first, second] = writesTo('release_sources', 'update').map(w => w.payload);
+    expect(first).toMatchObject({ license: 'cc-by-4.0', license_checked_at: expect.any(String) });
+    expect(second).toMatchObject({ license: null, license_checked_at: expect.any(String) });
+    expect(writesTo('releases')).toHaveLength(0);
+  });
+
+  it('leaves the license alone for a source that never states one', async () => {
+    await persistReleaseDetail(RELEASE, DETAIL);
+    expect(writesTo('release_sources', 'update')[0].payload).not.toHaveProperty('license');
+  });
+
   it('still skips when the stored date is a full timestamp serialization', async () => {
     // A `date` column reads back as YYYY-MM-DD, but defend the compare against a timestamp
     // shape anyway — a raw string compare would never match and never skip.

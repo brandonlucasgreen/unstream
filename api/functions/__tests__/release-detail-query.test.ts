@@ -188,6 +188,7 @@ describe('the shape it returns', () => {
         datePrecision: 'day',
         status: 'announced',
         artworkUrl: 'https://f4.bcbits.com/img/a0780870664_2.jpg',
+        license: null,
         sources: [
           {
             platform: 'bandcamp',
@@ -206,6 +207,18 @@ describe('the shape it returns', () => {
         ],
       },
     });
+  });
+
+  it("answers with the strictest source's license, unless the artist chose one", async () => {
+    const source = (platform: string, license: string | null) =>
+      ({ platform, url: `https://${platform}.example`, license, detail_checked_at: null, release_offers: [] });
+    const release_sources = [source('bandcamp', 'all-rights-reserved'), source('mirlo', 'cc-by-4.0')];
+
+    releaseRow = row({ release_sources });
+    expect((await getReleaseDetail('a', 'b')).detail?.release.license).toBe('all-rights-reserved');
+
+    releaseRow = row({ release_sources, license: 'cc-by-nc-4.0' });
+    expect((await getReleaseDetail('a', 'b')).detail?.release.license).toBe('cc-by-nc-4.0');
   });
 
   // PostgREST returns null, not [], for an embed with no rows. Both have to survive as [].

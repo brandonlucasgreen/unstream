@@ -12,6 +12,12 @@ const releaseSchema = z.object({
     releaseType: z.string(),
     releaseDate: z.string().nullable(),
     status: z.string(),
+    license: z.object({
+      code: z.string(),
+      label: z.string(),
+      summary: z.string().nullable(),
+      url: z.string().nullable(),
+    }).nullable().describe('What the release may be used for. Null means unknown, not all rights reserved'),
     pricesCheckedAt: z.string().nullable().describe('The oldest price check across the sources'),
     sources: z.array(z.object({
       platform: z.string(),
@@ -37,7 +43,7 @@ export const getRelease = defineTool({
   title: 'Get where to buy a release',
   description:
     'One release\'s buying guide: every platform selling it, artist-paying first, with formats, prices, ' +
-    'availability and the share that reaches the artist. Both slugs must come from list_artist_releases ' +
+    'availability and the share that reaches the artist, plus its license when known. Both slugs must come from list_artist_releases ' +
     'or get_artist.',
   input: z.object({
     artistSlug: artistSlugInput,
@@ -70,6 +76,7 @@ export const getRelease = defineTool({
           releaseType: body.release.releaseType,
           releaseDate: body.release.releaseDate,
           status: body.release.status,
+          license: body.release.license ?? null,
           pricesCheckedAt: body.release.pricesCheckedAt,
           sources: body.release.sources.map((s) => ({
             platform: s.platform,

@@ -25,6 +25,7 @@ import {
   type ReleaseType,
 } from './release-utils';
 import { normalizeForComparison } from './search-utils';
+import { ALL_RIGHTS_RESERVED, CC0, MIXED, licenseFromUrl } from '../shared/license';
 
 /** A release ready to be written, with its one known source. */
 export interface IngestedRelease {
@@ -138,6 +139,7 @@ export interface IngestedDetail {
   datePrecision: DatePrecision;
   status: ReleaseStatus;
   offers: IngestedOffer[];
+  license: string | null;
 }
 
 export type DetailOutcome =
@@ -167,6 +169,7 @@ export function ingestBandcampDetail(html: string, now: Date = new Date()): Deta
       datePrecision: precision,
       status: deriveStatus(date, offers.some(o => o.availability === 'preorder'), now),
       offers,
+      license: detail.license,
     },
   };
 }
@@ -1007,6 +1010,7 @@ export interface JamcoopAlbumPage {
   status: ReleaseStatus;
   /** Empty when no price could be read — never a zero standing in for "unknown". */
   offers: IngestedOffer[];
+  license: string | null;
 }
 
 /**
@@ -1063,7 +1067,20 @@ export function ingestJamcoopAlbumPage(html: string, now: Date = new Date()): Ja
     // which is exactly what deriveStatus falls back to.
     status: deriveStatus(date, false, now),
     offers: parseJamcoopOffer(html),
+    license: parseJamcoopLicense(root),
   };
+}
+
+/**
+ * The "License:" line: a creativecommons.org link, or plain "All Rights Reserved" with no link
+ * (jam-coop's albums/show.html.erb and db/seeds.rb).
+ */
+function parseJamcoopLicense(root: HTMLElement): string | null {
+  const line = root.querySelectorAll('p').find(p => /^\s*License:/.test(p.textContent ?? ''));
+  if (!line) return null;
+  const href = line.querySelector('a')?.getAttribute('href');
+  if (href) return licenseFromUrl(href);
+  return /all rights reserved/i.test(line.textContent ?? '') ? ALL_RIGHTS_RESERVED : null;
 }
 
 /**
@@ -1098,6 +1115,7 @@ export interface JamcoopReleaseToPersist {
   artworkUrl: string | null;
   externalUrl: string;
   offers: IngestedOffer[];
+  license: string | null;
 }
 
 /**
@@ -1131,6 +1149,7 @@ export function buildJamcoopRelease(
     artworkUrl: page.artworkUrl ?? candidate.artworkUrl,
     externalUrl: candidate.url,
     offers: page.offers,
+    license: page.license,
   };
 }
 
@@ -1189,6 +1208,7 @@ export interface MirloTrackGroupRaw {
   isGettable?: boolean | null;
   deletedAt?: string | null;
   cover?: { sizes?: Record<string, string> | null } | null;
+  tracks?: { licenseId?: number | null }[] | null;
 }
 
 export interface MirloReleaseToPersist {
@@ -1202,6 +1222,7 @@ export interface MirloReleaseToPersist {
   artworkUrl: string | null;
   externalUrl: string;
   offers: IngestedOffer[];
+  license: string | null;
 }
 
 /**
@@ -1306,7 +1327,46 @@ export function buildMirloRelease(
     artworkUrl: raw.cover?.sizes?.[MIRLO_COVER_SIZE]?.trim() || null,
     externalUrl: mirloReleaseUrl(artistSlug, urlSlug),
     offers: mirloOffers(raw),
+    license: mirloLicense(raw.tracks),
   };
+}
+
+/**
+ * Mirlo's `licenseId`s. The API lists them only to signed-in users, so these were read off public
+ * releases, whose own endpoint spells the license out (2026-12-26). An id missing here is unknown,
+ * not "all rights reserved"; add it once a release shows what it means.
+ */
+const MIRLO_LICENSES: Record<number, string> = {
+  1: CC0,
+  2: ALL_RIGHTS_RESERVED, // "Copyright"
+  5: 'cc-by-4.0',
+  6: 'cc-by-nc-sa-3.0',
+  10: 'cc-by-nc-sa-4.0', // the French text
+  14: 'cc-by-sa-4.0',
+  17: 'cc-by-nc-sa-4.0',
+  18: 'cc-by-nc-4.0',
+  23: 'cc-by-nc-nd-4.0',
+  26: ALL_RIGHTS_RESERVED,
+  58: ALL_RIGHTS_RESERVED,
+  64: 'cc-by-4.0',
+};
+
+/**
+ * One license for a Mirlo release, which only licenses its tracks.
+ *
+ * A track with none set is common (about half of releases), and says nothing: a release where no
+ * track has one is unknown. Where only some do, an open license can't be claimed for the rest.
+ */
+export function mirloLicense(tracks: MirloTrackGroupRaw['tracks']): string | null {
+  if (!Array.isArray(tracks) || tracks.length === 0) return null;
+  const ids = [...new Set(tracks.map(t => t?.licenseId ?? null))];
+  const set = ids.filter((id): id is number => id !== null);
+  if (set.length === 0) return null;
+
+  if (set.some(id => !MIRLO_LICENSES[id])) return null;
+  const codes = [...new Set(set.map(id => MIRLO_LICENSES[id]))];
+  if (codes.length > 1) return MIXED;
+  return ids.length > set.length && codes[0] !== ALL_RIGHTS_RESERVED ? MIXED : codes[0];
 }
 
 /**

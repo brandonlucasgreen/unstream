@@ -1205,6 +1205,7 @@ describe('ingestJamcoopAlbumPage', () => {
       datePrecision: 'day',
       status: 'released',
       offers: [{ format: 'digital', price: 3, currency: 'GBP', availability: 'available' }],
+      license: null,
     });
   });
 

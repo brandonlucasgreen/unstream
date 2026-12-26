@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { leadingOfferSummary, orderedSourcePlatforms, formatReleaseDate, releaseTypeLabel } from '../../../../api/shared/release-display';
+import { openLicenseTag } from '../../../../api/shared/license';
 import { PLATFORMS } from '../../../../api/shared/platform-registry';
 import { PlatformIcon } from './PlatformIcon';
 import type { ArtistPagePayload } from '../types/artist-page';
@@ -156,7 +157,7 @@ function ReleaseRow({ release, artistSlug }: { release: Release; artistSlug: str
   // leadingOfferSummary, not the globally cheapest price: once a release has more than one
   // source, picking the absolute cheapest could rank a Discogs secondhand copy above a
   // Bandcamp direct purchase — see the function's own doc for why that's off-mission.
-  const meta = [type, date, leadingOfferSummary(release.sources)].filter(Boolean).join(' · ');
+  const meta = [type, date, leadingOfferSummary(release.sources), openLicenseTag(release.license)].filter(Boolean).join(' · ');
 
   // Ordered the same artist-paying-first way as the summary above and the release page
   // itself, so the platform a fan sees leading the row is also the one the price came from.

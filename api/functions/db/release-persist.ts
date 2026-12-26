@@ -4,9 +4,11 @@
 // file. Not to be confused with ../release-ingest.ts, which maps a fetched Bandcamp page into the
 // rows written here.
 
+import { randomUUID } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { findExactReleaseMatch, findFuzzyReleaseMatch } from '../release-utils';
 import { Sentry } from '../../lib/sentry';
+import { isLicenseCode } from '../../shared/license';
 import { getClient } from './client';
 
 interface ReleaseToPersist {
@@ -515,6 +517,8 @@ interface DetailToPersist {
     currency: string | null;
     availability: string;
   }>;
+  /** What this source says the license is; null when it didn't say. Absent when it wasn't read. */
+  license?: string | null;
 }
 
 interface ReleaseDetailColumns {
@@ -663,9 +667,11 @@ export async function persistReleaseDetail(
       }
     }
 
+    // The license rides on the stamp, which is written on every pass anyway.
+    const checkedAt = new Date().toISOString();
     const { error: stampError } = await client
       .from('release_sources')
-      .update({ detail_checked_at: new Date().toISOString() })
+      .update({ detail_checked_at: checkedAt, ...licenseColumns(detail.license, checkedAt) })
       .eq('id', release.sourceId);
 
     if (stampError) {
@@ -678,6 +684,100 @@ export async function persistReleaseDetail(
     console.error('[DB] persistReleaseDetail error:', error);
     return false;
   }
+}
+
+/**
+ * The columns a license read writes.
+ *
+ * Unlike a date or a cover, null does replace a stored license. The page was read and no longer
+ * states one we recognise, and going on showing "CC BY" after an artist withdrew it is the worse
+ * mistake. Callers never pass null for a page they couldn't read.
+ */
+function licenseColumns(license: string | null | undefined, checkedAt: string): Record<string, string | null> {
+  if (license === undefined) return {};
+  return { license, license_checked_at: checkedAt };
+}
+
+/**
+ * Write a license on its own: for the backfill, and for a release with no offers to write.
+ *
+ * With `onlyIfChanged` the filter leaves a row that already says this alone, so a weekly pass over
+ * the same discography costs no writes.
+ */
+export async function persistSourceLicense(
+  sourceId: string,
+  license: string | null,
+  { onlyIfChanged = false }: { onlyIfChanged?: boolean } = {}
+): Promise<boolean> {
+  const client = getClient();
+  if (!client || (license !== null && !isLicenseCode(license))) return false;
+
+  let query = client
+    .from('release_sources')
+    .update(licenseColumns(license, new Date().toISOString()))
+    .eq('id', sourceId);
+  if (onlyIfChanged) {
+    query = query.or(license
+      ? `license.is.null,license.neq."${license}"`
+      : 'license.not.is.null,license_checked_at.is.null');
+  }
+
+  const { error } = await query;
+  if (error) console.error('[DB] persistSourceLicense failed:', error.message);
+  return !error;
+}
+
+/** Platforms the backfill can read a license from. */
+const LICENSE_PLATFORMS = ['bandcamp', 'jamcoop', 'mirlo'];
+
+/** How many sources have never been read for a license. Null when the database didn't answer. */
+export async function countSourcesWithoutLicenseCheck(): Promise<number | null> {
+  const client = getClient();
+  if (!client) return null;
+  const { count, error } = await client
+    .from('release_sources')
+    .select('id', { count: 'exact', head: true })
+    .in('platform', LICENSE_PLATFORMS)
+    .is('license_checked_at', null);
+  if (error) console.error('[DB] countSourcesWithoutLicenseCheck failed:', error.message);
+  return error ? null : count;
+}
+
+export interface SourceToLicense {
+  id: string;
+  platform: string;
+  url: string;
+}
+
+/**
+ * A batch of sources never read for a license, starting from a random id.
+ *
+ * Random so that pages which keep failing (and so stay in the queue) can't fill every batch.
+ */
+export async function getSourcesWithoutLicenseCheck(limit: number): Promise<SourceToLicense[] | null> {
+  const client = getClient();
+  if (!client) return null;
+  const pending = () => client
+    .from('release_sources')
+    .select('id, platform, url')
+    .in('platform', LICENSE_PLATFORMS)
+    .is('license_checked_at', null)
+    .order('id')
+    .limit(limit);
+
+  const start = randomUUID();
+  const { data, error } = await pending().gte('id', start);
+  if (error) {
+    console.error('[DB] getSourcesWithoutLicenseCheck failed:', error.message);
+    return null;
+  }
+  const rows = (data as SourceToLicense[]) ?? [];
+  if (rows.length >= limit) return rows;
+
+  // Ran off the end of the table: wrap round to the start.
+  const { data: wrapped, error: wrapError } = await pending().lt('id', start);
+  if (wrapError) console.error('[DB] getSourcesWithoutLicenseCheck wrap failed:', wrapError.message);
+  return [...rows, ...((wrapped as SourceToLicense[] | null) ?? [])].slice(0, limit);
 }
 
 interface DiscogsReleaseToPersist {

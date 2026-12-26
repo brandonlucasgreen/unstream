@@ -192,6 +192,16 @@ Two consequences of that last rule: **render every "where to buy" list through `
 
 Rule changes only affect tomorrow: ingest compares what it is *writing* against what is stored. `npm run dedupe:releases` applies current rules to the existing catalog — report-only by default, `--write` to apply, merging through `mergeReleases`.
 
+### Licenses
+
+What a release may be used for ("CC BY-NC 4.0"), read from Bandcamp, Jam.coop and Mirlo on the same requests that read prices. `release_sources.license` holds each platform's claim and `releases.license` the artist's own choice from Manage Releases; `api/shared/license.ts` has the codes, the wording and the rule for combining them, worked out on read.
+
+- **The artist's choice wins; otherwise the strictest claim does** (Brandon, 2026-12-26), between platforms and between the three places one Bandcamp page states it, which do contradict each other. Too strict costs someone a permission request; too open costs an artist control of their work.
+- **Null is "we don't know", never "all rights reserved".** An unrecognised value is null too, including a Mirlo `licenseId` missing from `MIRLO_LICENSES`.
+- **A page that was read and states no license clears the stored one**, the exception to "never overwrite with null": an artist who withdraws an open license must not keep it here.
+
+**The backfill is temporary.** `license-backfill.yml` starts `license-backfill.ts` every two hours, which has `license-backfill-background.ts` read 100 pages catalogued before licenses were kept (`license_checked_at IS NULL`), including artists nobody follows. It writes only the license, so their prices stay frozen. When a run reports `remaining: 0`, delete all three.
+
 ### Collections, and why most items start unlinked
 
 **Bandcamp collection.** `/settings` connects a fan's Bandcamp account through `me-bandcamp.ts`, which stores encrypted Subsonic credentials (`credential-crypto.ts`); `bandcamp-sync-background.ts` imports, `me-collection.ts` hides items, `collection-art.ts` proxies cover art at `/api/collection/art/*`. Matching is under "Collections" below.

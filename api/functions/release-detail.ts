@@ -29,6 +29,7 @@ import { Sentry, withSentry } from '../lib/sentry';
 import { PLATFORMS } from '../shared/platform-registry';
 import { isBandcampFriday } from '../shared/bandcamp-friday';
 import { AVAILABILITY_ORDER, payoutRank } from '../shared/release-display';
+import { licenseInfo } from '../shared/license';
 import { endpoint, type PlainResult, type PublicRequest } from './http/endpoint';
 
 /**
@@ -217,6 +218,7 @@ export async function releaseDetail(artist: string, release: string): Promise<Pl
         datePrecision: detail.release.datePrecision,
         status: detail.release.status,
         artworkUrl: detail.release.artworkUrl,
+        license: licenseInfo(detail.release.license),
         pricesCheckedAt,
         sources,
       },

@@ -61,6 +61,8 @@ export interface ArtistPagePayload {
     datePrecision: string | null;
     status: string;
     artworkUrl: string | null;
+    /** A code from api/shared/license.ts. Older cached responses omit it. */
+    license?: string | null;
     // Kept per-source (not flattened) so the UI can show *where* a release is available, not
     // just the cheapest price across everywhere it happens to be sold.
     sources: Array<{

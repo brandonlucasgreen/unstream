@@ -1,0 +1,37 @@
+name: License backfill
+
+# Reads the license of releases catalogued before Unstream kept one (api/functions/license-backfill.ts).
+#
+# Every two hours, 100 pages, five seconds apart: about 1,200 a day against some 27,000 pages, so
+# roughly three weeks. On the half hour, clear of the catalogue sweep at 01:00 and 13:00, so the
+# two never read Bandcamp at the same time. To pause it, disable this workflow in the Actions tab.
+#
+# Temporary. When a run prints `remaining: 0`, delete this file and both license-backfill functions.
+#
+# It calls unstream.netlify.app for the reason in recatalog-sweep.yml: Cloudflare challenges runners.
+
+on:
+  schedule:
+    - cron: '30 */2 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Read the next batch
+        env:
+          INTERNAL_FUNCTION_SECRET: ${{ secrets.INTERNAL_FUNCTION_SECRET }}
+        run: |
+          response=$(curl -sS -X POST -w '\n%{http_code}' \
+            -H "Authorization: Bearer $INTERNAL_FUNCTION_SECRET" \
+            https://unstream.netlify.app/.netlify/functions/license-backfill)
+          status=$(echo "$response" | tail -n1)
+          body=$(echo "$response" | sed '$d')
+          if [ "$status" != "200" ]; then
+            echo "::error::License backfill failed with HTTP $status: $body"
+            exit 1
+          fi
+          echo "OK: $body"
