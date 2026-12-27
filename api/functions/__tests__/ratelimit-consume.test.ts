@@ -23,7 +23,7 @@ vi.mock('@upstash/ratelimit', () => ({
   },
 }));
 
-const { consumeRateLimit, checkRateLimit, mcpTier, isClaudeTier, type RateLimitTier } = await import('../ratelimit');
+const { consumeRateLimit, checkRateLimit, getClientIp, mcpTier, isClaudeTier } = await import('../ratelimit');
 const inSeconds = (s: number) => Date.now() + s * 1000;
 
 beforeEach(() => {
@@ -67,12 +67,24 @@ describe("Claude's connectors", () => {
     expect(['strict', 'standard', 'lenient'].map((t) => mcpTier(t as 'strict', '203.0.113.9'))).toEqual(['strict', 'standard', 'lenient']);
   });
 
+  it('are recognised through Cloudflare, and not from a header a caller typed', () => {
+    const tierOf = (headers: Record<string, string>) => mcpTier('strict', getClientIp(headers));
+    const cloudflare = '104.16.0.1';
+    const caller = '203.0.113.9';
+    expect(tierOf({ 'x-nf-client-connection-ip': cloudflare, 'cf-connecting-ip': CLAUDE })).toBe('claudeStrict');
+    // Sent straight to the netlify.app address, outside Cloudflare.
+    expect(tierOf({ 'x-nf-client-connection-ip': caller, 'cf-connecting-ip': CLAUDE })).toBe('strict');
+    expect(tierOf({ 'x-nf-client-connection-ip': caller, 'x-forwarded-for': CLAUDE })).toBe('strict');
+    // Through Cloudflare, which sets cf-connecting-ip itself.
+    expect(tierOf({ 'x-nf-client-connection-ip': cloudflare, 'cf-connecting-ip': caller, 'x-forwarded-for': CLAUDE })).toBe('strict');
+  });
+
   it('leave a tier they carry nothing for on the ordinary tiers, never on a Claude bucket', () => {
     expect(isClaudeTier('account')).toBe(false);
     // What the call becomes if a tier is ever added without a Claude mapping: itself, not the
     // largest Claude bucket. If the parameter's unions were widened, mcpTier must drop it back to
     // the ordinary allowance rather than default into one.
-    expect(mcpTier('account' as RateLimitTier as 'strict', CLAUDE)).toBe('account');
+    expect(mcpTier('account' as 'strict', CLAUDE)).toBe('account');
   });
 
   it('spend their own buckets, with a larger allowance and a daily quota on live searches', async () => {
