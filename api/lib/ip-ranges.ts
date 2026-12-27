@@ -3,10 +3,11 @@
 
 /**
  * A dotted IPv4 address as one unsigned 32-bit number, or null when it isn't one. An IPv4 address
- * written as IPv6 (::ffff:104.16.0.1) is read as the IPv4 address it is.
+ * written as IPv6 (::ffff:104.16.0.1) is read as the IPv4 address it is. Leading zeros (104.016.0.1)
+ * are refused: some parsers read them as octal, so they don't name one address.
  */
 export function ipv4ToNumber(address: string): number | null {
-  const m = address.trim().toLowerCase().match(/^(?:::ffff:)?(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  const m = address.trim().toLowerCase().match(/^(?:::ffff:)?(0|[1-9]\d{0,2})\.(0|[1-9]\d{0,2})\.(0|[1-9]\d{0,2})\.(0|[1-9]\d{0,2})$/);
   if (!m) return null;
   const parts = m.slice(1).map(Number);
   if (parts.some((n) => n > 255)) return null;
@@ -25,11 +26,18 @@ export interface Ipv4Range {
   bits: number;
 }
 
-/** '104.16.0.0/13' and the like, parsed once so each check is only arithmetic. */
+/**
+ * '104.16.0.0/13' and the like, parsed once so each check is only arithmetic. Throws on a mistyped
+ * range, which would otherwise match nothing, or far too much, without a word.
+ */
 export function parseIpv4Ranges(ranges: readonly string[]): Ipv4Range[] {
   return ranges.map((range) => {
-    const [base, bits] = range.split('/');
-    return { base: ipv4ToNumber(base) as number, bits: Number(bits) };
+    const [address, prefix] = range.split('/');
+    const base = ipv4ToNumber(address);
+    if (base === null || !/^\d{1,2}$/.test(prefix ?? '') || Number(prefix) > 32) {
+      throw new Error(`Not an IPv4 range: ${range}`);
+    }
+    return { base, bits: Number(prefix) };
   });
 }
 
