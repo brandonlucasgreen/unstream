@@ -54,6 +54,8 @@ describe('AssistantsPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Copy address' }));
     expect(await screen.findByRole('button', { name: 'Copied' })).toBeTruthy();
     expect(writeText).toHaveBeenCalledWith(MCP_URL);
+    // Then offers to copy again.
+    expect(await screen.findByRole('button', { name: 'Copy address' }, { timeout: 3000 })).toBeTruthy();
   });
 
   it('says when the browser refuses the clipboard', async () => {
