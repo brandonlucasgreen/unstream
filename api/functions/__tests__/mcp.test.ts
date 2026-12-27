@@ -187,6 +187,19 @@ describe('the 2026-07-28 protocol', () => {
     expect(keys).toEqual(['203.0.113.9', '203.0.113.9']);
   });
 
+  it("gives Claude's connector addresses their own tier, and a client that only says it is Claude the usual one", async () => {
+    const callFrom = (ip: string) => {
+      const request = modern('tools/call', { name: 'list_platforms', arguments: {} });
+      request.headers.set('x-forwarded-for', ip);
+      request.headers.set('user-agent', 'Claude-User/1.0');
+      return request;
+    };
+    await handleMcpRequest(callFrom('160.79.106.35'));
+    expect(mocks.consumeRateLimit).toHaveBeenLastCalledWith('160.79.106.35', 'claudeStandard');
+    await handleMcpRequest(callFrom('203.0.113.9'));
+    expect(mocks.consumeRateLimit).toHaveBeenLastCalledWith('203.0.113.9', 'standard');
+  });
+
   it('carries null figures when the limit could not be read (Redis down fails open)', async () => {
     mocks.consumeRateLimit.mockResolvedValue(null);
     const body = await read(await handleMcpRequest(modern('tools/call', { name: 'list_platforms', arguments: {} })));
