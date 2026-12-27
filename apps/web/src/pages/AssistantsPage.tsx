@@ -127,8 +127,8 @@ export function AssistantsPage() {
             </p>
             <p className="text-sm text-text-secondary">
               Limits are counted by internet address. Claude on the web, desktop and mobile connects from Anthropic's
-              servers, so you may share a limit with other people using it. If you hit one, your assistant will tell you
-              when to try again.
+              servers, so it has a larger limit that you share with other people using it. If you hit a limit, your
+              assistant will tell you when to try again.
             </p>
           </section>
 
