@@ -134,11 +134,29 @@ function getClaudeLimiter(name: keyof typeof CLAUDE_LIMITS): Ratelimit | null {
   return limiter;
 }
 
-/** The tier an MCP request draws on: the larger one when it comes from Claude's connectors. */
+/** Whether a tier is one of the Claude ones: the larger variants of the anonymous tiers. */
+export function isClaudeTier(tier: RateLimitTier | ClaudeTier): tier is ClaudeTier {
+  return tier === 'claudeStrict' || tier === 'claudeStandard' || tier === 'claudeLenient';
+}
+
+/**
+ * The tier an MCP request draws on: the larger one when it comes from Claude's connectors.
+ *
+ * Why an address here can be believed: it is what getClientIp answers, which on Netlify is
+ * Netlify's own record of the connection, or `cf-connecting-ip` only when the connection itself
+ * arrives from a Cloudflare address. `x-forwarded-for` is read only where no Netlify header
+ * exists — `npm run dev`, and the tests, which exercise exactly that branch — so a request cannot
+ * claim this allowance by naming an Anthropic address in a header. It sets an allowance only,
+ * never grants access: api/lib/anthropic-ips.ts.
+ */
 export function mcpTier(tier: 'strict' | 'standard' | 'lenient', ip: string): RateLimitTier | ClaudeTier {
   if (!isClaudeConnectorAddress(ip)) return tier;
   if (tier === 'strict') return 'claudeStrict';
-  return tier === 'standard' ? 'claudeStandard' : 'claudeLenient';
+  if (tier === 'standard') return 'claudeStandard';
+  if (tier === 'lenient') return 'claudeLenient';
+  // Only reachable by a tier a later change adds to the parameter. It keeps the site's own
+  // allowance for that tier, never the largest Claude bucket a visitor might share.
+  return tier;
 }
 
 function getFreeLimiter(): Ratelimit | null {
@@ -321,7 +339,7 @@ export interface RateLimitVerdict {
  * open, as every limiter here does, and are reported.
  */
 export async function consumeRateLimit(identifier: string, tier: RateLimitTier | ClaudeTier): Promise<RateLimitVerdict | null> {
-  const limiter = tier === 'claudeStrict' || tier === 'claudeStandard' || tier === 'claudeLenient' ? getClaudeLimiter(tier)
+  const limiter = isClaudeTier(tier) ? getClaudeLimiter(tier)
     : tier === 'strict' ? getStrictLimiter()
     : tier === 'lenient' ? getLenientLimiter()
     : tier === 'account' ? getAccountLimiter()

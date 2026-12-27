@@ -26,7 +26,10 @@
 // anyone who changed the name they report, which is free, so the limit could be skipped entirely.
 // By address, MCP shares the budget the site and the anonymous v1 API already draw on. The exception
 // is Claude on the web, desktop and mobile, which calls from Anthropic's servers with many people
-// behind each address: those addresses have a larger allowance of their own (mcpTier).
+// behind each address: those addresses have a larger allowance of their own (mcpTier). Which address
+// that is never comes from a header the caller chose — on Netlify it is Netlify's own record of the
+// connection, or Cloudflare's cf-connecting-ip when Cloudflare is who connected (getClientIp), so a
+// request cannot claim Claude's allowance by naming an Anthropic address.
 //
 // Why no Netlify `rateLimit` in the config below: Netlify would count by the address that
 // connects to it, and behind Cloudflare that is Cloudflare's edge, so one bucket would be shared
@@ -43,7 +46,7 @@ import { buildMcpServer, type McpRequestScope } from '../lib/tools/mcp-server';
 import type { ToolRateTier } from '../lib/tools/define';
 import { findTool } from '../lib/tools/registry';
 import { getFeatureFlags, isFeatureFlag } from './feature-flags';
-import { consumeRateLimit, getClientIp, mcpTier, type RateLimitVerdict } from './ratelimit';
+import { consumeRateLimit, getClientIp, isClaudeTier, mcpTier, type ClaudeTier, type RateLimitTier, type RateLimitVerdict } from './ratelimit';
 import { buildPublicCorsHeaders } from './middleware';
 
 export const config = {
@@ -130,6 +133,21 @@ function limitSentence(verdict: RateLimitVerdict): string {
     : `Too many requests to Unstream in the last minute. Try again in ${verdict.resetSeconds} seconds.`;
 }
 
+let reportedClaudeTierDraw = false;
+
+/**
+ * The first request to draw one of Claude's tiers tells Sentry, once per container: the receipt
+ * that an Anthropic address really reaches this decision through Cloudflare → Netlify, which
+ * nothing else can confirm from the headers (its unit tests exercise the non-Netlify branch).
+ * Without it, the ranges never matching would just look like ordinary traffic — Claude users
+ * served from the one shared small bucket until someone reads up on their 429s.
+ */
+function reportClaudeTierDraw(tier: RateLimitTier | ClaudeTier): void {
+  if (!isClaudeTier(tier) || reportedClaudeTierDraw) return;
+  reportedClaudeTierDraw = true;
+  Sentry.captureMessage("an MCP request drew one of Claude's connector tiers", { level: 'info', tags: { mcp_tier: tier } });
+}
+
 export async function handleMcpRequest(request: Request): Promise<Response> {
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS_HEADERS });
   if (request.method !== 'POST') {
@@ -159,7 +177,9 @@ export async function handleMcpRequest(request: Request): Promise<Response> {
 
   // One draw per request, by address, before any other work (see the header).
   const ip = getClientIp(Object.fromEntries(request.headers));
-  const rateLimit = await consumeRateLimit(ip, mcpTier(tierFor(message), ip));
+  const tier = mcpTier(tierFor(message), ip);
+  reportClaudeTierDraw(tier);
+  const rateLimit = await consumeRateLimit(ip, tier);
   if (rateLimit?.limited) {
     return rpcError(429, message.id, -32000, limitSentence(rateLimit), { 'Retry-After': String(rateLimit.resetSeconds) }, {
       retryAfterSeconds: rateLimit.resetSeconds,
@@ -180,6 +200,9 @@ export async function handleMcpRequest(request: Request): Promise<Response> {
   return Sentry.withIsolationScope(async (sentryScope) => {
     sentryScope.setTag('mcp_client', clientName);
     if (typeof message.method === 'string') sentryScope.setTag('mcp_method', message.method);
+    // Which allowance this request drew, so any event a real Claude connector request produces
+    // carries the tier its address really got.
+    sentryScope.setTag('mcp_tier', tier);
 
     const scope: McpRequestScope = { level, clientName, switchedOff, rateLimit };
     const answer = (await isLegacyRequest(request, message))

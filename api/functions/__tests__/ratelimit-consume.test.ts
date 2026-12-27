@@ -23,7 +23,7 @@ vi.mock('@upstash/ratelimit', () => ({
   },
 }));
 
-const { consumeRateLimit, checkRateLimit, mcpTier } = await import('../ratelimit');
+const { consumeRateLimit, checkRateLimit, mcpTier, isClaudeTier, type RateLimitTier } = await import('../ratelimit');
 const inSeconds = (s: number) => Date.now() + s * 1000;
 
 beforeEach(() => {
@@ -65,6 +65,14 @@ describe("Claude's connectors", () => {
   it('draw on their own tiers, and everyone else on the usual ones', () => {
     expect(['strict', 'standard', 'lenient'].map((t) => mcpTier(t as 'strict', CLAUDE))).toEqual(['claudeStrict', 'claudeStandard', 'claudeLenient']);
     expect(['strict', 'standard', 'lenient'].map((t) => mcpTier(t as 'strict', '203.0.113.9'))).toEqual(['strict', 'standard', 'lenient']);
+  });
+
+  it('leave a tier they carry nothing for on the ordinary tiers, never on a Claude bucket', () => {
+    expect(isClaudeTier('account')).toBe(false);
+    // What the call becomes if a tier is ever added without a Claude mapping: itself, not the
+    // largest Claude bucket. If the parameter's unions were widened, mcpTier must drop it back to
+    // the ordinary allowance rather than default into one.
+    expect(mcpTier('account' as RateLimitTier as 'strict', CLAUDE)).toBe('account');
   });
 
   it('spend their own buckets, with a larger allowance and a daily quota on live searches', async () => {
