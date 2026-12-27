@@ -86,6 +86,7 @@ const AdminLinksPage = lazyWithRetry(() => import('./pages/AdminLinksPage.tsx').
 const AdminReleaseReviewPage = lazyWithRetry(() => import('./pages/AdminReleaseReviewPage.tsx').then(m => ({ default: m.AdminReleaseReviewPage })))
 const ResetPasswordPage = lazyWithRetry(() => import('./pages/ResetPasswordPage.tsx').then(m => ({ default: m.ResetPasswordPage })))
 const DevelopersPage = lazyWithRetry(() => import('./pages/DevelopersPage.tsx').then(m => ({ default: m.DevelopersPage })))
+const AssistantsPage = lazyWithRetry(() => import('./pages/AssistantsPage.tsx').then(m => ({ default: m.AssistantsPage })))
 const PressPage = lazyWithRetry(() => import('./pages/PressPage.tsx').then(m => ({ default: m.PressPage })))
 const ContactPage = lazyWithRetry(() => import('./pages/ContactPage.tsx').then(m => ({ default: m.ContactPage })))
 const ChangelogPage = lazyWithRetry(() => import('./pages/ChangelogPage.tsx').then(m => ({ default: m.ChangelogPage })))
@@ -220,6 +221,7 @@ createRoot(document.getElementById('root')!).render(
               <Route path="/admin/flags" element={<AdminFlagsPage />} />
               <Route path="/curator/new" element={<CuratorComposePage />} />
               <Route path="/developers" element={<DevelopersPage />} />
+              <Route path="/assistants" element={<AssistantsPage />} />
               <Route path="/press" element={<PressPage />} />
               <Route path="/contact" element={<ContactPage />} />
               <Route path="/extension" element={<ExtensionPage />} />

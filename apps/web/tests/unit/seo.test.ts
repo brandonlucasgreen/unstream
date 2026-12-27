@@ -60,7 +60,7 @@ describe('page titles', () => {
 
   it('are in sentence case', () => {
     // Only the first word, an acronym, a proper name, or the word after "Admin:" is capitalised.
-    const allowed = new Set(['FAQ', 'Unstream', 'Bandcamp']);
+    const allowed = new Set(['FAQ', 'AI', 'Unstream', 'Bandcamp']);
     const titleCased = PAGES.map(page => page.name).filter(name =>
       name
         .replace(/^Admin: /, '')

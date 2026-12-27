@@ -92,6 +92,12 @@ export const PAGES: PageMeta[] = [
   { path: '/admin/flags', name: 'Admin: Feature flags' },
   { path: '/developers', name: 'Developers' },
   {
+    path: '/assistants',
+    name: 'Connect your AI assistant',
+    description:
+      "Connect Unstream to Claude, ChatGPT or another AI assistant, and ask where to support the artists you're listening to. Free, with no account needed.",
+  },
+  {
     path: '/press',
     name: 'Press kit',
     description:
