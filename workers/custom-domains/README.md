@@ -1,6 +1,6 @@
 # Custom domains Worker
 
-Serves an artist's Unstream page on their own domain (`music.yourband.com`), for the artist plan.
+Serves an artist's Unstream page on their own domain (`www.yourband.com`), for the artist plan.
 Spec: `docs/specs/artist-plan-spec.md`, "Custom domains".
 
 ## How a request flows
@@ -49,9 +49,10 @@ Spec: `docs/specs/artist-plan-spec.md`, "Custom domains".
 
 ## Limits worth knowing
 
-- **Root domains** (`yourband.com` rather than `music.yourband.com`) need a DNS host that can point
-  the root at a hostname (CNAME flattening, ALIAS or ANAME: Cloudflare, DNSimple, Netlify DNS and
-  others). Cloudflare's own A-record "apex proxying" is Enterprise-only.
+- **Artists use the www address** (`www.yourband.com`), a plain CNAME at any DNS host, and forward the
+  bare root to it at their registrar; the setup page says so. A root domain (`yourband.com`) can
+  connect directly only with a DNS host that can point the root at a hostname (CNAME flattening,
+  ALIAS or ANAME: Cloudflare, DNSimple, Netlify DNS and others). Cloudflare's own A-record "apex proxying" is Enterprise-only.
 - The page keeps `unstream.stream/a/<slug>` as its canonical address, so search engines don't see two
   copies of it.
 - Links to other artists, search and sign-in go to unstream.stream.

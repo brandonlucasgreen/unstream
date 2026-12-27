@@ -165,7 +165,7 @@ function CustomDomainPanel({ slug, token }: { slug: string; token: string }) {
             <input
               id="domain-host"
               className="field"
-              placeholder="music.yourband.com"
+              placeholder="www.yourband.com"
               autoCapitalize="none"
               spellCheck={false}
               value={hostname}
@@ -173,8 +173,9 @@ function CustomDomainPanel({ slug, token }: { slug: string; token: string }) {
               aria-describedby="domain-hint"
             />
             <p id="domain-hint" className="text-xs text-text-muted mt-1">
-              A subdomain works with any DNS provider. A root domain (yourband.com) needs one that can point the
-              root at another name, like Cloudflare, Netlify DNS or DNSimple.
+              Use the www address: it works with any DNS provider. Then set your registrar to forward
+              yourband.com to www.yourband.com, so both addresses reach your page. If your DNS host can point the
+              root at another name, like Cloudflare, Netlify DNS or DNSimple, you can connect yourband.com directly.
             </p>
           </div>
           <button type="submit" className="btn btn-primary" disabled={busy || !hostname.trim()}>
@@ -183,7 +184,7 @@ function CustomDomainPanel({ slug, token }: { slug: string; token: string }) {
         </form>
       ) : (
         <PlanRequired slug={slug}>
-          With the artist plan, your page can live at your own address, like music.yourband.com.
+          With the artist plan, your page can live at your own address, like www.yourband.com.
         </PlanRequired>
       )}
       {state && error && <p className="notice notice-error" role="alert">{error}</p>}
@@ -198,6 +199,9 @@ function DnsInstructions({ hostname, target }: { hostname: string; target: strin
       <p className="font-mono text-xs text-text-primary bg-bg-secondary rounded-lg p-3 break-all">
         {hostname} CNAME {target}
       </p>
+      {hostname.startsWith('www.') && (
+        <p>Then set your registrar to forward {hostname.slice(4)} to {hostname}, so both addresses reach your page.</p>
+      )}
     </div>
   );
 }
