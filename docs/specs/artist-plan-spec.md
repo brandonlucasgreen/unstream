@@ -31,7 +31,7 @@ Unstream for a service. It is not the tips money, which never touches Unstream's
 | Analytics | Last 30 days | All time |
 | Fan list: a sign-up form on the artist page, export as CSV | No | Yes. The export stays available after cancelling |
 | Tracked links: named links that count visits and store clicks | No | Yes |
-| Custom domain (`music.yourband.com` → your Unstream page) | No | Yes |
+| Custom domain (`www.yourband.com` → your Unstream page) | No | Yes |
 | Patronage perks (see below) | No | Later |
 
 Feature.fm's $8 Basic Artist tier, for comparison: 50 visible emails per link, 28 days of
@@ -177,9 +177,10 @@ the site already sits behind: 100 hostnames are included and each one after that
   The daily sweep (`custom-domain-sweep.ts`, GitHub workflow) notes the date, and removes the
   hostname from Cloudflare and the row 14 days later. Re-subscribing inside that window needs no
   DNS change.
-- **Apex domains** (`yourband.com` with no `www.`) need a DNS host that flattens CNAMEs (Cloudflare,
-  DNSimple, some others). The page says so; `music.yourband.com` or `www.yourband.com` works
-  everywhere.
+- **Use the www address** (Brandon, 2026-12-27). The page suggests `www.yourband.com`, which takes a
+  plain CNAME at any DNS provider, and tells the artist to forward the bare root (`yourband.com`) to
+  www at their registrar. Apex domains still connect directly when the DNS host flattens CNAMEs
+  (Cloudflare, Netlify DNS, DNSimple, some others); any other subdomain works too.
 
 ### 6. Later
 

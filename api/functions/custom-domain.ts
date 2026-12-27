@@ -81,7 +81,7 @@ async function readDomain(client: SupabaseClient, artistId: string) {
 
 async function connectDomain(client: SupabaseClient, artistId: string, userId: string, input: unknown) {
   const hostname = normalizeCustomHostname(input);
-  if (!hostname) return respond(400, { error: 'Enter a domain like music.yourband.com' });
+  if (!hostname) return respond(400, { error: 'Enter a domain like www.yourband.com' });
   if (!cloudflareConfigured()) return respond(503, { error: "Custom domains aren't available right now" });
   if (!(await hasArtistPlan(client, artistId))) return respond(402, { error: 'Custom domains come with the artist plan' });
 
