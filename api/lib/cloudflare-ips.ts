@@ -14,6 +14,8 @@
 // their own and share one rate-limit bucket; getClientIp reports that to Sentry the first time it
 // sees it, and the fix is to add the range here.
 
+import { inIpv4Ranges, ipv4ToNumber, parseIpv4Ranges, samePrefix } from './ip-ranges';
+
 const CLOUDFLARE_IPV4_RANGES = [
   '173.245.48.0/20',
   '103.21.244.0/22',
@@ -43,15 +45,6 @@ const CLOUDFLARE_IPV6_RANGES = [
   '2c0f:f248::/32',
 ];
 
-/** A dotted IPv4 address as one unsigned 32-bit number, or null when it isn't one. */
-function ipv4ToNumber(address: string): number | null {
-  const m = address.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
-  if (!m) return null;
-  const parts = m.slice(1).map(Number);
-  if (parts.some((n) => n > 255)) return null;
-  return ((parts[0] << 24) | (parts[1] << 16) | (parts[2] << 8) | parts[3]) >>> 0;
-}
-
 /** The first 32 bits of an IPv6 address, or null when its first two groups aren't written out. */
 function ipv6LeadingBits(address: string): number | null {
   const groups = address.split(':');
@@ -60,17 +53,7 @@ function ipv6LeadingBits(address: string): number | null {
   return ((parseInt(groups[0], 16) << 16) | parseInt(groups[1], 16)) >>> 0;
 }
 
-/** Whether the top `bits` bits of two 32-bit numbers are the same. */
-function samePrefix(a: number, b: number, bits: number): boolean {
-  if (bits === 0) return true;
-  const mask = (0xffffffff << (32 - bits)) >>> 0;
-  return ((a & mask) >>> 0) === ((b & mask) >>> 0);
-}
-
-const IPV4_RANGES = CLOUDFLARE_IPV4_RANGES.map((range) => {
-  const [base, bits] = range.split('/');
-  return { base: ipv4ToNumber(base) as number, bits: Number(bits) };
-});
+const IPV4_RANGES = parseIpv4Ranges(CLOUDFLARE_IPV4_RANGES);
 
 const IPV6_RANGES = CLOUDFLARE_IPV6_RANGES.map((range) => {
   const [base, bits] = range.split('/');
@@ -83,10 +66,8 @@ const IPV6_RANGES = CLOUDFLARE_IPV6_RANGES.map((range) => {
 export function isCloudflareAddress(address: string): boolean {
   const addr = address.trim().toLowerCase();
 
-  // An IPv4 address written as IPv6 (::ffff:104.16.0.1) is judged as the IPv4 address it is.
-  const mapped = addr.match(/^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/);
-  const v4 = ipv4ToNumber(mapped ? mapped[1] : addr);
-  if (v4 !== null) return IPV4_RANGES.some((range) => samePrefix(v4, range.base, range.bits));
+  const v4 = ipv4ToNumber(addr);
+  if (v4 !== null) return inIpv4Ranges(v4, IPV4_RANGES);
 
   const v6 = ipv6LeadingBits(addr);
   if (v6 !== null) return IPV6_RANGES.some((range) => samePrefix(v6, range.base, range.bits));

@@ -24,7 +24,9 @@
 //
 // Why the address alone (2026-12-05 review): keying on the client's name too gave a fresh bucket to
 // anyone who changed the name they report, which is free, so the limit could be skipped entirely.
-// By address, MCP shares the budget the site and the anonymous v1 API already draw on.
+// By address, MCP shares the budget the site and the anonymous v1 API already draw on. The exception
+// is Claude on the web, desktop and mobile, which calls from Anthropic's servers with many people
+// behind each address: those addresses have a larger allowance of their own (mcpTier).
 //
 // Why no Netlify `rateLimit` in the config below: Netlify would count by the address that
 // connects to it, and behind Cloudflare that is Cloudflare's edge, so one bucket would be shared
@@ -38,9 +40,10 @@ import {
 } from '@modelcontextprotocol/server';
 import { Sentry, withSentry } from '../lib/sentry';
 import { buildMcpServer, type McpRequestScope } from '../lib/tools/mcp-server';
+import type { ToolRateTier } from '../lib/tools/define';
 import { findTool } from '../lib/tools/registry';
 import { getFeatureFlags, isFeatureFlag } from './feature-flags';
-import { consumeRateLimit, getClientIp, type RateLimitTier, type RateLimitVerdict } from './ratelimit';
+import { consumeRateLimit, getClientIp, mcpTier, type RateLimitVerdict } from './ratelimit';
 import { buildPublicCorsHeaders } from './middleware';
 
 export const config = {
@@ -98,7 +101,7 @@ export function clientNameOf(message: RpcMessage, userAgent: string | null): str
  * The tier one request draws on: a call to a known tool spends that tool's tier; everything else,
  * an unknown tool included, spends 'lenient', so a flood of cheap requests is limited too.
  */
-export function tierFor(message: RpcMessage): RateLimitTier {
+export function tierFor(message: RpcMessage): ToolRateTier | 'lenient' {
   if (message.method === 'tools/call' && typeof message.params?.name === 'string') {
     const tool = findTool(message.params.name);
     if (tool) return tool.rateTier;
@@ -156,7 +159,7 @@ export async function handleMcpRequest(request: Request): Promise<Response> {
 
   // One draw per request, by address, before any other work (see the header).
   const ip = getClientIp(Object.fromEntries(request.headers));
-  const rateLimit = await consumeRateLimit(ip, tierFor(message));
+  const rateLimit = await consumeRateLimit(ip, mcpTier(tierFor(message), ip));
   if (rateLimit?.limited) {
     return rpcError(429, message.id, -32000, limitSentence(rateLimit), { 'Retry-After': String(rateLimit.resetSeconds) }, {
       retryAfterSeconds: rateLimit.resetSeconds,

@@ -3,6 +3,7 @@
 // Supports tiered limits: anonymous (strict), free, pro, internal
 
 import { Ratelimit } from '@upstash/ratelimit';
+import { isClaudeConnectorAddress } from '../lib/anthropic-ips';
 import { isCloudflareAddress } from '../lib/cloudflare-ips';
 import { Sentry } from '../lib/sentry';
 import { authenticateBearerFast, type ApiKeyInfo, type BearerUser } from './middleware';
@@ -104,6 +105,40 @@ function getStrictDailyLimiter(): Ratelimit | null {
     prefix: 'rl:daily:strict',
   });
   return strictDailyLimiter;
+}
+
+// Claude's connectors on the MCP endpoint, per Anthropic address (api/lib/anthropic-ips.ts). One
+// address carries many people, so each tier gets about six times one visitor's allowance, and live
+// searches ten times the daily quota. First guesses, set 2026-12-27 before launch (UNS-249): raise
+// them if Claude users hit 429s, lower them if the searches they start weigh on partner sites.
+// Separate prefixes, so this traffic never spends the site's own buckets.
+export type ClaudeTier = 'claudeStrict' | 'claudeStandard' | 'claudeLenient';
+
+const CLAUDE_LIMITS = {
+  claudeStrict: { count: 60, window: '1 m', prefix: 'rl:claude:strict' },
+  claudeStandard: { count: 180, window: '1 m', prefix: 'rl:claude:standard' },
+  claudeLenient: { count: 720, window: '1 m', prefix: 'rl:claude:lenient' },
+  claudeStrictDaily: { count: 5000, window: '24 h', prefix: 'rl:daily:claude:strict' },
+} as const;
+
+const claudeLimiters = new Map<string, Ratelimit>();
+
+function getClaudeLimiter(name: keyof typeof CLAUDE_LIMITS): Ratelimit | null {
+  const existing = claudeLimiters.get(name);
+  if (existing) return existing;
+  const r = getRedis();
+  if (!r) return null;
+  const { count, window, prefix } = CLAUDE_LIMITS[name];
+  const limiter = new Ratelimit({ redis: r, limiter: Ratelimit.slidingWindow(count, window), prefix });
+  claudeLimiters.set(name, limiter);
+  return limiter;
+}
+
+/** The tier an MCP request draws on: the larger one when it comes from Claude's connectors. */
+export function mcpTier(tier: 'strict' | 'standard' | 'lenient', ip: string): RateLimitTier | ClaudeTier {
+  if (!isClaudeConnectorAddress(ip)) return tier;
+  if (tier === 'strict') return 'claudeStrict';
+  return tier === 'standard' ? 'claudeStandard' : 'claudeLenient';
 }
 
 function getFreeLimiter(): Ratelimit | null {
@@ -285,14 +320,17 @@ export interface RateLimitVerdict {
  * limit couldn't be checked: Redis unconfigured, its circuit open, or a failed call. Those fail
  * open, as every limiter here does, and are reported.
  */
-export async function consumeRateLimit(identifier: string, tier: RateLimitTier): Promise<RateLimitVerdict | null> {
-  const limiter = tier === 'strict' ? getStrictLimiter()
+export async function consumeRateLimit(identifier: string, tier: RateLimitTier | ClaudeTier): Promise<RateLimitVerdict | null> {
+  const limiter = tier === 'claudeStrict' || tier === 'claudeStandard' || tier === 'claudeLenient' ? getClaudeLimiter(tier)
+    : tier === 'strict' ? getStrictLimiter()
     : tier === 'lenient' ? getLenientLimiter()
     : tier === 'account' ? getAccountLimiter()
     : getStandardLimiter();
-  // Only 'strict' has a daily quota — see the declaration block above for why the other
-  // three lost theirs.
-  const dailyLimiter = tier === 'strict' ? getStrictDailyLimiter() : null;
+  // Only the live-search tiers have a daily quota — see the declaration block above for why the
+  // others lost theirs.
+  const dailyLimiter = tier === 'strict' ? getStrictDailyLimiter()
+    : tier === 'claudeStrict' ? getClaudeLimiter('claudeStrictDaily')
+    : null;
 
   // If Redis isn't configured, allow the request (fail open). The getRedis() call is not
   // redundant: the limiter getters above memoize, so a cached limiter cannot tell us that

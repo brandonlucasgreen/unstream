@@ -5,6 +5,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 // figures it reports; ratelimit-account-tier.test.ts pins which buckets are spent.
 
 const answers = vi.hoisted(() => new Map<string, { success: boolean; remaining: number; reset: number }>());
+const allowances = vi.hoisted(() => new Map<string, unknown>());
 const redis = vi.hoisted(() => ({ client: {} as object | null, fail: false }));
 
 vi.mock('../redis', () => ({ getRedis: () => redis.client, reportRedisFailure: vi.fn() }));
@@ -13,8 +14,8 @@ vi.mock('../middleware', () => ({ authenticateBearerFast: vi.fn() }));
 vi.mock('@upstash/ratelimit', () => ({
   Ratelimit: class {
     prefix: string;
-    constructor(opts: { prefix: string }) { this.prefix = opts.prefix; }
-    static slidingWindow() { return {}; }
+    constructor(opts: { prefix: string; limiter: unknown }) { this.prefix = opts.prefix; allowances.set(opts.prefix, opts.limiter); }
+    static slidingWindow(count: number, window: string) { return { count, window }; }
     async limit() {
       if (redis.fail) throw new Error('upstash down');
       return answers.get(this.prefix)!;
@@ -22,7 +23,7 @@ vi.mock('@upstash/ratelimit', () => ({
   },
 }));
 
-const { consumeRateLimit, checkRateLimit } = await import('../ratelimit');
+const { consumeRateLimit, checkRateLimit, mcpTier } = await import('../ratelimit');
 const inSeconds = (s: number) => Date.now() + s * 1000;
 
 beforeEach(() => {
@@ -55,6 +56,32 @@ describe('consumeRateLimit', () => {
     redis.client = {};
     redis.fail = true;
     expect(await consumeRateLimit('k', 'standard')).toBeNull();
+  });
+});
+
+describe("Claude's connectors", () => {
+  const CLAUDE = '160.79.106.35';
+
+  it('draw on their own tiers, and everyone else on the usual ones', () => {
+    expect(['strict', 'standard', 'lenient'].map((t) => mcpTier(t as 'strict', CLAUDE))).toEqual(['claudeStrict', 'claudeStandard', 'claudeLenient']);
+    expect(['strict', 'standard', 'lenient'].map((t) => mcpTier(t as 'strict', '203.0.113.9'))).toEqual(['strict', 'standard', 'lenient']);
+  });
+
+  it('spend their own buckets, with a larger allowance and a daily quota on live searches', async () => {
+    // Only Claude's buckets have an answer here, so a draw on the site's own would throw and read as null.
+    answers.set('rl:claude:strict', { success: true, remaining: 59, reset: inSeconds(30) });
+    answers.set('rl:daily:claude:strict', { success: false, remaining: 0, reset: inSeconds(7200) });
+    answers.set('rl:claude:standard', { success: true, remaining: 179, reset: inSeconds(30) });
+    answers.set('rl:claude:lenient', { success: true, remaining: 719, reset: inSeconds(30) });
+    expect(await consumeRateLimit(CLAUDE, 'claudeStrict')).toEqual({ limited: true, remaining: 0, resetSeconds: 7200, window: 'day' });
+    expect((await consumeRateLimit(CLAUDE, 'claudeStandard'))?.remaining).toBe(179);
+    expect((await consumeRateLimit(CLAUDE, 'claudeLenient'))?.remaining).toBe(719);
+    expect(Object.fromEntries([...allowances].filter(([prefix]) => prefix.includes('claude')))).toEqual({
+      'rl:claude:strict': { count: 60, window: '1 m' },
+      'rl:daily:claude:strict': { count: 5000, window: '24 h' },
+      'rl:claude:standard': { count: 180, window: '1 m' },
+      'rl:claude:lenient': { count: 720, window: '1 m' },
+    });
   });
 });
 
