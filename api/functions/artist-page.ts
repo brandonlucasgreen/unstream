@@ -14,7 +14,6 @@ import { leadingOfferSummary, orderedSourcePlatforms } from '../shared/release-d
 import { mainLinkDividerIndexes } from '../shared/link-dividers';
 import { sanitizeEmbed } from './artist-profile';
 import { getGoals, getTipsLiveSlugs } from './tips-db';
-import { getFeatureFlag } from './feature-flags';
 import { hasArtistPlan } from './artist-plan-db';
 import { groupLinksIntoSections, resolveSectionOrder, type PageSectionKey } from '../shared/page-sections';
 import { SearchTimer } from './search-timing';
@@ -39,14 +38,10 @@ export async function artistPage(slug: string | undefined, timer: SearchTimer = 
   // database round trips in a row before it could answer, five with tips on; it now waits on
   // one, two with tips on (the goals need the artist's id).
   //
-  // UNS-215: the fan-facing tips flag (tipsFans) gates the tips payload — an artist may be
-  // onboarded with Stripe while fans are not yet allowed to tip. Off — or unreadable, since the
-  // flag store fails closed — renders `tips: { enabled: false, goals: [] }` and skips the tips
-  // query entirely. A failed tips read shows no Tip button (reported inside getTipsLiveSlugs)
-  // rather than failing the page.
-  const tipsFlag = getFeatureFlag('tipsFans');
+  // A failed tips read shows no Tip button (reported inside getTipsLiveSlugs) rather than failing
+  // the page.
   const readTipsLive = (forSlug: string, phase: string) =>
-    timer.time(phase, tipsFlag.then(on => (on ? getTipsLiveSlugs([forSlug]) : null)));
+    timer.time(phase, getTipsLiveSlugs([forSlug]));
 
   let releasesRead = timer.time('releases', getArtistReleasesBySlug(slug, 60));
   let tipsLiveRead = readTipsLive(slug, 'tips');

@@ -34,7 +34,6 @@ import { purgeArtistReleaseCaches } from './purge-cache';
 import { triggerCatalogNow } from './request-catalog';
 import { PLATFORMS } from '../shared/platform-registry';
 import { cleanOneLine, MAX_CREDIT_LENGTH } from '../shared/image-credit';
-import { canUseImageCredits } from './image-credits-access';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -146,7 +145,7 @@ async function handleRequest(request: SignedInRequest): Promise<EndpointResult> 
     // disabled state follows the real rule instead of a copy of it. `state` is three-valued
     // (see getCatalogState): a failed read must not render as a confident "never catalogued",
     // and it must not render as a scan that's ready to run either.
-    const [stateResult, imageCredits] = await Promise.all([getCatalogState(owned.artistId), canUseImageCredits(user.email)]);
+    const stateResult = await getCatalogState(owned.artistId);
 
     return {
       status: 200,
@@ -154,8 +153,6 @@ async function handleRequest(request: SignedInRequest): Promise<EndpointResult> 
         // For the artist settings header, which this page shares with the profile and tips tabs.
         artistName: owned.artistName,
         releases,
-        // Whether the page offers each release's artwork credit: the `imageCredits` gate.
-        imageCredits,
         catalog: {
           state: stateResult.ok ? stateResult.state : null,
           stateError: stateResult.ok ? null : stateResult.reason,
@@ -332,9 +329,6 @@ async function handleRequest(request: SignedInRequest): Promise<EndpointResult> 
     if (note && typeof note === 'object') return { status: 400, body: { error: note.error } };
     const artworkCredit = cleanOneLine(body.artworkCredit, MAX_CREDIT_LENGTH, 'The artwork credit');
     if (artworkCredit && typeof artworkCredit === 'object') return { status: 400, body: { error: artworkCredit.error } };
-    if (artworkCredit !== undefined && !(await canUseImageCredits(user.email))) {
-      return { status: 403, body: { error: 'Artwork credits aren’t available on Unstream yet.' } };
-    }
     const { license } = body;
     if (license !== undefined && license !== null && !isLicenseCode(license)) {
       return { status: 400, body: { error: 'license must be one of the listed licenses or null' } };

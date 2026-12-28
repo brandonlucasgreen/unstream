@@ -10,7 +10,6 @@ import { SortableList } from '../components/SortableList';
 import { AVATAR_PLATFORMS } from '../components/ClaimPageUtils';
 import { DEFAULT_SECTION_ORDER, normalizeSectionOrder, type PageSectionKey } from '../../../../api/shared/page-sections';
 import { MAX_CREDIT_LENGTH } from '../../../../api/shared/image-credit';
-import { getArtistNav } from '../services/artistNav';
 import type { SourceId } from '../types';
 import { ApiError, apiRequest } from '../services/api';
 import { describePendingRename, getPendingRename, withdrawPendingRename, type PendingRename } from '../services/artistRename';
@@ -196,6 +195,7 @@ export function ArtistEditPage() {
   const { slug } = useParams<{ slug: string }>();
   const navigate = useNavigate();
   const { session, isLoading: authLoading } = useAuth();
+  const accessToken = session?.access_token;
   const [form, dispatch] = useReducer(formReducer, initialFormState);
   // The saved name, not the field being typed in, so the header doesn't change mid-edit.
   useReportArtistName(form.originalName || undefined);
@@ -203,18 +203,6 @@ export function ArtistEditPage() {
   // Convenience setters
   const set = <K extends keyof FormState>(field: K, value: FormState[K]) =>
     dispatch({ type: 'SET', field, value });
-
-  // Whether to offer a photo credit: the `imageCredits` flag, from the artist menu's answer, which
-  // the header has usually already asked for this session.
-  const [imageCredits, setImageCredits] = useState(false);
-  const userId = session?.user?.id;
-  const accessToken = session?.access_token;
-  useEffect(() => {
-    if (!userId || !accessToken) return;
-    let cancelled = false;
-    getArtistNav(userId, accessToken).then(nav => { if (!cancelled) setImageCredits(nav?.imageCredits === true); });
-    return () => { cancelled = true; };
-  }, [userId, accessToken]);
 
   // A change of name or address this artist asked for, waiting on the admin.
   const [pendingRename, setPendingRename] = useState<PendingRename | null>(null);
@@ -443,8 +431,7 @@ export function ArtistEditPage() {
           showBio: form.showBio,
           featuredEmbed: form.featuredEmbed || null,
           customImageUrl: form.customImageUrl,
-          // Only when offered: the server refuses a credit from an account the flag keeps out.
-          imageCredit: imageCredits ? form.imageCredit.trim() : undefined,
+          imageCredit: form.imageCredit.trim(),
           location: { city: form.city, country: form.country },
           // UNS-221: only sent when the artist actually arranged sections this session —
           // an untouched save writes nothing (no artist gets pinned to today's default by a
@@ -648,24 +635,20 @@ export function ArtistEditPage() {
                 Remove custom photo
               </button>
             )}
-            {imageCredits && (
-              <>
-                <label htmlFor="image-credit" className="block pt-1 text-xs font-medium text-text-secondary">Photo credit</label>
-                <input
-                  id="image-credit"
-                  type="text"
-                  value={form.imageCredit}
-                  maxLength={MAX_CREDIT_LENGTH}
-                  onChange={e => set('imageCredit', e.target.value)}
-                  placeholder="Photo by Jane Doe"
-                  aria-describedby="image-credit-hint"
-                  className="w-full px-3 py-2 rounded-lg bg-bg-secondary border border-border text-text-primary text-sm placeholder-text-muted focus:outline-none focus:border-accent-primary"
-                />
-                <p id="image-credit-hint" className="text-xs text-text-muted">
-                  Who took this photo, written how they’d like it. Shown under it on your page, and in Promote posts that use it.
-                </p>
-              </>
-            )}
+            <label htmlFor="image-credit" className="block pt-1 text-xs font-medium text-text-secondary">Photo credit</label>
+            <input
+              id="image-credit"
+              type="text"
+              value={form.imageCredit}
+              maxLength={MAX_CREDIT_LENGTH}
+              onChange={e => set('imageCredit', e.target.value)}
+              placeholder="Photo by Jane Doe"
+              aria-describedby="image-credit-hint"
+              className="w-full px-3 py-2 rounded-lg bg-bg-secondary border border-border text-text-primary text-sm placeholder-text-muted focus:outline-none focus:border-accent-primary"
+            />
+            <p id="image-credit-hint" className="text-xs text-text-muted">
+              Who took this photo, written how they’d like it. Shown under it on your page, and in Promote posts that use it.
+            </p>
           </div>
         </div>
       </section>

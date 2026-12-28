@@ -18,8 +18,7 @@ vi.mock('@sentry/react', () => ({
 const mockFetch = vi.fn();
 vi.stubGlobal('fetch', mockFetch);
 
-// The registry UNS-215 ships: the one `tips` flag split in two, the dead `emailChange` one gone.
-const OFF = { tipsArtists: false, tipsFans: false };
+const OFF = { artistPlan: false, mbIndex: false };
 
 /** GET returns `getFlags`; POST echoes `postFlags` (or fails, when `postFails`). */
 function setupFetchMock({
@@ -58,64 +57,64 @@ describe('AdminFlagsPage', () => {
     render(<AdminFlagsPage />);
 
     await waitFor(() => {
-      expect(screen.getByRole('switch', { name: 'Tips — artist onboarding' })).not.toBeNull();
+      expect(screen.getByRole('switch', { name: 'Artist plan' })).not.toBeNull();
     });
 
     expect(screen.getAllByRole('switch')).toHaveLength(2);
-    expect(switchFor('Tips — artist onboarding').getAttribute('aria-checked')).toBe('false');
-    expect(switchFor('Tips — fans').getAttribute('aria-checked')).toBe('false');
-    expect(screen.getByText('artists can start Stripe Connect registration; only admin-approved accounts can take money')).not.toBeNull();
-    expect(screen.getByText('tip buttons on search results, artist pages, SEO pages, and checkout')).not.toBeNull();
+    expect(switchFor('Artist plan').getAttribute('aria-checked')).toBe('false');
+    expect(switchFor('MusicBrainz index').getAttribute('aria-checked')).toBe('false');
+    expect(screen.getByText(/artists can buy the \$8 plan/)).not.toBeNull();
+    expect(screen.getByText(/search reads MusicBrainz from our own copy/)).not.toBeNull();
 
     expect(mockFetch.mock.calls[0][0]).toBe('/api/admin/flags');
   });
 
   it('shows a flag the server reports as on', async () => {
-    setupFetchMock({ getFlags: { tipsArtists: true, tipsFans: false } });
+    setupFetchMock({ getFlags: { artistPlan: true, mbIndex: false } });
     render(<AdminFlagsPage />);
 
     await waitFor(() => {
-      expect(switchFor('Tips — artist onboarding').getAttribute('aria-checked')).toBe('true');
+      expect(switchFor('Artist plan').getAttribute('aria-checked')).toBe('true');
     });
-    // The two flags are independent: the artist one being on says nothing about the fan one.
-    expect(switchFor('Tips — fans').getAttribute('aria-checked')).toBe('false');
+    // Each flag is independent of the others.
+    expect(switchFor('MusicBrainz index').getAttribute('aria-checked')).toBe('false');
   });
 
-  it('toggles the fan flag on its own', async () => {
-    setupFetchMock({ postFlags: { tipsArtists: false, tipsFans: true } });
+  it('toggles one flag on its own', async () => {
+    setupFetchMock({ postFlags: { artistPlan: false, mbIndex: true } });
     render(<AdminFlagsPage />);
 
     await waitFor(() => {
-      expect(screen.getByRole('switch', { name: 'Tips — fans' })).not.toBeNull();
+      expect(screen.getByRole('switch', { name: 'MusicBrainz index' })).not.toBeNull();
     });
 
-    fireEvent.click(switchFor('Tips — fans'));
+    fireEvent.click(switchFor('MusicBrainz index'));
 
     await waitFor(() => {
       expect(postCall()).toBeDefined();
     });
-    expect(JSON.parse(postCall()[1].body)).toEqual({ flag: 'tipsFans', enabled: true });
-    expect(switchFor('Tips — artist onboarding').getAttribute('aria-checked')).toBe('false');
+    expect(JSON.parse(postCall()[1].body)).toEqual({ flag: 'mbIndex', enabled: true });
+    expect(switchFor('Artist plan').getAttribute('aria-checked')).toBe('false');
   });
 
   it('moves the switch on click and POSTs the flag and its new value', async () => {
-    setupFetchMock({ postFlags: { tipsArtists: true, tipsFans: false } });
+    setupFetchMock({ postFlags: { artistPlan: true, mbIndex: false } });
     render(<AdminFlagsPage />);
 
     await waitFor(() => {
-      expect(screen.getByRole('switch', { name: 'Tips — artist onboarding' })).not.toBeNull();
+      expect(screen.getByRole('switch', { name: 'Artist plan' })).not.toBeNull();
     });
 
-    fireEvent.click(switchFor('Tips — artist onboarding'));
+    fireEvent.click(switchFor('Artist plan'));
 
     // Optimistic: the switch has already moved, before the server answers.
-    expect(switchFor('Tips — artist onboarding').getAttribute('aria-checked')).toBe('true');
+    expect(switchFor('Artist plan').getAttribute('aria-checked')).toBe('true');
 
     await waitFor(() => {
       expect(postCall()).toBeDefined();
     });
     expect(postCall()[0]).toBe('/api/admin/flags');
-    expect(JSON.parse(postCall()[1].body)).toEqual({ flag: 'tipsArtists', enabled: true });
+    expect(JSON.parse(postCall()[1].body)).toEqual({ flag: 'artistPlan', enabled: true });
     expect((postCall()[1].headers as Record<string, string>).Authorization).toBe('Bearer admin-token');
   });
 
@@ -124,16 +123,16 @@ describe('AdminFlagsPage', () => {
     render(<AdminFlagsPage />);
 
     await waitFor(() => {
-      expect(screen.getByRole('switch', { name: 'Tips — artist onboarding' })).not.toBeNull();
+      expect(screen.getByRole('switch', { name: 'Artist plan' })).not.toBeNull();
     });
 
-    fireEvent.click(switchFor('Tips — artist onboarding'));
+    fireEvent.click(switchFor('Artist plan'));
 
     await waitFor(() => {
       expect(screen.getByRole('alert')).not.toBeNull();
     });
     // Reverted: an optimistic move must not survive a failed write.
-    expect(switchFor('Tips — artist onboarding').getAttribute('aria-checked')).toBe('false');
+    expect(switchFor('Artist plan').getAttribute('aria-checked')).toBe('false');
     expect(screen.getByRole('alert').textContent).toContain('unavailable');
   });
 });

@@ -38,8 +38,7 @@ const release = {
   template: { title: 'Luminaires', slug: 'luminaires', releaseType: 'album', releaseDate: '2026-12-04', datePrecision: 'day', sources: [{ platform: 'bandcamp', offers: [] }] },
 };
 
-const loaded = (over: Partial<Extract<CampaignsPage, { available: true }>> = {}): CampaignsPage => ({
-  available: true,
+const loaded = (over: Partial<CampaignsPage> = {}): CampaignsPage => ({
   artist: { name: 'Kid Lightbulbs', slug: 'kid-lightbulbs', photoUrl: null },
   today: '2026-11-02',
   buffer: { connected: true, organizations: [{ id: 'org-1', name: 'Kid' }], organizationId: 'org-1', channels },

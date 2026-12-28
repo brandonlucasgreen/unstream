@@ -34,14 +34,12 @@ import {
 } from './buffer-oauth';
 import {
   BufferNotConnectedError,
-  canUseCuratorPosts,
   clearBufferConnection,
   getBufferConnection,
   setOrganization,
   setSelectedChannels,
   usableAccessToken,
 } from './buffer-db';
-import { canUseReleaseAutopost } from './release-autopost-access';
 import { Sentry, withSentry } from '../lib/sentry';
 import { createHash, randomBytes } from 'node:crypto';
 
@@ -114,11 +112,6 @@ async function handleRequest({ method, user, body, path, rawUrl }: SignedInReque
   if (!bufferOAuthConfigured()) return respond(200, { available: false });
 
   const userId = user.userId;
-
-  // Connecting is open to anyone either feature lets in. Each flag fails closed, and the admin is
-  // let through regardless, to test before it is switched on.
-  const allowed = (await canUseReleaseAutopost(user.email)) || (await canUseCuratorPosts(user.email));
-  if (!allowed) return respond(200, { available: false });
 
   try {
     if (method === 'GET' && action === '') {

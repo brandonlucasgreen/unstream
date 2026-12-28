@@ -21,7 +21,6 @@ import { endpoint, type EndpointResult, type OptionalUserRequest } from './http/
 import type { BearerUser } from './middleware';
 import { isLiveMode, isStripeRejection, stripeMode, stripeRequest, StripeError, type StripeCheckoutSession } from './stripe';
 import { getGoals, tipEligibility } from './tips-db';
-import { getFeatureFlag } from './feature-flags';
 import { cacheGet, cacheSet } from './cache';
 import { respond, siteUrl } from './tips-http';
 import {
@@ -40,14 +39,8 @@ const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 
 async function handleRequest({ method, query, body, user }: OptionalUserRequest): Promise<EndpointResult> {
   try {
-    // UNS-215: the fan-facing tips flag (tipsFans) gates this surface as well. A flag that is off
-    // — or a flag store that cannot be read, since that store fails closed — means no tip page and
-    // no payment form, and skips every tips-only read (fee/goals) plus the Stripe call. This is
-    // the fan half of the split: what lets an artist register is tipsArtists, a separate flag, and
-    // a fan can still be refused here after the artist has onboarded.
-    const tipsFlagOn = await getFeatureFlag('tipsFans');
-    if (method === 'GET') return await readTipPage(query.slug ?? '', tipsFlagOn);
-    return await createCheckout(body, user, tipsFlagOn);
+    if (method === 'GET') return await readTipPage(query.slug ?? '');
+    return await createCheckout(body, user);
   } catch (err) {
     Sentry.captureException(err, {
       extra: {
@@ -66,19 +59,16 @@ async function handleRequest({ method, query, body, user }: OptionalUserRequest)
   }
 }
 
-async function readTipPage(slug: string, tipsFlagOn: boolean) {
+async function readTipPage(slug: string) {
   if (!SLUG_REGEX.test(slug)) return respond(400, { error: 'Invalid artist' });
 
   // The whole GET answer — eligibility verdict included — rides one cache entry. The reads it
   // replaces (2 serial eligibility reads, then goals) are exactly the latency the window-open
   // moment feels, and a fan flow resolves the artist once before Stripe takes over, so none of
-  // them is needed again while the entry is fresh. Flag changes still apply immediately (checked
-  // live before this call); artist-side edits (fee, goals, switch) propagate within the TTL.
+  // them is needed again while the entry is fresh. Artist-side edits (fee, goals, switch)
+  // propagate within the TTL.
   const cached = await cacheGet<TipPagePayload>(`tipspg:${stripeMode()}:${slug}`);
-  if (cached) {
-    // The flag still applies live: a kill switch can't sit behind a 60s cache.
-    return respond(200, tipsFlagOn ? cached : { artist: cached.artist, takingTips: false });
-  }
+  if (cached) return respond(200, cached);
 
   const eligibility = await tipEligibility(slug);
   // No such artist stays an immediate 404, uncached — a typo must never be answered with
@@ -93,18 +83,11 @@ async function readTipPage(slug: string, tipsFlagOn: boolean) {
       // artist carries it), but respond like it: not an answer we cache.
       return respond(eligibility.status, { error: eligibility.reason });
     }
-    // Flag off answers exactly what an artist who isn't taking tips answers, so an older client
-    // that only knows `takingTips` keeps working: 200, no fee, no goals, no presets. Short window:
-    // an artist flipping their switch back sees it within 10s.
+    // 200 with no fee, goals or presets. Short window: an artist flipping their switch back sees
+    // it within 10s.
     const body: TipPagePayload = { artist: negativeArtist, takingTips: false };
     await cacheSet(`tipspg:${stripeMode()}:${slug}`, body, TIP_PAGE_NOT_TAKING_TTL_SECONDS);
     return respond(200, body);
-  }
-  if (!tipsFlagOn) {
-    // Eligible artist, fan-side flag off — the kill switch. The flag is checked live every
-    // request, so this verdict says nothing about the artist that will still be true in 10s:
-    // answer it but don't cache it (caching it would let a flag flip lag behind its own check).
-    return respond(200, { artist: eligibility.artist, takingTips: false });
   }
   const artist = eligibility.artist;
   const body: TipPagePayload = {
@@ -132,12 +115,7 @@ interface TipPagePayload {
   maxCents?: number;
 }
 
-async function createCheckout(body: Record<string, unknown>, fan: BearerUser | null, tipsFlagOn: boolean) {
-  // First, before anything in the body is read: while the flag is off there is no way to start a
-  // payment. A 409 with the same words every other refusal uses — the answer an old client
-  // already knows how to show, and nothing that looks like a session it could redirect to.
-  if (!tipsFlagOn) return respond(409, { error: "This artist can't take tips right now." });
-
+async function createCheckout(body: Record<string, unknown>, fan: BearerUser | null) {
   const slug = typeof body.artistSlug === 'string' ? body.artistSlug : '';
   if (!SLUG_REGEX.test(slug)) return respond(400, { error: 'Invalid artist' });
   if (!isValidOneOffAmount(body.amountCents)) {

@@ -5,7 +5,7 @@
 // handles a payment, and there is no in-extension payment surface to review.
 //
 // Whether an artist takes tips arrives on the search result as `tipsEnabled`, which the server sets
-// only for artists with tips live (attachTipsEnabled, gated behind the fan-facing tipsFans flag).
+// only for artists with tips live (attachTipsEnabled).
 // There is deliberately no client-side flag check here: a result without `tipsEnabled` means "not
 // taking tips", so the button renders for nobody else — no placeholder, no disabled state.
 //

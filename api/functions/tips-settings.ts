@@ -13,7 +13,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { getClient, resolveOwnedArtist } from './db';
 import { endpoint, type EndpointResult, type SignedInRequest } from './http/endpoint';
 import { isLiveMode, stripeMode, stripeRequest, type StripeAccount } from './stripe';
-import { getGoals, getTipAccount, stripeHold, tipsOpenToArtist, tipsState, type StripeHold, type TipAccountRow } from './tips-db';
+import { getGoals, getTipAccount, stripeHold, tipsState, type StripeHold, type TipAccountRow } from './tips-db';
 import { respond } from './tips-http';
 import { purgeCacheTags } from './purge-cache';
 import {
@@ -29,11 +29,11 @@ import { Sentry, withSentry } from '../lib/sentry';
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 async function handleRequest({ method, user, query, body }: SignedInRequest): Promise<EndpointResult> {
-  // /my-artists asks only whether to show the Tips button (tipsOpenToArtist). No profile, database
-  // or Stripe read here.
-  const tipsOpenToCaller = await tipsOpenToArtist(user.email);
+  // /my-artists asks only whether to show the Tips button: tips ship dark, so only once there is
+  // a Stripe key. No profile, database or Stripe read here.
+  const tipsConfigured = !!stripeMode();
   if (method === 'GET' && query.summary === '1') {
-    return respond(200, { available: tipsOpenToCaller });
+    return respond(200, { available: tipsConfigured });
   }
 
   const client = getClient();
@@ -44,10 +44,10 @@ async function handleRequest({ method, user, query, body }: SignedInRequest): Pr
   if (!owned.ok) return respond(owned.status, { error: owned.error });
   const artistId = owned.artistId!;
 
-  // Private for now (canSetUpTips): anyone else gets the page's "not available" state, and no writes.
-  if (!tipsOpenToCaller) {
+  // No Stripe key: the page shows its "not available" state, and there are no writes.
+  if (!tipsConfigured) {
     if (method === 'GET') return respond(200, { available: false, artistName: owned.artistName });
-    return respond(403, { error: "Tips aren't open to artists yet" });
+    return respond(503, { error: 'Tips are not available yet' });
   }
 
   try {
@@ -56,7 +56,7 @@ async function handleRequest({ method, user, query, body }: SignedInRequest): Pr
     let result: ReturnType<typeof respond>;
     switch (body.action) {
       case 'update':
-        result = await updateSettings(client, artistId, owned.artistName!, user.userId, body, tipsOpenToCaller);
+        result = await updateSettings(client, artistId, owned.artistName!, user.userId, body);
         break;
       case 'createGoal':
         result = await createGoal(client, artistId, body);
@@ -177,21 +177,7 @@ async function readSettings(client: SupabaseClient, artistId: string, artistName
   };
 }
 
-async function updateSettings(client: SupabaseClient, artistId: string, artistName: string, userId: string, body: Record<string, unknown>, tipsOpenToCaller: boolean) {
-  // UNS-215: switching tips ON is the artist-side flag's business, and it is checked before
-  // anything else — the answer must not depend on whether Stripe happens to be connected yet.
-  // Switching them OFF is never gated: it is the kill switch, and the only way out for an artist
-  // who already went live after a rollout is pulled. Every other action here (the fee, both goal
-  // actions) stays open too. Fails closed, like the store it reads.
-  //
-  // The flag never gates the admin: tipsOpenToCaller is admin-OR-flag, so with the flag off the
-  // admin can still switch on his pilot artist, and with every other caller admitted by the flag
-  // this check answers exactly "closing the gates" — a flag flip that only locks out artists the
-  // flag had let in, never the person launching it.
-  if (body.tipsEnabled === true && !tipsOpenToCaller) {
-    return respond(403, { error: "Tips aren't open to artists yet" });
-  }
-
+async function updateSettings(client: SupabaseClient, artistId: string, artistName: string, userId: string, body: Record<string, unknown>) {
   const account = await getTipAccount(client, artistId);
   if (!account || account.deauthorized_at || account.user_id !== userId) return respond(409, { error: 'Connect Stripe first' });
 

@@ -16,7 +16,6 @@ const input = (over: Partial<ProposalInput> = {}): ProposalInput => ({
   onBandcamp: true,
   bandcampFridays: ['2026-12-04', '2027-01-01'],
   images: { hasCover: true, hasPhoto: true, uploadIds: [] },
-  credits: true,
   ...over,
 });
 
@@ -104,9 +103,8 @@ describe('the timeline', () => {
 });
 
 describe('the drafts', () => {
-  it('end with the image’s credit line, left out while the imageCredits flag keeps the artist out', () => {
+  it('end with the image’s credit line', () => {
     for (const p of proposeCampaign(input())) expect(p.text.endsWith(CREDIT_LINE), p.text).toBe(true);
-    for (const p of proposeCampaign(input({ credits: false }))) expect(p.text).not.toContain('{credit}');
   });
 
   it('ask for pre-orders only before release day, while a pre-order is open', () => {

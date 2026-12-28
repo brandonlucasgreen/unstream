@@ -10,7 +10,6 @@ const mocks = vi.hoisted(() => {
     BufferNotConnectedError,
     resolveAccountRequest: vi.fn(),
     sessionMissingSecondFactor: vi.fn(),
-    canUseReleaseAutopost: vi.fn(),
     getAutopostArtist: vi.fn(),
     getAutopostReleases: vi.fn(),
     getAutopostSettings: vi.fn(),
@@ -36,7 +35,6 @@ vi.mock('../middleware', async importOriginal => ({
   ...(await importOriginal<typeof import('../middleware')>()),
   sessionMissingSecondFactor: mocks.sessionMissingSecondFactor,
 }));
-vi.mock('../release-autopost-access', () => ({ canUseReleaseAutopost: mocks.canUseReleaseAutopost }));
 vi.mock('../release-autopost-db', async importOriginal => ({
   // The real one: what an artist who starts on this tab gets a settings row of.
   defaultAutopostSettings: (await importOriginal<typeof import('../release-autopost-db')>()).defaultAutopostSettings,
@@ -94,7 +92,6 @@ describe('/api/artist-campaigns', () => {
     for (const fn of Object.values(mocks)) if (typeof fn === 'function' && 'mockReset' in fn) fn.mockReset();
     mocks.resolveAccountRequest.mockResolvedValue({ key: 'user:user-1', user: { userId: 'user-1', email: 'admin@example.com' } });
     mocks.sessionMissingSecondFactor.mockResolvedValue(false);
-    mocks.canUseReleaseAutopost.mockResolvedValue(true);
     mocks.getAutopostArtist.mockResolvedValue({ id: 'artist-1', slug: 'kid-lightbulbs', name: 'Kid Lightbulbs', photoUrl: 'https://f4.bcbits.com/img/p.jpg', verifiedOwnerId: 'user-1' });
     mocks.getAutopostReleases.mockResolvedValue([release]);
     mocks.getAutopostSettings.mockResolvedValue(settings);
@@ -113,10 +110,7 @@ describe('/api/artist-campaigns', () => {
 
   afterEach(() => vi.useRealTimers());
 
-  it('says nothing to anyone the gate excludes, and nothing about someone else’s artist', async () => {
-    mocks.canUseReleaseAutopost.mockResolvedValue(false);
-    expect(json(await call('GET'))).toEqual({ available: false });
-    mocks.canUseReleaseAutopost.mockResolvedValue(true);
+  it('refuses someone else’s artist', async () => {
     mocks.getAutopostArtist.mockResolvedValue({ id: 'artist-1', slug: 'kid-lightbulbs', name: 'K', photoUrl: null, verifiedOwnerId: 'someone-else' });
     expect((await call('GET')).statusCode).toBe(403);
   });

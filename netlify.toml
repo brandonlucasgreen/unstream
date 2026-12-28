@@ -498,8 +498,8 @@
   to = "/.netlify/functions/artist-releases"
   status = 200
 
-# Release autopost settings behind the Promote tab (api/functions/artist-promote.ts). Behind the
-# releaseAutopost flag, which the admin account bypasses (docs/specs/release-autopost-spec.md).
+# Release autopost settings behind the Promote tab (api/functions/artist-promote.ts,
+# docs/specs/release-autopost-spec.md).
 [[redirects]]
   from = "/api/artist-promote"
   to = "/.netlify/functions/artist-promote"

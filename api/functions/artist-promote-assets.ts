@@ -13,15 +13,12 @@
 //
 // Uploads go to autopost's "Ways to support you" posts in turn, and to campaign posts the artist
 // picks them for. Each may carry a credit line ({credit} in those posts) and alt text (sent to
-// Buffer with the image), both optional and set after the upload (2026-12-01), behind the
-// `imageCredits` flag: every answer says whether this account has them (`imageCredits`), and the
-// PUT that writes them refuses an account that doesn't.
+// Buffer with the image), both optional and set after the upload (2026-12-01).
 
 import { promoteBucketsFromEnv, fitsInstagram, scrubSafeSettingNames, storeImageBytes } from './autopost-media';
 import { addAsset, listAssets, MAX_ASSETS, removeAsset, updateAssetDetails, type PromoteAsset } from './promote-assets-db';
 import { cleanOneLine, MAX_ALT_TEXT_LENGTH, MAX_CREDIT_LENGTH } from '../shared/image-credit';
 import { authorizePromoteRequest } from './promote-request';
-import { canUseImageCredits } from './image-credits-access';
 import { endpoint, type EndpointResult, type SignedInRequest } from './http/endpoint';
 import { Sentry, withSentry } from '../lib/sentry';
 
@@ -30,16 +27,15 @@ const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function shown(assets: PromoteAsset[], imageCredits: boolean) {
+function shown(assets: PromoteAsset[]) {
   return {
+    // Always true, for pages from before 2026-12-28 (artist-promote.ts, `pageState`).
     available: true,
     max: MAX_ASSETS,
-    // Whether the page offers each image's credit and alt text: the `imageCredits` gate.
-    imageCredits,
     assets: assets.map(a => ({
       id: a.id, url: a.url, width: a.width, height: a.height, instagramOk: fitsInstagram(a),
-      credit: imageCredits ? a.credit : null,
-      altText: imageCredits ? a.altText : null,
+      credit: a.credit,
+      altText: a.altText,
     })),
   };
 }
@@ -50,13 +46,11 @@ async function handleRequest({ method, user, query, body }: SignedInRequest): Pr
   const { artist } = auth;
 
   try {
-    const imageCredits = await canUseImageCredits(user.email);
-    const library = async () => shown(await listAssets(artist.id), imageCredits);
+    const library = async () => shown(await listAssets(artist.id));
     if (method === 'GET') return { status: 200, body: await library() };
 
     // Only words, so no bucket needed: answered before the bucket check below.
     if (method === 'PUT') {
-      if (!imageCredits) return { status: 403, body: { error: 'Image credits aren’t available on Unstream yet.' } };
       const id = query.id;
       if (!id || !UUID.test(id)) return { status: 400, body: { error: 'id is required' } };
       const credit = cleanOneLine(body.credit, MAX_CREDIT_LENGTH, 'The credit');

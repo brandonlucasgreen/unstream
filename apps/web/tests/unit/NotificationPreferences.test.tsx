@@ -23,7 +23,7 @@ describe('NotificationPreferences', () => {
   beforeEach(() => {
     mockUseAuth.mockReturnValue({ session: { access_token: 'test-token' }, user: { id: 'user-1' } });
     getArtistNav.mockReset();
-    getArtistNav.mockResolvedValue({ artists: [], tips: false, promote: false });
+    getArtistNav.mockResolvedValue({ artists: [], tips: false });
     mockFetch.mockReset();
     captureException.mockReset();
   });
@@ -65,7 +65,7 @@ describe('NotificationPreferences', () => {
   });
 
   it('offers a verified artist the analytics recap switch, reflecting the stored preference', async () => {
-    getArtistNav.mockResolvedValue({ artists: [{ name: 'Kid Lightbulbs', slug: 'kid-lightbulbs' }], tips: false, promote: false });
+    getArtistNav.mockResolvedValue({ artists: [{ name: 'Kid Lightbulbs', slug: 'kid-lightbulbs' }], tips: false });
     mockFetch.mockResolvedValueOnce({
       ok: true,
       json: async () => ({ newRelease: true, newPlatformLink: true, weeklyAnalyticsRecap: false }),

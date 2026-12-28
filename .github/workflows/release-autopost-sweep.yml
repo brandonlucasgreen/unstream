@@ -19,8 +19,7 @@ name: Release autopost sweep
 #
 # ## Who it posts for
 #
-# Only artists whose owner passes the releaseAutopost feature gate. While that flag is off, it's
-# the admin's own artists only, whatever settings rows exist.
+# Only artists whose settings owner still holds the verified claim.
 #
 # Calls unstream.netlify.app, not unstream.stream: Cloudflare's Bot Fight Mode challenges a
 # runner's POST to the proxied domain (see recatalog-sweep.yml). The function is still

@@ -11,28 +11,8 @@ import { getFeatureFlags, updateFeatureFlag, type FeatureFlagMap } from '../serv
  * Labels only. Which flags exist — and whether each is on — comes from the server, so adding a
  * flag to the registry (api/functions/feature-flags.ts) puts a row here with no change to this
  * file. An unknown name falls back to the raw flag name.
- *
- * UNS-215 split `tips` into these two, and they are deliberately independent — neither implies
- * the other. The caption for the artist one says the half that matters: opening onboarding is not
- * the same as letting an artist take money (that still needs admin approval).
  */
 const FLAG_COPY: Record<string, { title: string; caption: string }> = {
-  tipsArtists: {
-    title: 'Tips — artist onboarding',
-    caption: 'artists can start Stripe Connect registration; only admin-approved accounts can take money',
-  },
-  tipsFans: {
-    title: 'Tips — fans',
-    caption: 'tip buttons on search results, artist pages, SEO pages, and checkout',
-  },
-  releaseAutopost: {
-    title: 'Release autopost',
-    caption: 'verified artists can schedule posts about their releases to Buffer; off, only the admin can',
-  },
-  imageCredits: {
-    title: 'Image credits',
-    caption: 'artists can credit whoever made their cover, photo and uploads, and give uploads alt text; off, only the admin can',
-  },
   artistPlan: {
     title: 'Artist plan',
     caption: 'artists can buy the $8 plan, one per artist (fan list, tracked links, custom domain, all-time analytics), and free analytics show the last 30 days; off, only the admin sees any of it',

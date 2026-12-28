@@ -21,7 +21,6 @@
 import { createHash } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getClient, resolveOwnedArtist } from './db';
-import { getFeatureFlag } from './feature-flags';
 import { endpoint, type EndpointResult, type SignedInRequest } from './http/endpoint';
 import {
   encodeForm,
@@ -34,10 +33,16 @@ import {
   type StripeAccount,
   type StripeAccountLink,
 } from './stripe';
-import { canSetUpTips, getTipAccount, type TipAccountRow } from './tips-db';
+import { getTipAccount, type TipAccountRow } from './tips-db';
 import { siteUrl, respond } from './tips-http';
 import { ARTIST_ADDENDUM_VERSION, isStripeConnectCountry } from '../shared/tips';
 import { Sentry, withSentry } from '../lib/sentry';
+
+/** Whether this is the admin account (ADMIN_EMAIL), who sees Stripe's own words when it refuses. */
+function isAdminEmail(email: string): boolean {
+  const admin = process.env.ADMIN_EMAIL;
+  return !!admin && email.toLowerCase() === admin.toLowerCase();
+}
 
 async function handleRequest({ user, body }: SignedInRequest): Promise<EndpointResult> {
   if (!stripeMode()) return respond(503, { error: 'Tips are not available yet' });
@@ -49,22 +54,6 @@ async function handleRequest({ user, body }: SignedInRequest): Promise<EndpointR
   const owned = await resolveOwnedArtist(slug, user.userId);
   if (!owned.ok) return respond(owned.status, { error: owned.error });
   const artistId = owned.artistId!;
-
-  // UNS-215: starting onboarding is what the artist-side flag opens. Checked after ownership so a
-  // non-owner still gets resolveOwnedArtist's refusal, and before any Stripe call or account row,
-  // so a flag that is off — or a flag store that cannot be read, since that store fails closed —
-  // costs nothing and leaves nothing behind. The wording is the one this endpoint already uses for
-  // "not yet", so a client shows the same message either way.
-  //
-  // And the flag never gates the admin: with the flag off this answer is admin-only
-  // (canSetUpTips), so a flag flip can't lock the admin out of his own pilot onboarding. Off
-  // means "closed to whoever might come later", not "closed to the person launching it".
-  //
-  // Opening this does not by itself let an artist take money: takingTips() still requires
-  // tips_approved_at, which only an admin sets through /api/admin/tips.
-  if (!canSetUpTips(user.email) && !(await getFeatureFlag('tipsArtists'))) {
-    return respond(403, { error: "Tips aren't open to artists yet" });
-  }
 
   try {
     let account = await getTipAccount(client, artistId);
@@ -107,7 +96,7 @@ async function handleRequest({ user, body }: SignedInRequest): Promise<EndpointR
       // Permanent: retrying won't help. Stripe's message is for the admin only — it can name
       // platform settings an artist can't act on.
       return respond(502, {
-        error: canSetUpTips(user.email)
+        error: isAdminEmail(user.email)
           ? `Stripe couldn't set up the account: ${err.message}`
           : "Stripe couldn't set up the account. Contact support@unstream.stream.",
         code: 'stripe_rejected',

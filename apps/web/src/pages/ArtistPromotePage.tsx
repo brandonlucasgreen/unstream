@@ -23,15 +23,12 @@ import {
 // page"), reached from the Promote button on /my-artists and rendered inside ArtistSettingsLayout,
 // as the Autopost tab of the Promote page's tools (components/PromoteTabs.tsx).
 // Its own page rather than a tab under Edit, because it isn't about the artist's profile (Brandon,
-// 2026-10-29). Behind the releaseAutopost flag (the admin always gets in): the server answers
-// { available: false } to anyone the flag shuts out.
+// 2026-10-29).
 //
 // The settings are edited here and saved together; "Coming up" is the server's plan from the
 // saved settings, so it's exactly what will post, and it refreshes on every save. Each post says
 // where it stands (not in Buffer yet, scheduled there, posted, failed), and since that changes on
 // its own, "Coming up" and "Recent" are polled while the page is in view (SCHEDULE_POLL_MS).
-
-type Loaded = Extract<PromotePage, { available: true }>;
 
 /**
  * How often "Coming up" and "Recent" are read again while the page is in view, and on coming back
@@ -56,7 +53,7 @@ function pausedMessage(reason: string, bufferConnected: boolean): string {
   return 'Posting has stopped. Save changes to start again.';
 }
 
-function inputFrom(page: Loaded): PromoteSettingsInput {
+function inputFrom(page: PromotePage): PromoteSettingsInput {
   const s = page.settings;
   return {
     enabled: s.enabled,
@@ -95,7 +92,7 @@ export function ArtistPromotePage() {
   const [savedFrom, setSavedFrom] = useState<SaveRowPlace>('footer');
   // Read once: the address loses the parameter straight after.
   const [bufferOutcome] = useState(() => searchParams.get('buffer'));
-  useReportArtistName(page?.available ? page.artist.name : undefined);
+  useReportArtistName(page?.artist.name);
 
   useEffect(() => {
     if (!searchParams.has('buffer')) return;
@@ -135,7 +132,7 @@ export function ArtistPromotePage() {
 
   function apply(p: PromotePage) {
     setPage(p);
-    if (p.available) setForm(inputFrom(p));
+    setForm(inputFrom(p));
   }
 
   // Polling the schedule. A poll never overlaps a save or a refresh, and its answer is dropped if
@@ -143,7 +140,7 @@ export function ArtistPromotePage() {
   const busyRef = useRef(false);
   const writes = useRef(0);
   const pollReported = useRef(false);
-  const loaded = page?.available === true;
+  const loaded = page !== null;
   useEffect(() => {
     if (!loaded || !slug) return;
     let inFlight = false;
@@ -155,7 +152,7 @@ export function ArtistPromotePage() {
       try {
         const s = await getPromoteSchedule(token, slug);
         if (writes.current !== seen) return;
-        setPage(p => (p?.available
+        setPage(p => (p
           ? { ...p, today: s.today, comingUp: s.comingUp, recent: s.recent, settings: { ...p.settings, pausedReason: s.pausedReason } }
           : p));
       } catch (err) {
@@ -183,8 +180,7 @@ export function ArtistPromotePage() {
 
   if (!slug) return null;
   if (loadError) return <p className="text-sm text-error">{loadError}</p>;
-  if (!page || !session) return <TabSkeleton label="Loading" />;
-  if (!page.available || !form) return <p className="text-sm text-text-muted">Release autopost isn’t available on Unstream yet.</p>;
+  if (!page || !form || !session) return <TabSkeleton label="Loading" />;
 
   const token = session.access_token;
   const update = (patch: Partial<PromoteSettingsInput>) => {
@@ -200,7 +196,7 @@ export function ArtistPromotePage() {
     try {
       const result = await savePromoteSettings(token, slug, next);
       setPage(result);
-      if (result.available) setForm(inputFrom(result));
+      setForm(inputFrom(result));
       setSaved(true);
     } catch (err) {
       if (err instanceof PromoteApiError) {
@@ -223,7 +219,7 @@ export function ArtistPromotePage() {
     try {
       const fresh = await getPromotePage(token, slug);
       setPage(fresh);
-      if (fresh.available && fresh.buffer.connected && !form.organizationId) setForm({ ...form, organizationId: fresh.buffer.organizationId });
+      if (fresh.buffer.connected && !form.organizationId) setForm({ ...form, organizationId: fresh.buffer.organizationId });
     } catch (err) {
       Sentry.captureException(err, { extra: { context: 'ArtistPromotePage.refresh', slug } });
       setSaveError('Couldn’t check Buffer just now. Try again.');
@@ -407,7 +403,6 @@ export function ArtistPromotePage() {
             kindsOff={form.kindsOff}
             previewRelease={page.previewRelease}
             previewCredits={page.previewCredits}
-            imageCredits={page.imageCredits}
             artist={page.artist}
             takesTips={page.takesTips}
             problems={problems}

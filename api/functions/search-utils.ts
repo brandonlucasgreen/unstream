@@ -1304,18 +1304,15 @@ export function resultPageSlug(result: AggregatedResult): string | undefined {
 /**
  * Mark the results whose artist is taking tips, in place. `live` is null when the read failed.
  *
- * `flagOn` is the UNS-215 gate and is required rather than defaulted on purpose: while the flag
- * is off, tips are admin-only everywhere, and a default would let a new call site mark results by
- * accident. Flag off means no result is ever marked, whatever `live` says.
+ * A failed read (`null`) or an empty set marks nothing: nothing is marked unless the live set
+ * says so, and any mark a caller's reused objects might carry is cleared rather than only
+ * skipped over — a stale one would leave a Tip button on an artist who stopped taking tips.
  */
 export function attachTipsEnabled(
   results: AggregatedResult[],
   live: Set<string> | null,
-  flagOn: boolean,
 ): void {
-  if (!flagOn || !live || live.size === 0) {
-    // Flag off must mean "no result is ever marked" — clear any mark a future caller's
-    // reused objects might carry, rather than only skipping the marking.
+  if (!live || live.size === 0) {
     for (const result of results) delete result.tipsEnabled;
     return;
   }

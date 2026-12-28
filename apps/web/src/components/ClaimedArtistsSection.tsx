@@ -4,7 +4,6 @@ import * as Sentry from '@sentry/react';
 import { useAuth } from '../contexts/AuthContext';
 import { ArtistRowsSkeleton } from './LoadingSkeletons';
 import { getTipsAvailable } from '../services/tips';
-import { getPromoteAvailable } from '../services/promote';
 
 // The body of /my-artists: the profiles this user has claimed, with a button for each page the
 // artist manages: Edit (the profile), Analytics, Releases, Tips and Promote. Those were tabs under
@@ -36,9 +35,6 @@ export function ClaimedArtistsSection() {
   // Tips ship dark: the button appears only once the server has a Stripe key. A failed check hides
   // it rather than breaking the page, and is reported.
   const [tipsAvailable, setTipsAvailable] = useState(false);
-  // Promote is behind the releaseAutopost flag (the admin always gets in), and only the server
-  // reads flags, so it is asked the same way. Hidden until it answers yes, and on a failure.
-  const [promoteAvailable, setPromoteAvailable] = useState(false);
 
   useEffect(() => {
     if (!session) return;
@@ -46,9 +42,6 @@ export function ClaimedArtistsSection() {
     getTipsAvailable(session.access_token)
       .then(available => { if (!cancelled) setTipsAvailable(available === true); })
       .catch(err => Sentry.captureException(err, { extra: { context: 'myArtists.tipsAvailable' } }));
-    getPromoteAvailable(session.access_token)
-      .then(available => { if (!cancelled) setPromoteAvailable(available === true); })
-      .catch(err => Sentry.captureException(err, { extra: { context: 'myArtists.promoteAvailable' } }));
     return () => { cancelled = true; };
   }, [session]);
 
@@ -142,7 +135,7 @@ export function ClaimedArtistsSection() {
                     <Link to={`/analytics/${profile.slug}`} className={SECONDARY_LINK}>Analytics</Link>
                     <Link to={`/releases/${profile.slug}`} className={SECONDARY_LINK}>Releases</Link>
                     {tipsAvailable && <Link to={`/tips/${profile.slug}`} className={SECONDARY_LINK}>Tips</Link>}
-                    {promoteAvailable && <Link to={`/promote/${profile.slug}`} className={SECONDARY_LINK}>Promote</Link>}
+                    <Link to={`/promote/${profile.slug}`} className={SECONDARY_LINK}>Promote</Link>
                     <Link to={`/a/${profile.slug}`} className={SECONDARY_LINK}>View</Link>
                   </div>
                 </div>

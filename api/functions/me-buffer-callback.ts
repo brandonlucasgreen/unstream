@@ -4,7 +4,7 @@
 //
 // **It carries no Authorization header**: it's a top-level redirect from Buffer, not a fetch
 // from our page. It has no user to check a gate against: it redeems a `state` that /start
-// minted, and /start is signed-in, past the second step and behind the feature gates. Who the
+// minted, and /start is signed-in, past the second step. Who the
 // connection belongs to is held server-side against that opaque `state`, alongside the PKCE
 // verifier, and both are consumed on first use.
 //

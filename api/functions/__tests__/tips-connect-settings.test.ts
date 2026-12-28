@@ -2,10 +2,6 @@
 // verified claim gets anywhere; the account is created as Standard with Stripe as controller,
 // only once, and only after the addendum is accepted in a supported country; the fee stays in
 // 0–5%; tips can't be switched on before Stripe enables charges; three open goals at most.
-//
-// UNS-215 adds one gate in front of onboarding: the artist-side flag (tipsArtists) has to be on
-// for a connect or for switching tips on, and it fails closed. It gates nothing else — disabling
-// tips, the fee and both goal actions stay open whatever it says.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createFakeDb, type FakeDb } from './fake-supabase';
@@ -18,18 +14,10 @@ const mocks = vi.hoisted(() => ({
   captureException: vi.fn(),
   captureMessage: vi.fn(),
   purgeCacheTags: vi.fn(),
-  // The flag store, read the way the real one reads it: a Map standing in for the
-  // `feature-flags` hash (UNS-215).
-  flagStore: new Map<string, unknown>(),
-  hgetall: vi.fn(),
 }));
 vi.mock('../db', () => ({ getClient: () => db.client, resolveOwnedArtist: mocks.resolveOwnedArtist }));
-// Redis is stubbed rather than reached, and the stub drives the real feature-flags module so the
-// gate these tests exercise is the shipping one.
-vi.mock('../redis', () => ({
-  getRedis: () => ({ hgetall: (key: string) => mocks.hgetall(key) }),
-  reportRedisFailure: vi.fn(),
-}));
+// Redis is stubbed rather than reached: see cache-should-cache.test.ts.
+vi.mock('../redis', () => ({ getRedis: () => null, reportRedisFailure: vi.fn() }));
 vi.mock('../ratelimit', () => ({ checkRateLimit: mocks.checkRateLimit, getClientIp: () => '203.0.113.9' }));
 vi.mock('../middleware', async importOriginal => ({
   ...(await importOriginal<typeof import('../middleware')>()),
@@ -46,7 +34,7 @@ const get = async () => (await rawSettings({ httpMethod: 'GET', headers: { autho
 
 const fetchMock = vi.fn();
 const OWNER = { userId: 'owner-1', email: 'o@example.com' };
-// A claimed artist who is NOT the admin — the caller the tipsArtists flag actually gates.
+// A claimed artist who is not the admin.
 const ARTIST = { userId: 'artist-9', email: 'another-artist@example.com' };
 
 beforeEach(() => {
@@ -60,7 +48,7 @@ beforeEach(() => {
   mocks.authenticateBearer.mockResolvedValue(OWNER);
   mocks.resolveOwnedArtist.mockResolvedValue({ ok: true, status: 200, artistId: 'artist-1', artistName: 'Kid Lightbulbs' });
   process.env.STRIPE_SECRET_KEY = 'sk_test_abc';
-  // Tips are admin-only for now (canSetUpTips); the owner in these tests is the admin.
+  // The owner in these tests is the admin, who sees Stripe's own words when it refuses.
   process.env.ADMIN_EMAIL = OWNER.email;
   fetchMock.mockReset();
   fetchMock.mockImplementation((url: string) => Promise.resolve(new Response(JSON.stringify(
@@ -69,12 +57,6 @@ beforeEach(() => {
         : { id: 'acct_new', charges_enabled: true, details_submitted: true, country: 'US' },
   ))));
   vi.stubGlobal('fetch', fetchMock);
-  // Tips onboarding is open for everything below except the gate tests: tipsArtists is on unless a
-  // test says otherwise, so these stay tests about onboarding rather than about the rollout.
-  mocks.flagStore.clear();
-  mocks.flagStore.set('tipsArtists', 'on');
-  mocks.hgetall.mockImplementation(async (key: string) =>
-    key === 'feature-flags' ? Object.fromEntries(mocks.flagStore) : null);
 });
 afterEach(() => { vi.unstubAllGlobals(); delete process.env.STRIPE_SECRET_KEY; delete process.env.ADMIN_EMAIL; });
 
@@ -379,185 +361,34 @@ describe('tips-settings', () => {
   });
 });
 
-describe('tips are private to the admin while the flag is off', () => {
-  const ARTIST = { userId: 'artist-9', email: 'another-artist@example.com' };
+describe('tips are open to every artist with a verified claim', () => {
+  beforeEach(() => mocks.authenticateBearer.mockResolvedValue(ARTIST));
 
-  beforeEach(() => {
-    // The suite-wide default opens onboarding (tipsArtists on); this describe is about the
-    // flag-OFF posture, so close it again per test.
-    mocks.flagStore.set('tipsArtists', 'off');
-  });
-
-  it('hides Manage Tips from any other artist, even with Stripe configured', async () => {
-    mocks.authenticateBearer.mockResolvedValue(ARTIST);
-    const summary = await rawSettings({
-      httpMethod: 'GET', headers: { authorization: 'Bearer t' }, body: null, queryStringParameters: { summary: '1' },
-    });
-    expect(JSON.parse(summary!.body)).toEqual({ available: false });
-    expect(JSON.parse((await get()).body)).toEqual({ available: false, artistName: 'Kid Lightbulbs' });
-  });
-
-  it('refuses another artist’s changes and Stripe connection, before touching Stripe or the database', async () => {
-    mocks.authenticateBearer.mockResolvedValue(ARTIST);
-    expect((await put({ slug: 'kid-lightbulbs', action: 'update', tipsEnabled: true })).statusCode).toBe(403);
-    expect((await put({ slug: 'kid-lightbulbs', action: 'createGoal', title: 'Vinyl', targetCents: 1000 })).statusCode).toBe(403);
-    expect((await connect({ slug: 'kid-lightbulbs', country: 'US', acceptAddendum: true })).statusCode).toBe(403);
-    expect(fetchMock).not.toHaveBeenCalled();
-    expect(db.tables.artist_tip_accounts ?? []).toEqual([]);
-    expect(db.tables.artist_goals ?? []).toEqual([]);
-  });
-
-  it('stays closed when ADMIN_EMAIL isn’t set at all', async () => {
-    delete process.env.ADMIN_EMAIL;
-    expect((await connect({ slug: 'kid-lightbulbs', country: 'US', acceptAddendum: true })).statusCode).toBe(403);
-  });
-});
-
-// UNS-215: the artist-side flag, the half of the split that opens onboarding, the tips switch and
-// the Manage Tips tab (the summary check reads it too). The flag never gates the admin, so a
-// flag-off refusal is ARTIST-shaped — the admin's flag-off path is that the gate is a no-op.
-describe('the tipsArtists gate', () => {
-  beforeEach(() => {
-    // The flag is ON for the shared suite; the artist caller is the one the flag actually gates.
-    mocks.authenticateBearer.mockResolvedValue(ARTIST);
-    mocks.resolveOwnedArtist.mockResolvedValue({ ok: true, status: 200, artistId: 'artist-1', artistName: 'Kid Lightbulbs' });
-    process.env.ADMIN_EMAIL = OWNER.email; // re-assert: ARTIST != ADMIN_EMAIL
-  });
-
-  it('shows the Manage Tips tab to a non-admin artist while the flag is on (summary=1)', async () => {
-    // Reported 2026-10-18: verified artist, flag on, no tab. Root cause: the summary check read
-    // admin-allowlist only, so the tab the flag opens never rendered for anyone else.
+  it('shows Manage Tips to one who isn’t the admin, and lets them connect Stripe', async () => {
     const summary = await rawSettings({
       httpMethod: 'GET', headers: { authorization: 'Bearer t' }, body: null, queryStringParameters: { summary: '1' },
     });
     expect(JSON.parse(summary!.body)).toEqual({ available: true });
-  });
-
-  it('refuses the tab to a non-admin when the flag reads off — the boolean, not truthy-string', async () => {
-    mocks.flagStore.set('tipsArtists', 'off');
-    const summary = await rawSettings({
-      httpMethod: 'GET', headers: { authorization: 'Bearer t' }, body: null, queryStringParameters: { summary: '1' },
-    });
-    expect(JSON.parse(summary!.body)).toEqual({ available: false });
-  });
-
-  it('refuses the tab to a non-admin while the flag is on but Stripe is unconfigured', async () => {
-    delete process.env.STRIPE_SECRET_KEY;
-    const summary = await rawSettings({
-      httpMethod: 'GET', headers: { authorization: 'Bearer t' }, body: null, queryStringParameters: { summary: '1' },
-    });
-    expect(JSON.parse(summary!.body)).toEqual({ available: false });
-  });
-
-  it('refuses a non-admin to start onboarding while the flag is off, before any Stripe call', async () => {
-    mocks.flagStore.set('tipsArtists', 'off');
+    expect(JSON.parse((await get()).body).state).toBe('not_connected');
 
     const res = await connect({ slug: 'kid-lightbulbs', country: 'US', acceptAddendum: true });
-
-    expect(res.statusCode).toBe(403);
-    expect(JSON.parse(res.body).error).toBe("Tips aren't open to artists yet");
-    expect(fetchMock).not.toHaveBeenCalled();
-    // Nothing was written: no account row, so nothing to clean up when the flag comes back on.
-    expect(db.tables.artist_tip_accounts ?? []).toEqual([]);
-  });
-
-  it('lets the admin start onboarding with the flag off — the flag never locks the launcher out', async () => {
-    mocks.flagStore.set('tipsArtists', 'off');
-    mocks.authenticateBearer.mockResolvedValue(OWNER);
-
-    const res = await connect({ slug: 'kid-lightbulbs', country: 'US', acceptAddendum: true });
-
     expect(res.statusCode).toBe(200);
     expect(JSON.parse(res.body).url).toBe('https://connect.stripe.com/setup/s/abc');
   });
 
-  it('fails closed for a non-admin even when the flag store is unreadable', async () => {
-    // Redis down + flag unreadable: the artist can't onboard — but not thanks to the flag: the
-    // privacy gate refuses them first. Same visible outcome, one refusal message.
-    mocks.hgetall.mockRejectedValue(new Error('ECONNRESET'));
-
-    expect((await connect({ slug: 'kid-lightbulbs', country: 'US', acceptAddendum: true })).statusCode).toBe(403);
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
-
-  it('lets the admin proceed even when the flag store is unreadable', async () => {
-    // Fail-closed is about strangers, not the pilot: a Redis outage must not strand the admin.
-    mocks.hgetall.mockRejectedValue(new Error('ECONNRESET'));
-    mocks.authenticateBearer.mockResolvedValue(OWNER);
-
-    expect((await connect({ slug: 'kid-lightbulbs', country: 'US', acceptAddendum: true })).statusCode).toBe(200);
-  });
-
-  it('keeps onboarding closed when the flag store itself cannot be read', async () => {
-    // Fail closed: a Redis outage must not be the reason an onboarding endpoint goes live. For the
-    // admin the refusal never had a flag word in it — and every other caller already stopped at
-    // canSetUpTips, so fail-closed has the same net effect from both paths.
-    mocks.hgetall.mockRejectedValue(new Error('ECONNRESET'));
-
-    expect((await put({ slug: 'kid-lightbulbs', action: 'update', tipsEnabled: true })).statusCode).toBe(403);
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
-
-  it('answers the flag rather than "connect Stripe first" when the flag is off', async () => {
-    // Checked before the account read on purpose: whether tips may be switched on at all is not a
-    // question about this artist's Stripe state, and the flag is the more useful answer.
-    db.tables.artist_tip_accounts = [account()];
-    mocks.flagStore.set('tipsArtists', 'off');
-
-    expect((await put({ slug: 'kid-lightbulbs', action: 'update', tipsEnabled: true })).statusCode).toBe(403);
-    expect(db.tables.artist_tip_accounts[0].tips_enabled).toBe(false);
-  });
-
-  it('lets the admin switch tips on with the flag off — he is the pilot', async () => {
-    db.tables.artist_tip_accounts = [account()];
-    mocks.flagStore.set('tipsArtists', 'off');
-    mocks.authenticateBearer.mockResolvedValue(OWNER);
-
+  it('lets them switch tips on', async () => {
+    db.tables.artist_tip_accounts = [account({ user_id: ARTIST.userId })];
     expect((await put({ slug: 'kid-lightbulbs', action: 'update', tipsEnabled: true })).statusCode).toBe(200);
     expect(db.tables.artist_tip_accounts[0].tips_enabled).toBe(true);
   });
 
-  it('still answers 400 for a malformed tipsEnabled while the flag is off', async () => {
-    // The flag check matches the boolean `true` exactly, so a client bug is still the 400 it was
-    // rather than a 403 that hides it.
-    db.tables.artist_tip_accounts = [account()];
-    mocks.flagStore.set('tipsArtists', 'off');
-    mocks.authenticateBearer.mockResolvedValue(OWNER);
-
-    expect((await put({ slug: 'kid-lightbulbs', action: 'update', tipsEnabled: 'true' })).statusCode).toBe(400);
-  });
-
-  it('still lets an artist switch tips off while the flag is off', async () => {
-    // The kill switch must never depend on the flag: an artist who is already live has to be able
-    // to stop taking money even after the rollout is pulled. (Private-for-now caveat: non-admins
-    // are already refused by the privacy gate; this asserts the flagged-off path for the pilot.)
-    db.tables.artist_tip_accounts = [account({ tips_enabled: true })];
-    mocks.flagStore.set('tipsArtists', 'off');
-    mocks.authenticateBearer.mockResolvedValue(OWNER);
-
-    expect((await put({ slug: 'kid-lightbulbs', action: 'update', tipsEnabled: false })).statusCode).toBe(200);
+  it('is unavailable, and changes nothing, without a Stripe key', async () => {
+    delete process.env.STRIPE_SECRET_KEY;
+    db.tables.artist_tip_accounts = [account({ user_id: ARTIST.userId })];
+    expect(JSON.parse((await get()).body)).toEqual({ available: false, artistName: 'Kid Lightbulbs' });
+    expect((await put({ slug: 'kid-lightbulbs', action: 'update', tipsEnabled: true })).statusCode).toBe(503);
+    expect((await connect({ slug: 'kid-lightbulbs', country: 'US', acceptAddendum: true })).statusCode).toBe(503);
     expect(db.tables.artist_tip_accounts[0].tips_enabled).toBe(false);
-  });
-
-  it('leaves the fee and both goal actions open while the flag is off', async () => {
-    db.tables.artist_tip_accounts = [account()];
-    mocks.flagStore.set('tipsArtists', 'off');
-    mocks.authenticateBearer.mockResolvedValue(OWNER);
-
-    expect((await put({ slug: 'kid-lightbulbs', action: 'update', feeBasisPoints: 100 })).statusCode).toBe(200);
-    expect((await put({ slug: 'kid-lightbulbs', action: 'createGoal', title: 'Vinyl', targetCents: 1000 })).statusCode).toBe(200);
-    expect((await put({ slug: 'kid-lightbulbs', action: 'closeGoal', goalId: '11111111-1111-4111-8111-111111111111' })).statusCode).toBe(200);
-  });
-
-  it('gates nothing on the read side: the dashboard still renders while the flag is off', async () => {
-    // The page has to keep working so an artist can see their state and switch tips off; only the
-    // two actions the flag owns refuse.
-    db.tables.artist_tip_accounts = [account({ tips_enabled: true })];
-    mocks.flagStore.set('tipsArtists', 'off');
-    mocks.authenticateBearer.mockResolvedValue(OWNER);
-
-    const body = JSON.parse((await get()).body);
-    expect(body.state).toBe('awaiting_approval');
-    expect(body.tipsEnabled).toBe(true);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
