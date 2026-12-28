@@ -1303,12 +1303,19 @@ export function resultPageSlug(result: AggregatedResult): string | undefined {
 
 /**
  * Mark the results whose artist is taking tips, in place. `live` is null when the read failed.
+ *
+ * A failed read (`null`) or an empty set marks nothing: nothing is marked unless the live set
+ * says so, and any mark a caller's reused objects might carry is cleared rather than only
+ * skipped over — a stale one would leave a Tip button on an artist who stopped taking tips.
  */
 export function attachTipsEnabled(
   results: AggregatedResult[],
   live: Set<string> | null,
 ): void {
-  if (!live) return;
+  if (!live || live.size === 0) {
+    for (const result of results) delete result.tipsEnabled;
+    return;
+  }
   for (const result of results) {
     const slug = resultPageSlug(result);
     if (slug && live.has(slug)) result.tipsEnabled = true;

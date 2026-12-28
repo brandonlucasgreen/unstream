@@ -18,9 +18,12 @@ describe('attachTipsEnabled', () => {
     expect(none).not.toHaveProperty('tipsEnabled');
   });
 
-  it('leaves results alone when the read failed or nobody takes tips', () => {
+  it('clears a stale mark when the read failed or nobody takes tips', () => {
     const r = result({ claimedSlug: 'a' });
+    r.tipsEnabled = true;
     attachTipsEnabled([r], null);
+    expect(r).not.toHaveProperty('tipsEnabled');
+    r.tipsEnabled = true;
     attachTipsEnabled([r], new Set());
     expect(r).not.toHaveProperty('tipsEnabled');
   });

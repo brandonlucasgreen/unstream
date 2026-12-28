@@ -141,8 +141,8 @@ describe('the gate', () => {
     expect(redisSet).toHaveBeenCalledOnce();
   });
 
-  // The admin's round trip through Buffer has to land, or connecting could never be tested.
-  it('redeems a state /start minted, whatever the flag says', async () => {
+  // The round trip through Buffer has to land, or connecting could never be tested.
+  it('redeems a state /start minted', async () => {
     redisGet.mockResolvedValue(pendingFlow());
     exchangeCode.mockResolvedValue({ accessToken: 'a', refreshToken: 'r', expiresAt: new Date() });
     listOrganizations.mockResolvedValue([{ id: 'org_1', name: 'Mine' }]);
