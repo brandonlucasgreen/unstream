@@ -39,7 +39,6 @@ import {
 // are shared with autopost, and both can be set up here, so an artist who comes to Campaigns
 // first never has to open the Autopost tab.
 
-type Loaded = Extract<CampaignsPage, { available: true }>;
 
 /** The campaign being planned or edited. `id` is null until it's scheduled. */
 interface Draft {
@@ -98,7 +97,7 @@ export function PromoteCampaignsPage() {
   const [chosenOrg, setChosenOrg] = useState<string | null>(null);
   // Read once: the address loses the parameter straight after.
   const [bufferOutcome] = useState(() => searchParams.get('buffer'));
-  useReportArtistName(page?.available ? page.artist.name : undefined);
+  useReportArtistName(page?.artist.name);
 
   useEffect(() => {
     if (!searchParams.has('buffer')) return;
@@ -123,7 +122,7 @@ export function PromoteCampaignsPage() {
       .then(p => {
         if (cancelled) return;
         setPage(p);
-        if (p.available && p.buffer.connected) setChosenOrg(p.buffer.organizationId);
+        if (p.buffer.connected) setChosenOrg(p.buffer.organizationId);
       })
       .catch(err => {
         if (cancelled) return;
@@ -154,9 +153,8 @@ export function PromoteCampaignsPage() {
   if (!slug) return null;
   if (loadError) return <p className="text-sm text-error">{loadError}</p>;
   if (!page || !session) return <TabSkeleton label="Loading" />;
-  if (!page.available) return <p className="text-sm text-text-muted">Campaigns aren’t available on Unstream yet.</p>;
 
-  const loaded: Loaded = page;
+  const loaded = page;
   const token = session.access_token;
   const buffer = loaded.buffer;
   /** The channels Buffer has for the chosen organization that Unstream can post to. */
@@ -262,7 +260,7 @@ export function PromoteCampaignsPage() {
     try {
       const fresh = await getCampaignsPage(token, slug, organizationId);
       setPage(fresh);
-      if (fresh.available && fresh.buffer.connected) setChosenOrg(fresh.buffer.organizationId);
+      if (fresh.buffer.connected) setChosenOrg(fresh.buffer.organizationId);
     } catch (err) {
       fail(err, 'PromoteCampaignsPage.refresh', 'Couldn’t check Buffer just now. Try again.');
     } finally {
@@ -516,7 +514,6 @@ export function PromoteCampaignsPage() {
             services={draftServices}
             images={images}
             artist={loaded.artist}
-            imageCredits={loaded.imageCredits === true}
             problems={problems}
             onChange={next => setDraft({ ...draft, ...next })}
           />

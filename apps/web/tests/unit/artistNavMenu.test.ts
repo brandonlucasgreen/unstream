@@ -1,5 +1,5 @@
 // The header's artist menu (services/artistNav.ts). One artist: a menu named after them. Several:
-// one "Your artists" menu with a section per artist. Tips and Promote only when the server said so.
+// one "Your artists" menu with a section per artist. Tips only when the server said so.
 import { describe, it, expect, vi } from 'vitest';
 
 vi.mock('@sentry/react', () => ({ captureException: vi.fn() }));
@@ -21,11 +21,11 @@ const labels = {
 describe('buildArtistMenu', () => {
   it('has no menu for an account without an artist, or without an answer', () => {
     expect(buildArtistMenu(null, labels)).toBeNull();
-    expect(buildArtistMenu({ artists: [], tips: true, promote: true }, labels)).toBeNull();
+    expect(buildArtistMenu({ artists: [], tips: true }, labels)).toBeNull();
   });
 
   it("names a single artist's menu after them, with all six pages", () => {
-    const menu = buildArtistMenu({ artists: [{ name: 'Kid Lightbulbs', slug: 'kid-lightbulbs' }], tips: true, promote: true }, labels);
+    const menu = buildArtistMenu({ artists: [{ name: 'Kid Lightbulbs', slug: 'kid-lightbulbs' }], tips: true }, labels);
     expect(menu?.label).toBe('Kid Lightbulbs');
     expect(menu?.items.map(i => i.to)).toEqual([
       '/a/kid-lightbulbs',
@@ -38,18 +38,18 @@ describe('buildArtistMenu', () => {
     expect(menu?.items.every(i => i.section === undefined)).toBe(true);
   });
 
-  it('leaves out Tips and Promote unless the server opened them', () => {
-    const menu = buildArtistMenu({ artists: [{ name: 'Kid Lightbulbs', slug: 'kid-lightbulbs' }], tips: false, promote: false }, labels);
-    expect(menu?.items.map(i => i.label)).toEqual(['View page', 'Edit page', 'Analytics', 'Releases']);
+  it('leaves out Tips unless the server opened them', () => {
+    const menu = buildArtistMenu({ artists: [{ name: 'Kid Lightbulbs', slug: 'kid-lightbulbs' }], tips: false }, labels);
+    expect(menu?.items.map(i => i.label)).toEqual(['View page', 'Edit page', 'Analytics', 'Releases', 'Promote']);
   });
 
   it('adds Fan list and Manage plan, per artist, only while the plan is open', () => {
     const artists = [{ name: 'Paracosm', slug: 'paracosm' }, { name: 'xParacosm', slug: 'xparacosm' }];
-    const closed = buildArtistMenu({ artists, tips: false, promote: false, imageCredits: false, plan: false }, labels);
+    const closed = buildArtistMenu({ artists, tips: false, plan: false }, labels);
     expect(closed?.items.some(i => i.label === 'Fan list' || i.label === 'Manage plan')).toBe(false);
 
     // One plan per artist: each artist gets its own Manage plan, not one for the account.
-    const open = buildArtistMenu({ artists, tips: false, promote: false, imageCredits: false, plan: true }, labels);
+    const open = buildArtistMenu({ artists, tips: false, plan: true }, labels);
     expect(open?.items.filter(i => i.label === 'Manage plan').map(i => [i.section, i.to])).toEqual([
       ['Paracosm', '/plan/paracosm'],
       ['xParacosm', '/plan/xparacosm'],
@@ -61,11 +61,10 @@ describe('buildArtistMenu', () => {
     const menu = buildArtistMenu({
       artists: [{ name: 'Paracosm', slug: 'paracosm' }, { name: 'xParacosm', slug: 'xparacosm' }],
       tips: false,
-      promote: false,
     }, labels);
     expect(menu?.label).toBe('Your artists');
-    expect(menu?.items).toHaveLength(8);
-    expect(menu?.items.slice(0, 4).every(i => i.section === 'Paracosm')).toBe(true);
-    expect(menu?.items.slice(4).every(i => i.section === 'xParacosm')).toBe(true);
+    expect(menu?.items).toHaveLength(10);
+    expect(menu?.items.slice(0, 5).every(i => i.section === 'Paracosm')).toBe(true);
+    expect(menu?.items.slice(5).every(i => i.section === 'xParacosm')).toBe(true);
   });
 });

@@ -17,9 +17,7 @@
 //
 // ## Who it posts for
 //
-// Only an artist whose settings owner still holds the verified claim, and passes the feature
-// gate (`canUseReleaseAutopost`): while the `releaseAutopost` flag is off, that's the admin's
-// own artists and nobody else's, whatever rows exist.
+// Only an artist whose settings owner still holds the verified claim.
 //
 // ## Why it can run twice safely
 //
@@ -70,7 +68,6 @@ import {
   getAutopostArtist,
   getAutopostHistory,
   getAutopostReleases,
-  getUserEmail,
   MAX_ATTEMPTS,
   pauseAutopost,
   releaseSlot,
@@ -79,11 +76,8 @@ import {
   type AutopostSettings,
   type SlotOutcome,
 } from './release-autopost-db';
-import { canUseReleaseAutopost } from './release-autopost-access';
-import { canUseImageCredits } from './image-credits-access';
 import { BufferNotConnectedError, usableAccessToken } from './buffer-db';
 import { createPost, ensureTag, isQueueFullError, listChannelSchedules, listChannels, type ChannelSchedule } from './buffer-client';
-import { getFeatureFlag } from './feature-flags';
 import { getTipsLiveSlugs } from './tips-db';
 import { Sentry, withSentry } from '../lib/sentry';
 import { endpoint, type EndpointResult } from './http/endpoint';
@@ -137,8 +131,6 @@ interface ImageContext {
   bucket: MediaBucket;
   /** Where the artist's uploads are kept (`promoteBucketsFromEnv`). */
   uploadBuckets: PromoteBuckets;
-  /** Whether the owner has image credits (`canUseImageCredits`): {credit} and upload alt text. */
-  credits: boolean;
 }
 
 /**
@@ -152,9 +144,7 @@ async function resolveImage(imageKey: string | null, releaseId: string | null, c
   const release = releaseId ? ctx.releases.get(releaseId) ?? null : null;
   const coverOf = imageKey === 'cover' ? releaseId : imageKey.startsWith('cover:') ? imageKey.slice('cover:'.length) : null;
   const cover = coverOf ? ctx.releases.get(coverOf) ?? null : null;
-  const credit = ctx.credits
-    ? imageCredit(imageKey, { cover: cover?.artworkCredit ?? null, photo: ctx.artist.photoCredit, uploads: [...ctx.uploads.values()] })
-    : null;
+  const credit = imageCredit(imageKey, { cover: cover?.artworkCredit ?? null, photo: ctx.artist.photoCredit, uploads: [...ctx.uploads.values()] });
   const altText = imageAltText(imageKey, ctx.artist.name, release?.title ?? null);
   if (imageKey.startsWith('upload:')) {
     const upload = ctx.uploads.get(imageKey.slice('upload:'.length));
@@ -173,7 +163,7 @@ async function resolveImage(imageKey: string | null, releaseId: string | null, c
       });
       return { image: null, error: 'Image: the uploaded image is missing from storage. Upload it again in Promote.' };
     }
-    return { image: { url: found.url, width: upload.width, height: upload.height, altText: (ctx.credits && upload.altText) || altText, credit }, error: null };
+    return { image: { url: found.url, width: upload.width, height: upload.height, altText: upload.altText || altText, credit }, error: null };
   }
   const source = imageKey === 'photo' ? ctx.artist.photoUrl : cover?.artworkUrl ?? null;
   if (!source) return { image: null, error: null };
@@ -237,7 +227,6 @@ function onlyQueueFull(sent: Sent): boolean {
 }
 
 async function takesTips(slug: string): Promise<boolean> {
-  if (!(await getFeatureFlag('tipsFans'))) return false;
   return (await getTipsLiveSlugs([slug]))?.has(slug) ?? false;
 }
 
@@ -379,11 +368,9 @@ async function pushCampaignPost(
 async function sweepArtist(settings: AutopostSettings, bucket: MediaBucket, uploadBuckets: PromoteBuckets, now: Date): Promise<ArtistResult> {
   const result: ArtistResult = { artistId: settings.artistId, pushed: 0, failed: 0, unscheduled: [] };
 
-  // The claim, then the gate: both rechecked every run, never trusted from when it was set up.
+  // The claim is rechecked every run, never trusted from when it was set up.
   const artist = await getAutopostArtist(settings.artistId);
   if (!artist || artist.verifiedOwnerId !== settings.userId) return { ...result, skipped: 'owner no longer holds the verified claim' };
-  const email = await getUserEmail(settings.userId);
-  if (!(await canUseReleaseAutopost(email))) return { ...result, skipped: 'not allowed by the releaseAutopost flag' };
   // The organization is shared by autopost and every campaign; the channels are not, so an artist
   // with none ticked for autopost may still have a campaign to send.
   if (!settings.organizationId) return { ...result, skipped: 'not set up: no Buffer organization' };
@@ -448,8 +435,6 @@ async function sweepArtist(settings: AutopostSettings, bucket: MediaBucket, uplo
     uploads: new Map(uploads.map(u => [u.id, u])),
     bucket,
     uploadBuckets,
-    // Read only for an artist with something to send, so a quiet run spends no flag read on it.
-    credits: await canUseImageCredits(email),
   };
   const count = (status: Awaited<ReturnType<typeof pushSlot>>, date: string) => {
     if (status === 'pushed') result.pushed++;

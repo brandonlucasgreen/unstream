@@ -5,7 +5,6 @@ import { artistResults, artistSummarySchema, summarizeResult, type ArtistSummary
 import { findStoredArtists } from '../../functions/stored-artists';
 import { searchSources } from '../../functions/search-sources';
 import { resolveUrl } from '../../functions/resolve-url';
-import { getFeatureFlag } from '../../functions/feature-flags';
 import { getTipsLiveSlugs } from '../../functions/tips-db';
 import { attachTipsEnabled, normalizeSearchQuery, resultPageSlug, type AggregatedResult } from '../../functions/search-utils';
 
@@ -109,12 +108,11 @@ export const lookupArtists = defineTool({
       return found.filter((r) => sameName(r.name, entry.name!)).slice(0, MATCHES_PER_ENTRY);
     })).map((matches) => matches ?? []);
 
-    // Which stored artists take tips: one read for the whole list, behind the fan-facing flag,
-    // as search-sources.ts does for a page of results.
+    // Which stored artists take tips: one read for the whole list, as
+    // search-sources.ts does for a page of results.
     const storedResults = stored.flat();
-    const tipsFlagOn = await getFeatureFlag('tipsFans');
     const slugs = storedResults.map(resultPageSlug).filter((s): s is string => !!s);
-    attachTipsEnabled(storedResults, tipsFlagOn && slugs.length > 0 ? await getTipsLiveSlugs(slugs) : null, tipsFlagOn);
+    attachTipsEnabled(storedResults, await getTipsLiveSlugs(slugs));
 
     lookups.forEach((entry, i) => {
       if (stored[i].length === 0) return;

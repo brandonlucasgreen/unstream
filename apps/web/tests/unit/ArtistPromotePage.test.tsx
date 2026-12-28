@@ -25,8 +25,7 @@ vi.mock('src/services/promote', async (importOriginal) => ({
 
 import { ArtistPromotePage } from 'src/pages/ArtistPromotePage';
 
-const loaded = (over: Partial<Extract<PromotePage, { available: true }>> = {}): PromotePage => ({
-  available: true,
+const loaded = (over: Partial<PromotePage> = {}): PromotePage => ({
   artist: { name: 'Kid Lightbulbs', slug: 'kid-lightbulbs', photoUrl: null },
   saved: true,
   settings: {
@@ -40,6 +39,7 @@ const loaded = (over: Partial<Extract<PromotePage, { available: true }>> = {}): 
     title: 'Ruined Castle', slug: 'ruined-castle', releaseType: 'ep', releaseDate: '2024-12-06', datePrecision: 'day',
     sources: [{ platform: 'bandcamp', offers: [] }],
   },
+  previewCredits: { cover: null, photo: null },
   buffer: { connected: false },
   today: '2026-11-11',
   comingUp: [{
@@ -99,12 +99,6 @@ describe('ArtistPromotePage', () => {
     expect(promote.getPromotePage).toHaveBeenCalledTimes(1);
   });
 
-  it('says it isn’t available to someone the server turns away', async () => {
-    promote.getPromotePage.mockResolvedValue({ available: false });
-    renderTab();
-    expect(await screen.findByText(/isn’t available on Unstream yet/)).toBeTruthy();
-  });
-
   it('offers to connect Buffer, coming back to this page, and keeps the rest hidden until then', async () => {
     promote.getPromotePage.mockResolvedValue(loaded());
     promote.startBufferConnection.mockReturnValue(new Promise(() => {}));
@@ -155,7 +149,7 @@ describe('ArtistPromotePage', () => {
 
   // The page's own Save is below the templates; the channels need one where they're chosen.
   it('saves the channels from a Save inside “Where it posts”, and says so there', async () => {
-    const on = loaded({ buffer: connected, settings: { ...(loaded() as Extract<PromotePage, { available: true }>).settings, enabled: true, organizationId: 'org1', channelIds: ['ig'] } });
+    const on = loaded({ buffer: connected, settings: { ...(loaded() as PromotePage).settings, enabled: true, organizationId: 'org1', channelIds: ['ig'] } });
     promote.getPromotePage.mockResolvedValue(on);
     promote.savePromoteSettings.mockResolvedValue(on);
     renderTab();
@@ -240,7 +234,7 @@ describe('ArtistPromotePage', () => {
   });
 
   it('says what the switch does when it’s on', async () => {
-    const base = loaded() as Extract<PromotePage, { available: true }>;
+    const base = loaded() as PromotePage;
     promote.getPromotePage.mockResolvedValue(loaded({
       buffer: connected,
       settings: { ...base.settings, enabled: true, postTime: null, organizationId: 'org1', channelIds: ['ig'] },
@@ -256,7 +250,7 @@ describe('ArtistPromotePage', () => {
 
   // A reconnect resumes posting by itself, so someone already connected again needs Save instead.
   it('says what starts posting again after Buffer was disconnected', async () => {
-    const base = loaded() as Extract<PromotePage, { available: true }>;
+    const base = loaded() as PromotePage;
     const paused = { ...base.settings, enabled: true, organizationId: 'org1', channelIds: ['ig'], pausedReason: 'buffer_disconnected' };
     promote.getPromotePage.mockResolvedValue(loaded({ settings: paused }));
     renderTab();
@@ -279,7 +273,7 @@ describe('ArtistPromotePage', () => {
   });
 
   describe('where each post stands', () => {
-    const on = { ...(loaded() as Extract<PromotePage, { available: true }>).settings, enabled: true, organizationId: 'org1', channelIds: ['ig'] };
+    const on = { ...(loaded() as PromotePage).settings, enabled: true, organizationId: 'org1', channelIds: ['ig'] };
     const post = (over: Partial<ScheduledPost>): ScheduledPost => ({
       at: '2026-10-30T04:00:00.000Z', date: '2026-10-30', kind: 'catalogue', release: { title: 'fruit is year 3 (honeycrush)', slug: 'fruit' },
       imageUrl: null, imageOnInstagram: true, text: 'From the archives', state: { is: 'sending' }, ...over,

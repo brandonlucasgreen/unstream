@@ -25,10 +25,8 @@ vi.mock('src/services/promote', async (importOriginal) => ({
 
 import { PromoteAssetsPage } from 'src/pages/PromoteAssetsPage';
 
-const library = (count: number, max = 12, imageCredits = false): PromoteAssets => ({
-  available: true,
+const library = (count: number, max = 12): PromoteAssets => ({
   max,
-  imageCredits,
   assets: Array.from({ length: count }, (_, i) => ({
     id: `a${i}`, url: `https://img.test/${i}.jpg`, width: 1080, height: 1080, instagramOk: true, credit: null, altText: null,
   })),
@@ -94,7 +92,6 @@ describe('PromoteAssetsPage drag and drop', () => {
   });
 });
 
-// Behind the imageCredits flag: the editor follows the server's answer, never isAdmin.
 describe('PromoteAssetsPage credits and alt text', () => {
   beforeEach(() => {
     promote.getPromoteAssets.mockReset();
@@ -103,18 +100,10 @@ describe('PromoteAssetsPage credits and alt text', () => {
   });
   afterEach(cleanup);
 
-  it('offers nothing while the server says this account doesn’t have them', async () => {
+  it('opens an upload’s credit and alt text, and saves them', async () => {
     promote.getPromoteAssets.mockResolvedValue(library(1));
-    renderPage();
-    await zone();
-    expect(screen.queryByRole('button', { name: 'Add a credit and alt text' })).toBeNull();
-    expect(screen.queryByText('No credit yet')).toBeNull();
-  });
-
-  it('opens an upload’s credit and alt text for a non-admin once the server says yes, and saves them', async () => {
-    promote.getPromoteAssets.mockResolvedValue(library(1, 12, true));
-    promote.uploadPromoteAsset.mockResolvedValue(library(2, 12, true));
-    promote.savePromoteAssetDetails.mockResolvedValue(library(2, 12, true));
+    promote.uploadPromoteAsset.mockResolvedValue(library(2));
+    promote.savePromoteAssetDetails.mockResolvedValue(library(2));
     renderPage();
     drag(await zone(), 'drop', [file('a.jpg', 'image/jpeg')]);
 

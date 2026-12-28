@@ -12,18 +12,14 @@ const mocks = vi.hoisted(() => {
     getAutopostArtist: vi.fn(),
     getAutopostReleases: vi.fn(),
     getAutopostHistory: vi.fn(),
-    getUserEmail: vi.fn(),
     claimSlot: vi.fn(),
     finishSlot: vi.fn(),
     pauseAutopost: vi.fn(),
-    canUseReleaseAutopost: vi.fn(),
-    canUseImageCredits: vi.fn(),
     usableAccessToken: vi.fn(),
     listChannels: vi.fn(),
     listChannelSchedules: vi.fn(),
     ensureTag: vi.fn(),
     createPost: vi.fn(),
-    getFeatureFlag: vi.fn(),
     getTipsLiveSlugs: vi.fn(),
     storeImageFromUrl: vi.fn(),
     findStoredUpload: vi.fn(),
@@ -45,7 +41,6 @@ vi.mock('../release-autopost-db', () => ({
   getAutopostArtist: mocks.getAutopostArtist,
   getAutopostReleases: mocks.getAutopostReleases,
   getAutopostHistory: mocks.getAutopostHistory,
-  getUserEmail: mocks.getUserEmail,
   claimSlot: mocks.claimSlot,
   finishSlot: mocks.finishSlot,
   releaseSlot: mocks.releaseSlot,
@@ -66,8 +61,6 @@ vi.mock('../release-campaigns-db', async importOriginal => ({
   finishCampaignPost: mocks.finishCampaignPost,
   releaseCampaignPost: mocks.releaseCampaignPost,
 }));
-vi.mock('../release-autopost-access', () => ({ canUseReleaseAutopost: mocks.canUseReleaseAutopost }));
-vi.mock('../image-credits-access', () => ({ canUseImageCredits: mocks.canUseImageCredits }));
 vi.mock('../buffer-db', () => ({ BufferNotConnectedError: mocks.BufferNotConnectedError, usableAccessToken: mocks.usableAccessToken }));
 vi.mock('../buffer-client', async importOriginal => ({
   isQueueFullError: (await importOriginal<typeof import('../buffer-client')>()).isQueueFullError,
@@ -76,7 +69,6 @@ vi.mock('../buffer-client', async importOriginal => ({
   ensureTag: mocks.ensureTag,
   createPost: mocks.createPost,
 }));
-vi.mock('../feature-flags', () => ({ getFeatureFlag: mocks.getFeatureFlag }));
 vi.mock('../tips-db', () => ({ getTipsLiveSlugs: mocks.getTipsLiveSlugs }));
 vi.mock('../autopost-media', async importOriginal => ({
   ...(await importOriginal<typeof import('../autopost-media')>()),
@@ -147,8 +139,6 @@ describe('release-autopost-sweep', () => {
 
     mocks.getActiveAutopostSettings.mockResolvedValue([settings]);
     mocks.getAutopostArtist.mockResolvedValue({ id: 'artist-1', slug: 'kid-lightbulbs', name: 'Kid Lightbulbs', photoUrl: null, verifiedOwnerId: 'user-1' });
-    mocks.getUserEmail.mockResolvedValue('admin@example.com');
-    mocks.canUseReleaseAutopost.mockResolvedValue(true);
     mocks.getAutopostReleases.mockResolvedValue([release]);
     mocks.getAutopostHistory.mockResolvedValue([]);
     mocks.listAssets.mockResolvedValue([]);
@@ -164,7 +154,6 @@ describe('release-autopost-sweep', () => {
       { id: 'other', name: 'not ticked', service: 'threads', type: 'profile', serviceId: 'z', isDisconnected: false },
     ]);
     mocks.ensureTag.mockResolvedValue('tag-1');
-    mocks.getFeatureFlag.mockResolvedValue(false);
     mocks.storeImageFromUrl.mockResolvedValue({ url: 'https://cards.unstream.stream/autopost/abc.jpg', width: 1200, height: 1200 });
     mocks.findStoredUpload.mockImplementation(async (_buckets: unknown, u: { url: string }) => ({ status: 'ok', url: u.url }));
     mocks.createPost.mockImplementation(async (_token: string, input: { channelId: string }) => ({
@@ -423,19 +412,10 @@ describe('release-autopost-sweep', () => {
     mocks.getAutopostHistory.mockResolvedValue(['2026-10-16', '2026-10-23', '2026-10-30'].map((d, i) => ({
       at: `${d}T14:00:00.000Z`, kind: 'catalogue', releaseId: `old-${i}`, templateIndex: 0, imageKey: null, imageOnInstagram: false,
     })));
-    mocks.canUseImageCredits.mockResolvedValue(true);
     await run();
     const sent = mocks.createPost.mock.calls[0][1];
     expect(sent.assets[0].image.metadata.altText).toBe('The band on a rooftop at dusk');
     expect(sent.text).toMatch(/\n\nPhoto by Alex Kim$/);
-
-    // While the imageCredits flag keeps the owner out, neither goes: the generic alt text, no credit.
-    mocks.createPost.mockClear();
-    mocks.canUseImageCredits.mockResolvedValue(false);
-    await run();
-    const gated = mocks.createPost.mock.calls[0][1];
-    expect(gated.assets[0].image.metadata.altText).toBe('Image from Kid Lightbulbs');
-    expect(gated.text).not.toContain('Alex Kim');
   });
 
   it('pushes a due slot to every ticked channel, scheduled, tagged and with its cover', async () => {
@@ -525,17 +505,9 @@ describe('release-autopost-sweep', () => {
     expect(mocks.claimSlot).not.toHaveBeenCalled();
   });
 
-  it('posts nothing for an owner the feature gate refuses', async () => {
-    mocks.canUseReleaseAutopost.mockResolvedValue(false);
-    const summary = JSON.parse((await run()).body);
-    expect(summary.skipped).toEqual([{ artistId: 'artist-1', reason: 'not allowed by the releaseAutopost flag' }]);
-    expect(mocks.claimSlot).not.toHaveBeenCalled();
-  });
-
   it('posts nothing once the owner no longer holds the verified claim', async () => {
     mocks.getAutopostArtist.mockResolvedValue({ id: 'artist-1', slug: 'kid-lightbulbs', name: 'Kid Lightbulbs', photoUrl: null, verifiedOwnerId: 'someone-else' });
     await run();
-    expect(mocks.canUseReleaseAutopost).not.toHaveBeenCalled();
     expect(mocks.claimSlot).not.toHaveBeenCalled();
   });
 

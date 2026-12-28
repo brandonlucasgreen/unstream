@@ -79,26 +79,21 @@ export interface PromoteSchedule {
   recent: ScheduledPost[];
 }
 
-export type PromotePage =
-  | { available: false }
-  | {
-    available: true;
-    artist: { name: string; slug: string; photoUrl: string | null };
-    saved: boolean;
-    settings: PromoteSettings;
-    releaseCount: number;
-    recommendedPerWeek: number;
-    takesTips: boolean;
-    previewRelease: TemplateRelease | null;
-    /** Whether this account has image credits (the `imageCredits` flag). */
-    imageCredits?: boolean;
-    /** What the template preview fills {credit} with; null without image credits. */
-    previewCredits?: { cover: string | null; photo: string | null } | null;
-    buffer: PromoteBuffer;
-    today: string;
-    comingUp: ScheduledPost[];
-    recent: ScheduledPost[];
-  };
+export interface PromotePage {
+  artist: { name: string; slug: string; photoUrl: string | null };
+  saved: boolean;
+  settings: PromoteSettings;
+  releaseCount: number;
+  recommendedPerWeek: number;
+  takesTips: boolean;
+  previewRelease: TemplateRelease | null;
+  /** What the template preview fills {credit} with. */
+  previewCredits: { cover: string | null; photo: string | null };
+  buffer: PromoteBuffer;
+  today: string;
+  comingUp: ScheduledPost[];
+  recent: ScheduledPost[];
+}
 
 export class PromoteApiError extends Error {
   readonly status: number;
@@ -122,12 +117,6 @@ async function call<T>(token: string, url: string, options: ApiRequestOptions = 
   }
 }
 
-/** Whether this account may use Promote at all: the admin always, everyone once the releaseAutopost flag is on. */
-export async function getPromoteAvailable(token: string): Promise<boolean> {
-  const { available } = await call<{ available: boolean }>(token, '/api/artist-promote?summary=1');
-  return available;
-}
-
 export function getPromotePage(token: string, slug: string): Promise<PromotePage> {
   return call(token, `/api/artist-promote?artist=${encodeURIComponent(slug)}`);
 }
@@ -148,7 +137,7 @@ export function savePromoteSettings(token: string, slug: string, settings: Promo
  */
 export async function startBufferConnection(token: string, slug: string, tab: 'autopost' | 'campaigns' = 'autopost'): Promise<string> {
   const returnTo = `/promote/${slug}${tab === 'campaigns' ? '/campaigns' : ''}`;
-  const { authorizeUrl } = await call<{ authorizeUrl?: string; available?: boolean }>(token, '/api/me/buffer/start', {
+  const { authorizeUrl } = await call<{ authorizeUrl?: string }>(token, '/api/me/buffer/start', {
     method: 'POST',
     body: { returnTo },
   });
@@ -173,15 +162,10 @@ export interface PromoteAsset {
   altText: string | null;
 }
 
-export type PromoteAssets =
-  | { available: false }
-  | {
-    available: true;
-    max: number;
-    /** Whether this account has image credits (the `imageCredits` flag): credit and alt text per image. */
-    imageCredits?: boolean;
-    assets: PromoteAsset[];
-  };
+export interface PromoteAssets {
+  max: number;
+  assets: PromoteAsset[];
+}
 
 const assetsUrl = (slug: string) => `/api/artist-promote/assets?artist=${encodeURIComponent(slug)}`;
 
@@ -255,26 +239,21 @@ export interface SavedCampaign {
   autopost: AutopostDay[];
 }
 
-export type CampaignsPage =
-  | { available: false }
-  | {
-    available: true;
-    artist: { name: string; slug: string; photoUrl: string | null; photoCredit?: string | null };
-    /** Whether this account has image credits (the `imageCredits` flag). */
-    imageCredits?: boolean;
-    /** The artist's own date today, YYYY-MM-DD. */
-    today: string;
-    /** The Buffer connection and organization, shared with autopost; channels are per campaign. */
-    buffer: PromoteBuffer;
-    /** What a new campaign starts ticked with: autopost's channels, else every channel they have. */
-    defaultChannelIds: string[];
-    autopostOn: boolean;
-    pausedReason: string | null;
-    releases: CampaignRelease[];
-    uploads: { id: string; url: string; instagramOk: boolean; credit?: string | null }[];
-    bandcampFridays: string[];
-    campaigns: SavedCampaign[];
-  };
+export interface CampaignsPage {
+  artist: { name: string; slug: string; photoUrl: string | null; photoCredit?: string | null };
+  /** The artist's own date today, YYYY-MM-DD. */
+  today: string;
+  /** The Buffer connection and organization, shared with autopost; channels are per campaign. */
+  buffer: PromoteBuffer;
+  /** What a new campaign starts ticked with: autopost's channels, else every channel they have. */
+  defaultChannelIds: string[];
+  autopostOn: boolean;
+  pausedReason: string | null;
+  releases: CampaignRelease[];
+  uploads: { id: string; url: string; instagramOk: boolean; credit?: string | null }[];
+  bandcampFridays: string[];
+  campaigns: SavedCampaign[];
+}
 
 const campaignsUrl = (slug: string, query = '') => `/api/artist-campaigns?artist=${encodeURIComponent(slug)}${query}`;
 

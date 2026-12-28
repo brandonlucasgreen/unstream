@@ -8,7 +8,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
-  canUseImageCredits: vi.fn(),
   authenticateBearer: vi.fn(),
   resolveOwnedArtist: vi.fn(),
   verifyReleaseOwnership: vi.fn(),
@@ -56,7 +55,6 @@ vi.mock('../cache', () => ({
   cacheDeleteByArtist: mocks.cacheDeleteByArtist,
 }));
 
-vi.mock('../image-credits-access', () => ({ canUseImageCredits: mocks.canUseImageCredits }));
 
 vi.mock('../request-catalog', () => ({
   triggerCatalogNow: mocks.triggerCatalogNow,
@@ -83,7 +81,6 @@ function post(body: unknown) {
 }
 
 beforeEach(() => {
-  mocks.canUseImageCredits.mockResolvedValue(true);
   mocks.authenticateBearer.mockResolvedValue({ userId: 'u1', email: 'artist@example.com' });
   mocks.resolveOwnedArtist.mockResolvedValue({ ok: true, status: 200, artistId: 'artist-1', artistName: 'Kid Lightbulbs' });
   mocks.verifyReleaseOwnership.mockResolvedValue(true);
@@ -214,14 +211,6 @@ describe('POST — update', () => {
   it('clears the artwork credit when it’s emptied', async () => {
     await post({ action: 'update', slug: SLUG, releaseId: RELEASE_A, artworkCredit: '' });
     expect(mocks.updateArtistReleaseFields).toHaveBeenLastCalledWith('artist-1', RELEASE_A, expect.objectContaining({ artworkCredit: null }));
-  });
-
-  it('refuses an artwork credit while the imageCredits flag keeps this account out, but still saves a note', async () => {
-    mocks.canUseImageCredits.mockResolvedValue(false);
-    expect((await post({ action: 'update', slug: SLUG, releaseId: RELEASE_A, artworkCredit: 'Art by Jane' })).statusCode).toBe(403);
-    expect(mocks.updateArtistReleaseFields).not.toHaveBeenCalled();
-    await post({ action: 'update', slug: SLUG, releaseId: RELEASE_A, note: 'Recorded in a barn' });
-    expect(mocks.updateArtistReleaseFields).toHaveBeenCalledWith('artist-1', RELEASE_A, expect.objectContaining({ note: 'Recorded in a barn' }));
   });
 
   it('refuses a credit or note too long for its column', async () => {

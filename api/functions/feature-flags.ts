@@ -14,10 +14,6 @@
 // every caught error goes through reportRedisFailure() and reaches Sentry.
 
 import { getRedis, reportRedisFailure } from './redis';
-// The hash key and the "is this value on" test live in api/shared so the Deno edge functions,
-// which cannot import this module, read the same key and apply the same test (UNS-215). The
-// key is re-exported below: it is still this module's public constant.
-import { FLAGS_HASH_KEY as SHARED_FLAGS_HASH_KEY, flagIsOn } from '../shared/tips-flag';
 
 /**
  * Every flag that exists — the single source of truth.
@@ -27,22 +23,9 @@ import { FLAGS_HASH_KEY as SHARED_FLAGS_HASH_KEY, flagIsOn } from '../shared/tip
  * from the code cannot be resurrected by a stale field left in Redis, and setFeatureFlag() is
  * only ever called with a name from here.
  *
- * UNS-215: `tipsArtists` gates the artist side (starting Stripe onboarding, switching tips on)
- * and `tipsFans` gates every fan-facing surface. They are independent on purpose; the thing that
- * limits who can actually be paid is the admin approval gate, not either flag.
- *
- * `curatorPosts` gates the curator compose tool end to end: connecting a Buffer account, the
- * compose page, and the endpoints behind it. Off, a curator can neither connect nor post, and
- * the page is not reachable — which is the state it ships in.
- *
- * `releaseAutopost` gates release autopost and release campaigns end to end
- * (docs/specs/release-autopost-spec.md): every endpoint, the Promote tab, and the sweep that
- * posts. Off, only the admin account can reach any of it (`canUseReleaseAutopost`).
- *
- * `imageCredits` gates image credits and upload alt text (migration 20261201120000): the fields
- * on the Asset library, Manage Releases and the Edit page, the endpoints that write them, and
- * {credit} and alt text in what the sweep sends. Off, only the admin account gets them
- * (`canUseImageCredits`).
+ * `curatorPosts` gates the curator compose tool end to end: the compose page and the endpoints
+ * behind it. Off, a curator can't post — which is the state it ships in. Connecting a Buffer
+ * account isn't gated, since release autopost uses the same connection.
  *
  * `mbIndex` makes search read MusicBrainz from our own copy of its data (`mb_artist_index`,
  * musicbrainz-index.ts) instead of musicbrainz.org. Unlike the others it has no admin
@@ -63,7 +46,7 @@ import { FLAGS_HASH_KEY as SHARED_FLAGS_HASH_KEY, flagIsOn } from '../shared/tip
  * whole endpoint. tools-adoption.test.ts keeps this list and api/lib/tools/registry.ts in step.
  */
 export const FEATURE_FLAGS = [
-  'tipsArtists', 'tipsFans', 'curatorPosts', 'releaseAutopost', 'imageCredits', 'mbIndex', 'artistPlan',
+  'curatorPosts', 'mbIndex', 'artistPlan',
   'mcpServer',
   'mcpOff:search_artists', 'mcpOff:lookup_artists', 'mcpOff:get_artist', 'mcpOff:list_artist_releases',
   'mcpOff:get_release', 'mcpOff:resolve_link', 'mcpOff:suggest_artists', 'mcpOff:browse_artists',
@@ -76,7 +59,15 @@ export type FeatureFlag = (typeof FEATURE_FLAGS)[number];
 export type FeatureFlagMap = Record<FeatureFlag, boolean>;
 
 /** The one hash. Field = flag name, value = "on" | "off". */
-export const FLAGS_HASH_KEY = SHARED_FLAGS_HASH_KEY;
+export const FLAGS_HASH_KEY = 'feature-flags';
+
+/**
+ * Whether a raw stored value means "on": true only for the exact string "on". `raw` is whatever
+ * the hash held, including nothing.
+ */
+function flagIsOn(raw: unknown): boolean {
+  return raw === 'on';
+}
 
 /**
  * Thrown by setFeatureFlag when the value could not be written because Redis is unavailable.

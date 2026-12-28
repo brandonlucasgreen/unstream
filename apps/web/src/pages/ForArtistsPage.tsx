@@ -10,8 +10,8 @@ import { ClaimSearch, CLAIM_SEARCH_INPUT_ID } from '../components/ClaimSearch';
  * artist to.
  *
  * Every claim here has to stay true of the product, so check it when a feature changes:
- * Promote is open to every artist (`releaseAutopost`, 2026-11-05) and carries a "Beta" label
- * while it's new. Tips are open to artists (`tipsArtists`).
+ * Promote is open to every artist (since 2026-11-05) and carries a "Beta" label
+ * while it's new. Tips are open to artists.
  * There is no public iPhone app, so "mid-stream" names the Mac app and the extensions.
  */
 

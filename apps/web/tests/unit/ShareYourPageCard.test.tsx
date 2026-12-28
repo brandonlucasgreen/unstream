@@ -86,12 +86,11 @@ describe('ShareYourPageCard', () => {
     expect(nav.getArtistNav).not.toHaveBeenCalled();
   });
 
-  it('links a non-admin owner to Promote once the server says it is open', async () => {
+  it('links the owner to Promote', async () => {
     auth.value = { user: { id: 'user-1' }, session: { access_token: 'token' } };
     nav.getArtistNav.mockResolvedValue({
       artists: [{ name: 'Kid Lightbulbs', slug: 'kid-lightbulbs' }],
       tips: false,
-      promote: true,
     });
     renderCard();
     const link = await screen.findByRole('link', { name: 'Set up Promote' });
@@ -99,24 +98,11 @@ describe('ShareYourPageCard', () => {
     expect(nav.getArtistNav).toHaveBeenCalledWith('user-1', 'token');
   });
 
-  it('hides Promote when the server says it is closed', async () => {
-    auth.value = { user: { id: 'user-1' }, session: { access_token: 'token' } };
-    nav.getArtistNav.mockResolvedValue({
-      artists: [{ name: 'Kid Lightbulbs', slug: 'kid-lightbulbs' }],
-      tips: false,
-      promote: false,
-    });
-    renderCard();
-    await waitFor(() => expect(nav.getArtistNav).toHaveBeenCalled());
-    expect(screen.queryByText('Set up Promote')).toBeNull();
-  });
-
   it('hides Promote from a signed-in visitor who does not own the page', async () => {
     auth.value = { user: { id: 'user-2' }, session: { access_token: 'token' } };
     nav.getArtistNav.mockResolvedValue({
       artists: [{ name: 'Someone Else', slug: 'someone-else' }],
       tips: false,
-      promote: true,
     });
     renderCard();
     await waitFor(() => expect(nav.getArtistNav).toHaveBeenCalled());

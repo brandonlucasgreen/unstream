@@ -39,7 +39,7 @@ afterEach(cleanup);
 
 describe('Header artist menu', () => {
   it("gives a non-admin artist a menu named after them, with Tips and Promote once the server opens them", async () => {
-    state.nav = { artists: [{ name: 'Kid Lightbulbs', slug: 'kid-lightbulbs' }], tips: true, promote: true };
+    state.nav = { artists: [{ name: 'Kid Lightbulbs', slug: 'kid-lightbulbs' }], tips: true };
     render(<MemoryRouter><Header /></MemoryRouter>);
     await waitFor(() => expect(groups()).toContain('Kid Lightbulbs'));
     expect(links()).toEqual(expect.arrayContaining(['/analytics/kid-lightbulbs', '/tips/kid-lightbulbs', '/promote/kid-lightbulbs']));
@@ -48,7 +48,7 @@ describe('Header artist menu', () => {
   });
 
   it('has no artist menu for a fan', async () => {
-    state.nav = { artists: [], tips: false, promote: false };
+    state.nav = { artists: [], tips: false };
     render(<MemoryRouter><Header /></MemoryRouter>);
     await waitFor(() => expect(groups()).toEqual(['Account']));
     expect(links().some(to => to?.startsWith('/analytics/'))).toBe(false);

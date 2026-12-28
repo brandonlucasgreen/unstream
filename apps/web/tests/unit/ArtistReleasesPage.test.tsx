@@ -56,12 +56,12 @@ function renderPage() {
   );
 }
 
-function setupFetchMock(releases: unknown[], catalog?: unknown, imageCredits = false) {
+function setupFetchMock(releases: unknown[], catalog?: unknown) {
   mockFetch.mockReset();
   mockFetch.mockImplementation((url: string, init?: RequestInit) => {
     if (!init || init.method === undefined) {
       // GET
-      return Promise.resolve({ ok: true, json: async () => ({ releases, catalog, imageCredits }) });
+      return Promise.resolve({ ok: true, json: async () => ({ releases, catalog }) });
     }
     return Promise.resolve({ ok: true, json: async () => ({ success: true }) });
   });
@@ -208,16 +208,8 @@ describe('ArtistReleasesPage', () => {
     expect(urlInput.value).toBe('https://subvert.fm/a/b');
   });
 
-  // Behind the imageCredits flag: the field follows the server's answer, never isAdmin.
-  it('offers the artwork credit to a non-admin once the server says yes, and only then', async () => {
+  it('shows and edits the artwork credit', async () => {
     setupFetchMock([releaseItem({ artworkCredit: 'Cover art by Jane Doe' })]);
-    renderPage();
-    fireEvent.click(await screen.findByText('Edit / add link'));
-    expect(screen.queryByLabelText('Artwork credit')).toBeNull();
-    expect(screen.queryByText('Cover art by Jane Doe')).toBeNull();
-    cleanup();
-
-    setupFetchMock([releaseItem({ artworkCredit: 'Cover art by Jane Doe' })], undefined, true);
     renderPage();
     fireEvent.click(await screen.findByText('Edit / add link'));
     const field = screen.getByLabelText('Artwork credit') as HTMLInputElement;

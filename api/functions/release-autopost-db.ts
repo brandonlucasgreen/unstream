@@ -1,8 +1,8 @@
 // Release autopost: database reads and writes (docs/specs/release-autopost-spec.md, "Tables").
 //
 // Both tables are server-only (RLS on, no policies), so everything here runs on the service-role
-// client, and every caller has already checked the gate (canUseReleaseAutopost) and, for an
-// artist's own request, the verified claim.
+// client, and every caller has already checked the verified claim for
+// an artist's own request.
 //
 // **Reads throw rather than return empty.** An empty catalogue or an empty history would plan
 // real posts from nothing: history empty means spacing starts over and a release gets repeated.
@@ -209,16 +209,6 @@ export async function getAutopostArtist(by: string | { slug: string }): Promise<
     photoCredit: profile?.image_credit?.trim() || null,
     verifiedOwnerId: profile?.verified_at ? profile.user_id : null,
   };
-}
-
-/** The account's email, for the feature gate. Null when the user no longer exists. */
-export async function getUserEmail(userId: string): Promise<string | null> {
-  const { data, error } = await client().auth.admin.getUserById(userId);
-  if (error) {
-    if (error.status === 404) return null;
-    throw new Error(`user read failed: ${error.message}`);
-  }
-  return data.user?.email ?? null;
 }
 
 // ---------------------------------------------------------------------------------------------

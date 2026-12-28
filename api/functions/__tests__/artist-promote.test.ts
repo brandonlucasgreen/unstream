@@ -8,7 +8,6 @@ const mocks = vi.hoisted(() => {
   return {
     BufferNotConnectedError,
     resolveAccountRequest: vi.fn(),
-    canUseReleaseAutopost: vi.fn(),
     getAutopostArtist: vi.fn(),
     getAutopostSettings: vi.fn(),
     saveAutopostSettings: vi.fn(),
@@ -19,7 +18,6 @@ const mocks = vi.hoisted(() => {
     usableAccessToken: vi.fn(),
     listOrganizations: vi.fn(),
     listChannels: vi.fn(),
-    getFeatureFlag: vi.fn(),
     getTipsLiveSlugs: vi.fn(),
     sessionMissingSecondFactor: vi.fn(),
   };
@@ -34,7 +32,6 @@ vi.mock('../middleware', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../middleware')>()),
   sessionMissingSecondFactor: mocks.sessionMissingSecondFactor,
 }));
-vi.mock('../release-autopost-access', () => ({ canUseReleaseAutopost: mocks.canUseReleaseAutopost }));
 vi.mock('../release-autopost-db', async importOriginal => ({
   // The real one: what a brand-new artist starts from is part of what this endpoint answers.
   defaultAutopostSettings: (await importOriginal<typeof import('../release-autopost-db')>()).defaultAutopostSettings,
@@ -57,7 +54,6 @@ vi.mock('../buffer-client', () => ({
   listChannels: mocks.listChannels,
   listChannelPosts: mocks.listChannelPosts,
 }));
-vi.mock('../feature-flags', () => ({ getFeatureFlag: mocks.getFeatureFlag }));
 vi.mock('../tips-db', () => ({ getTipsLiveSlugs: mocks.getTipsLiveSlugs }));
 vi.mock('../../lib/sentry', () => ({ Sentry: { captureException: vi.fn(), captureMessage: vi.fn() }, withSentry: (h: unknown) => h }));
 
@@ -96,7 +92,6 @@ beforeEach(() => {
   vi.setSystemTime(new Date('2026-11-11T12:00:00Z'));
   for (const fn of Object.values(mocks)) if (typeof fn === 'function' && 'mockReset' in fn) fn.mockReset();
   mocks.resolveAccountRequest.mockResolvedValue({ key: 'user:u1', user: { userId: 'u1', email: 'admin@example.com' } });
-  mocks.canUseReleaseAutopost.mockResolvedValue(true);
   mocks.getAutopostArtist.mockResolvedValue({ id: 'a1', slug: 'kid-lightbulbs', name: 'Kid Lightbulbs', photoUrl: null, verifiedOwnerId: 'u1' });
   mocks.getAutopostSettings.mockResolvedValue(null);
   mocks.getAutopostReleases.mockResolvedValue([release]);
@@ -109,30 +104,12 @@ beforeEach(() => {
     { id: 'bsky', name: 'kid', service: 'bluesky', type: 'profile', serviceId: '1', isDisconnected: false },
     { id: 'yt', name: 'kid', service: 'youtube', type: 'channel', serviceId: '2', isDisconnected: false },
   ]);
-  mocks.getFeatureFlag.mockResolvedValue(false);
   mocks.sessionMissingSecondFactor.mockResolvedValue(false);
 });
 
 afterEach(() => vi.useRealTimers());
 
 describe('who gets in', () => {
-  it('says nothing to an account the feature gate refuses', async () => {
-    mocks.canUseReleaseAutopost.mockResolvedValue(false);
-    expect(json(await call('GET'))).toEqual({ available: false });
-    expect(mocks.getAutopostArtist).not.toHaveBeenCalled();
-  });
-
-  it('answers the /my-artists button with the gate alone, for any account it admits', async () => {
-    mocks.canUseReleaseAutopost.mockResolvedValue(true);
-    const res = await handler({ httpMethod: 'GET', headers: { authorization: 'Bearer t' }, queryStringParameters: { summary: '1' }, body: null } as never) as Res;
-    expect(json(res)).toEqual({ available: true });
-    expect(mocks.getAutopostArtist).not.toHaveBeenCalled();
-
-    mocks.canUseReleaseAutopost.mockResolvedValue(false);
-    const refused = await handler({ httpMethod: 'GET', headers: { authorization: 'Bearer t' }, queryStringParameters: { summary: '1' }, body: null } as never) as Res;
-    expect(json(refused)).toEqual({ available: false });
-  });
-
   it('refuses anyone but the artist’s verified owner', async () => {
     mocks.getAutopostArtist.mockResolvedValue({ id: 'a1', slug: 'kid-lightbulbs', name: 'Kid Lightbulbs', photoUrl: null, verifiedOwnerId: 'someone-else' });
     expect((await call('GET')).statusCode).toBe(403);
@@ -173,12 +150,10 @@ describe('GET', () => {
     });
   });
 
-  it('offers credits, and previews them, only once the imageCredits flag lets the account in', async () => {
-    const gated = json(await call('GET'));
-    expect(gated).toMatchObject({ imageCredits: false, previewCredits: null });
-    mocks.getFeatureFlag.mockImplementation(async (name: string) => name === 'imageCredits');
-    const open = json(await call('GET'));
-    expect(open).toMatchObject({ imageCredits: true, previewCredits: { cover: null } });
+  it('sends the credits the template preview uses', async () => {
+    mocks.getAutopostReleases.mockResolvedValue([{ ...release, artworkCredit: 'Cover art by Jane Doe' }]);
+    mocks.getAutopostArtist.mockResolvedValue({ id: 'a1', slug: 'kid-lightbulbs', name: 'Kid Lightbulbs', photoUrl: null, photoCredit: 'Photo by Sam Lee', verifiedOwnerId: 'u1' });
+    expect(json(await call('GET'))).toMatchObject({ previewCredits: { cover: 'Cover art by Jane Doe', photo: 'Photo by Sam Lee' } });
   });
 
   it('marks which channels autopost can write for', async () => {

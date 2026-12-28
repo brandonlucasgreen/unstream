@@ -64,7 +64,7 @@ describe('admin-flags', () => {
   it('is admin-only', async () => {
     mocks.authenticateAdmin.mockResolvedValue(null);
     expect((await get()).statusCode).toBe(401);
-    expect((await post({ flag: 'tipsArtists', enabled: true })).statusCode).toBe(401);
+    expect((await post({ flag: 'curatorPosts', enabled: true })).statusCode).toBe(401);
     // An unauthenticated caller never reaches the store.
     expect(mocks.hgetall).not.toHaveBeenCalled();
     expect(mocks.hset).not.toHaveBeenCalled();
@@ -77,25 +77,24 @@ describe('admin-flags', () => {
     expect(mocks.authenticateAdmin).not.toHaveBeenCalled();
   });
 
-  it('GET on an empty hash reports both flags off', async () => {
+  it('GET on an empty hash reports every flag off', async () => {
     const response = await get();
     expect(response.statusCode).toBe(200);
     expect(flagsOf(response)).toEqual(flagMap());
   });
 
   it('GET reports only the flag whose field is "on"', async () => {
-    mocks.hash.set('tipsArtists', 'on');
-    expect(flagsOf(await get())).toEqual(flagMap('tipsArtists'));
+    mocks.hash.set('curatorPosts', 'on');
+    expect(flagsOf(await get())).toEqual(flagMap('curatorPosts'));
   });
 
-  it('GET ignores a hash field that is not a known flag, including the retired "tips" one', async () => {
-    mocks.hash.set('tipsArtists', 'on');
+  it('GET ignores a hash field that is not a known flag, including retired ones', async () => {
+    mocks.hash.set('curatorPosts', 'on');
     mocks.hash.set('tipsV2', 'on');
-    // UNS-215 dropped the single `tips` flag and the dead `emailChange` one. Their old fields
-    // stay in Redis and no reader knows them: nothing in the response comes from either.
-    mocks.hash.set('tips', 'on');
+    // Retired flags' fields stay in Redis and no reader knows them.
+    mocks.hash.set('tipsFans', 'on');
     mocks.hash.set('emailChange', 'on');
-    expect(flagsOf(await get())).toEqual(flagMap('tipsArtists'));
+    expect(flagsOf(await get())).toEqual(flagMap('curatorPosts'));
   });
 
   it('GET still succeeds, all off, when Redis throws', async () => {
@@ -109,19 +108,19 @@ describe('admin-flags', () => {
   it('POST rejects a flag that is not in the registry', async () => {
     const response = await post({ flag: 'tipsV2', enabled: true });
     expect(response.statusCode).toBe(400);
-    expect(errorOf(response)).toContain('tips');
+    expect(errorOf(response)).toContain('flag must be one of');
     expect(mocks.hset).not.toHaveBeenCalled();
   });
 
   it('POST rejects a name that was once a flag', async () => {
     // The retired names are gone from the registry, so they are client bugs like any other.
-    expect((await post({ flag: 'tips', enabled: true })).statusCode).toBe(400);
+    expect((await post({ flag: 'tipsArtists', enabled: true })).statusCode).toBe(400);
     expect((await post({ flag: 'emailChange', enabled: true })).statusCode).toBe(400);
-    expect(errorOf(await post({ flag: 'emailChange', enabled: true }))).toContain('tipsArtists');
+    expect(errorOf(await post({ flag: 'emailChange', enabled: true }))).toContain('curatorPosts');
     expect(mocks.hset).not.toHaveBeenCalled();
   });
 
-  it.each([[{}], [{ flag: 'tipsArtists' }], [{ flag: 'tipsFans', enabled: 'true' }], [{ flag: 7, enabled: true }]])(
+  it.each([[{}], [{ flag: 'curatorPosts' }], [{ flag: 'artistPlan', enabled: 'true' }], [{ flag: 7, enabled: true }]])(
     'POST rejects %j',
     async (body) => {
       expect((await post(body)).statusCode).toBe(400);
@@ -130,23 +129,23 @@ describe('admin-flags', () => {
   );
 
   it('POST writes exactly one field and value, and returns the updated map', async () => {
-    const response = await post({ flag: 'tipsArtists', enabled: true });
+    const response = await post({ flag: 'curatorPosts', enabled: true });
     expect(response.statusCode).toBe(200);
-    expect(mocks.hset).toHaveBeenCalledWith('feature-flags', { tipsArtists: 'on' });
-    expect([...mocks.hash.entries()]).toEqual([['tipsArtists', 'on']]);
-    expect(flagsOf(response)).toEqual(flagMap('tipsArtists'));
+    expect(mocks.hset).toHaveBeenCalledWith('feature-flags', { curatorPosts: 'on' });
+    expect([...mocks.hash.entries()]).toEqual([['curatorPosts', 'on']]);
+    expect(flagsOf(response)).toEqual(flagMap('curatorPosts'));
   });
 
   it('POST switching a flag off writes "off" and returns it off', async () => {
-    mocks.hash.set('tipsFans', 'on');
-    const response = await post({ flag: 'tipsFans', enabled: false });
-    expect(mocks.hset).toHaveBeenCalledWith('feature-flags', { tipsFans: 'off' });
+    mocks.hash.set('artistPlan', 'on');
+    const response = await post({ flag: 'artistPlan', enabled: false });
+    expect(mocks.hset).toHaveBeenCalledWith('feature-flags', { artistPlan: 'off' });
     expect(flagsOf(response)).toEqual(flagMap());
   });
 
   it('POST returns 503, changing nothing, when Redis is unavailable', async () => {
     mocks.getRedis.mockReturnValue(null);
-    const response = await post({ flag: 'tipsArtists', enabled: true });
+    const response = await post({ flag: 'curatorPosts', enabled: true });
     expect(response.statusCode).toBe(503);
     expect(errorOf(response)).toEqual(expect.any(String));
     expect(mocks.hset).not.toHaveBeenCalled();
@@ -154,7 +153,7 @@ describe('admin-flags', () => {
 
   it('POST returns 503 when the write itself fails', async () => {
     mocks.hset.mockRejectedValue(new Error('ECONNRESET'));
-    const response = await post({ flag: 'tipsArtists', enabled: true });
+    const response = await post({ flag: 'curatorPosts', enabled: true });
     expect(response.statusCode).toBe(503);
     expect(mocks.hash.size).toBe(0);
     expect(mocks.reportRedisFailure).toHaveBeenCalled();

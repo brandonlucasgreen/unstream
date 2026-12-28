@@ -8,7 +8,6 @@ const mocks = vi.hoisted(() => ({
   searchSources: vi.fn(),
   findStoredArtists: vi.fn(),
   resolveUrl: vi.fn(),
-  getFeatureFlag: vi.fn(),
   tipEligibility: vi.fn(),
   getTipsLiveSlugs: vi.fn(),
   artistPage: vi.fn(),
@@ -18,7 +17,6 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../search-sources', () => ({ searchSources: mocks.searchSources }));
 vi.mock('../stored-artists', () => ({ findStoredArtists: mocks.findStoredArtists }));
 vi.mock('../resolve-url', () => ({ resolveUrl: mocks.resolveUrl }));
-vi.mock('../feature-flags', () => ({ getFeatureFlag: mocks.getFeatureFlag }));
 vi.mock('../tips-db', () => ({ tipEligibility: mocks.tipEligibility, getTipsLiveSlugs: mocks.getTipsLiveSlugs }));
 vi.mock('../artist-page', () => ({ artistPage: mocks.artistPage }));
 vi.mock('../public-saved-artists', () => ({ publicSavedArtists: mocks.publicSavedArtists }));
@@ -52,7 +50,6 @@ const searchAnswer = (results: AggregatedResult[]) => ({ status: 200, body: { qu
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.getFeatureFlag.mockResolvedValue(true);
   mocks.getTipsLiveSlugs.mockResolvedValue(new Set());
   mocks.findStoredArtists.mockResolvedValue([]);
 });
@@ -179,14 +176,14 @@ describe('lookup_artists', () => {
     expect(outcome.ok && outcome.data.results.every((r) => r.status === 'unreadable_link')).toBe(true);
   });
 
-  it('marks stored artists who take tips, behind the fan-facing tips flag', async () => {
-    mocks.findStoredArtists.mockResolvedValue([card('Tipped', { claimedSlug: 'tipped', matchConfidence: 'claimed' })]);
+  it('marks stored artists who take tips', async () => {
+    mocks.findStoredArtists.mockImplementation(async () => [card('Tipped', { claimedSlug: 'tipped', matchConfidence: 'claimed' })]);
     mocks.getTipsLiveSlugs.mockResolvedValue(new Set(['tipped']));
 
     const on = await lookupArtists.handler({ artists: ['Tipped'] }, call);
     expect(on.ok && on.data.results[0].matches[0].takesTips).toBe(true);
 
-    mocks.getFeatureFlag.mockResolvedValue(false);
+    mocks.getTipsLiveSlugs.mockResolvedValue(new Set());
     const off = await lookupArtists.handler({ artists: ['Tipped'] }, call);
     expect(off.ok && off.data.results[0].matches[0].takesTips).toBe(false);
   });
@@ -269,14 +266,6 @@ describe('get_tip_link', () => {
     mocks.tipEligibility.mockResolvedValue({ ok: false, status: 409, reason: "Kid Lightbulbs isn't taking tips yet" });
     const outcome = await getTipLink.handler({ slug: 'kid-lightbulbs' }, call);
     expect(outcome).toEqual({ ok: false, message: expect.stringMatching(/^Kid Lightbulbs isn't taking tips yet\./) });
-  });
-
-  it('asks nothing of Stripe or the database while the fan-facing tips flag is off', async () => {
-    mocks.getFeatureFlag.mockResolvedValue(false);
-    const outcome = await getTipLink.handler({ slug: 'kid-lightbulbs' }, call);
-    expect(outcome.ok).toBe(false);
-    expect(mocks.getFeatureFlag).toHaveBeenCalledWith('tipsFans');
-    expect(mocks.tipEligibility).not.toHaveBeenCalled();
   });
 });
 

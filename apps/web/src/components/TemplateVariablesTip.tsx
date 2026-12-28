@@ -20,20 +20,17 @@ const ROWS: { variable: TemplateVariable; says: string }[] = [
   { variable: 'credit', says: 'Who made the post’s image, from its credit' },
 ];
 
-export function TemplateVariablesTip({ example, imageCredits, supportPosts = false }: {
+export function TemplateVariablesTip({ example, supportPosts = false }: {
   /** What each fact says for one release, shown beside it; null when there's no release to show. */
   example: TemplateVars | null;
-  /** Whether {credit} is offered: the `imageCredits` flag, answered by the server. */
-  imageCredits: boolean;
   /** Autopost's "Ways to support you" posts, which aren't about a release, can use fewer. */
   supportPosts?: boolean;
 }) {
-  const rows = ROWS.filter(row => imageCredits || row.variable !== 'credit');
   return (
     <details open className="rounded-lg border border-border bg-bg-secondary/40 px-3 py-2 text-xs">
       <summary className="cursor-pointer font-medium text-text-primary">Facts your posts can use</summary>
       <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
-        {rows.map(({ variable, says }) => {
+        {ROWS.map(({ variable, says }) => {
           const value = example?.[variable];
           return (
             <div key={variable} className="contents">
@@ -48,13 +45,13 @@ export function TemplateVariablesTip({ example, imageCredits, supportPosts = fal
       </dl>
       <p className="mt-2 text-text-muted">
         Put anything that might be missing in square brackets, and it’s left out when it is:{' '}
-        <code>{'{title}[, from {year}]'}</code> works for a release with no date.
-        {imageCredits && <> <code>{'{credit}'}</code> always goes in brackets, since most images have no credit.</>}
+        <code>{'{title}[, from {year}]'}</code> works for a release with no date.{' '}
+        <code>{'{credit}'}</code> always goes in brackets, since most images have no credit.
       </p>
       {supportPosts && (
         <p className="mt-1 text-text-muted">
-          “Ways to support you” posts aren’t about a release, so they can use only <code>{'{name}'}</code> and{' '}
-          <code>{'{link}'}</code>{imageCredits && <> and <code>{'{credit}'}</code></>}.
+          “Ways to support you” posts aren’t about a release, so they can use only <code>{'{name}'}</code>,{' '}
+          <code>{'{link}'}</code> and <code>{'{credit}'}</code>.
         </p>
       )}
     </details>

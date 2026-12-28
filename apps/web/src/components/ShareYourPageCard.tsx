@@ -24,7 +24,7 @@ interface ShareYourPageCardProps {
  *
  * Everything here is public — the page's own address and a code for it — so it doesn't matter who
  * is looking. Only the Promote link is the owner's: it shows when the cached artist menu lists this
- * artist and says Promote is open (the server decides that, never `isAdmin`).
+ * artist.
  */
 export function ShareYourPageCard({ slug, artistName }: ShareYourPageCardProps) {
   const { user, session } = useAuth();
@@ -41,7 +41,7 @@ export function ShareYourPageCard({ slug, artistName }: ShareYourPageCardProps) 
     let cancelled = false;
     getArtistNav(userId, accessToken).then(nav => {
       if (cancelled || !nav) return;
-      setShowPromote(nav.promote && nav.artists.some(a => a.slug === slug));
+      setShowPromote(nav.artists.some(a => a.slug === slug));
     });
     return () => { cancelled = true; };
   }, [userId, accessToken, slug]);

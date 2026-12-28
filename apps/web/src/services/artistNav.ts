@@ -2,8 +2,8 @@ import * as Sentry from '@sentry/react';
 import type { NavGroup, NavItem } from '../components/MobileNav';
 
 // What the header's artist menu shows (GET /api/me/artist-nav): the artists this account has a
-// verified claim on, and whether Tips and Promote are open to it. Only the server reads feature
-// flags, so the menu asks rather than guessing from `isAdmin`.
+// verified claim on, and whether Tips and the artist plan are open to it. Only the server
+// knows that, so the menu asks rather than guessing from `isAdmin`.
 //
 // **Asked once per browser session.** Every page renders its own <Header>, so asking on mount
 // would be a request (and a metered rate-limit command) per navigation for every signed-in person
@@ -14,12 +14,6 @@ import type { NavGroup, NavItem } from '../components/MobileNav';
 export interface ArtistNav {
   artists: Array<{ name: string; slug: string }>;
   tips: boolean;
-  promote: boolean;
-  /**
-   * Not a menu item: whether this account has image credits (the `imageCredits` flag), read by
-   * the Edit page to offer a photo credit.
-   */
-  imageCredits: boolean;
   /**
    * Whether the artist plan is open to this account (the `artistPlan` flag, the admin always):
    * Fan list and Manage plan in the menu, and Edit page's tabs for tracked links and the domain.
@@ -36,8 +30,7 @@ function readStored(userId: string): ArtistNav | null {
     const raw = sessionStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
     const stored = JSON.parse(raw) as { userId?: string; nav?: ArtistNav };
-    // An answer stored before `imageCredits` existed is asked again rather than read as "no".
-    return stored.userId === userId && stored.nav && Array.isArray(stored.nav.artists) && typeof stored.nav.imageCredits === 'boolean'
+    return stored.userId === userId && stored.nav && Array.isArray(stored.nav.artists)
       ? stored.nav
       : null;
   } catch {
@@ -129,7 +122,7 @@ export function buildArtistMenu(nav: ArtistNav | null, labels: ArtistMenuLabels)
       { to: `/analytics/${s}`, label: labels.analytics, section },
       { to: `/releases/${s}`, label: labels.releases, section },
       ...(nav.tips ? [{ to: `/tips/${s}`, label: labels.tips, section }] : []),
-      ...(nav.promote ? [{ to: `/promote/${s}`, label: labels.promote, section }] : []),
+      { to: `/promote/${s}`, label: labels.promote, section },
       ...(nav.plan
         ? [
             { to: `/fans/${s}`, label: labels.fans, section },

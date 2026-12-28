@@ -10,7 +10,6 @@
 import { createHash } from 'node:crypto';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-const getFeatureFlag = vi.fn();
 const resolveAccountRequest = vi.fn();
 const sessionMissingSecondFactor = vi.fn();
 const getBufferConnection = vi.fn();
@@ -25,7 +24,6 @@ const redisGet = vi.fn();
 const redisSet = vi.fn();
 const redisDel = vi.fn();
 
-vi.mock('../feature-flags', () => ({ getFeatureFlag: (...a: unknown[]) => getFeatureFlag(...a) }));
 
 vi.mock('../ratelimit', () => ({
   resolveAccountRequest: (...a: unknown[]) => resolveAccountRequest(...a),
@@ -109,7 +107,6 @@ beforeEach(() => {
   vi.stubEnv('ADMIN_EMAIL', 'admin@example.com');
   vi.stubEnv('BUFFER_CLIENT_ID', 'client');
   vi.stubEnv('BUFFER_CLIENT_SECRET', 'secret');
-  getFeatureFlag.mockResolvedValue(false);
   sessionMissingSecondFactor.mockResolvedValue(false);
   getBufferConnection.mockResolvedValue(null);
   listOrganizations.mockResolvedValue([{ id: 'org_mine', name: 'Cult of Lightbulbs' }, { id: 'org_work', name: 'Buffer' }]);
@@ -135,31 +132,13 @@ describe('the gate', () => {
     expect(redisSet).not.toHaveBeenCalled();
   });
 
-  it('reports itself unavailable to a curator while the flag is off', async () => {
-    asUser('curator@example.com');
-    expect(JSON.parse((await call('GET', '')).body)).toEqual({ available: false });
-    expect(getBufferConnection).not.toHaveBeenCalled();
-  });
-
-  it('opens to every signed-in curator once the flag is on', async () => {
-    getFeatureFlag.mockResolvedValue(true);
-    asUser('curator@example.com');
-    expect(JSON.parse((await call('GET', '')).body)).toEqual({ available: true, connected: false });
-  });
-
-  it('lets the admin account connect while the flag is off', async () => {
-    asUser('Admin@Example.com');
+  it('lets any signed-in account connect', async () => {
+    asUser('artist@example.com');
     expect(JSON.parse((await call('GET', '')).body)).toEqual({ available: true, connected: false });
 
     const start = JSON.parse((await call('POST', '/start')).body);
     expect(start.authorizeUrl).toMatch(/^https:\/\/auth\.buffer\.com\//);
     expect(redisSet).toHaveBeenCalledOnce();
-  });
-
-  it('refuses /start to a curator while the flag is off, so no state is minted', async () => {
-    asUser('curator@example.com');
-    expect(JSON.parse((await call('POST', '/start')).body)).toEqual({ available: false });
-    expect(redisSet).not.toHaveBeenCalled();
   });
 
   // The admin's round trip through Buffer has to land, or connecting could never be tested.
@@ -238,12 +217,6 @@ describe('the gate', () => {
     expect(redisSet).not.toHaveBeenCalled();
   });
 
-  it('lets in an account that release autopost allows, even with curator posts off', async () => {
-    getFeatureFlag.mockImplementation(async (flag: string) => flag === 'releaseAutopost');
-    asUser('artist@example.com');
-    expect(JSON.parse((await call('GET', '')).body)).toEqual({ available: true, connected: false });
-  });
-
   // The callback carries no sign-in, so the cookie /start set is all that says the person who
   // approved at Buffer is the person who pressed Connect. Without it, a signed-in attacker could
   // send their own flow's Buffer address to someone else and receive that person's Buffer account.
@@ -301,7 +274,6 @@ describe('the organization', () => {
     getBufferConnection.mockResolvedValue({ organizationId, selectedChannelIds, refreshCounter: 0 });
 
   beforeEach(() => {
-    getFeatureFlag.mockResolvedValue(true);
     asUser('curator@example.com');
   });
 
@@ -345,7 +317,6 @@ describe('the organization', () => {
 
 describe('the channels', () => {
   beforeEach(() => {
-    getFeatureFlag.mockResolvedValue(true);
     asUser('curator@example.com');
     getBufferConnection.mockResolvedValue({ organizationId: 'org_mine', selectedChannelIds: ['ig_2', 'fb_old'], refreshCounter: 0 });
   });

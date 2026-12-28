@@ -7,7 +7,7 @@
 // Two different questions, kept apart on purpose:
 //   artistPlanOpenTo(email)  may this account see the plan at all (buy it, and have the free limits
 //                            applied to it). The `artistPlan` flag, with the admin always admitted,
-//                            like releaseAutopost. Off, nothing changes for anyone else.
+//                            like curatorPosts. Off, nothing changes for anyone else.
 //   hasArtistPlan(artistId)  is this artist on the plan right now: a paid subscription in this
 //                            Stripe mode. Only an account the gate admits can start one.
 
