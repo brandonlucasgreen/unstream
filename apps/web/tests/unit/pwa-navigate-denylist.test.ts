@@ -10,7 +10,6 @@ describe('service worker navigate fallback', () => {
   it.each([
     // Buffer's OAuth redirect: the shell rendered "Page not found" and the code was never redeemed.
     '/api/me/buffer/callback',
-    '/api/curator/preview',
     '/a/kid-lightbulbs',
     '/a/kid-lightbulbs/some-release',
     '/artist/kid-lightbulbs',
@@ -24,7 +23,7 @@ describe('service worker navigate fallback', () => {
     expect(passesThrough(path)).toBe(true);
   });
 
-  it.each(['/', '/curator/new', '/my-collection', '/my-saved-artists', '/settings', '/my-artists', '/claim/kid-lightbulbs'])(
+  it.each(['/', '/my-collection', '/my-saved-artists', '/settings', '/my-artists', '/claim/kid-lightbulbs'])(
     'serves the app shell for %s',
     path => {
       expect(passesThrough(path)).toBe(false);

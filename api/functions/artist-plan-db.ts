@@ -7,7 +7,7 @@
 // Two different questions, kept apart on purpose:
 //   artistPlanOpenTo(email)  may this account see the plan at all (buy it, and have the free limits
 //                            applied to it). The `artistPlan` flag, with the admin always admitted,
-//                            like curatorPosts. Off, nothing changes for anyone else.
+//                            as is usual for a flag. Off, nothing changes for anyone else.
 //   artistPlanTier(artistId) which plan this artist is on right now: a paid subscription in this
 //                            Stripe mode, or everything for free on the admin's own artists. Ask it
 //                            through hasArtistPlan (any plan) or hasFanList (`fans` only).

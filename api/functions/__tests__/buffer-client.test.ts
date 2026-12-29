@@ -8,9 +8,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   BufferError,
-  addPostToContentItem,
   bufferGraphQL,
-  createContentItem,
   createPost,
   ensureTag,
   isQueueFullError,
@@ -18,7 +16,7 @@ import {
   listChannels,
 } from '../buffer-client';
 
-/** Each curator posts from their own token, so every call carries one explicitly. */
+/** Each artist posts from their own token, so every call carries one explicitly. */
 const TOKEN = 'buffer-token';
 
 const fetchMock = vi.fn();
@@ -84,14 +82,14 @@ describe('bufferGraphQL', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  // One Lambda process serves concurrent requests from different curators, so a token must
+  // One Lambda process serves concurrent requests from different artists, so a token must
   // never be ambient.
   it('uses the token it was given, never one lying around in the environment', async () => {
-    process.env.BUFFER_CURATOR_ACCESS_TOKEN = 'someone-elses-token';
+    process.env.BUFFER_ACCESS_TOKEN = 'someone-elses-token';
     fetchMock.mockResolvedValue(ok({ x: 1 }));
-    await bufferGraphQL('this-curators-token', 'query { x }');
-    expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe('Bearer this-curators-token');
-    delete process.env.BUFFER_CURATOR_ACCESS_TOKEN;
+    await bufferGraphQL('this-artists-token', 'query { x }');
+    expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe('Bearer this-artists-token');
+    delete process.env.BUFFER_ACCESS_TOKEN;
   });
 });
 
@@ -117,17 +115,17 @@ describe('ensureTag', () => {
     ok({ tagsV2: { pageInfo: { hasNextPage, endCursor }, edges: edges.map(node => ({ node })) } });
 
   it('returns the id of an existing tag without creating one', async () => {
-    fetchMock.mockResolvedValueOnce(page([{ id: 'tag_1', name: 'unstream: curator' }]));
-    await expect(ensureTag(TOKEN, 'org_1', 'unstream: curator', '#FF702C')).resolves.toBe('tag_1');
+    fetchMock.mockResolvedValueOnce(page([{ id: 'tag_1', name: 'unstream: autopost' }]));
+    await expect(ensureTag(TOKEN, 'org_1', 'unstream: autopost', '#FF702C')).resolves.toBe('tag_1');
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it('pages through until it finds the tag', async () => {
     fetchMock
       .mockResolvedValueOnce(page([{ id: 'tag_a', name: 'something else' }], true, 'cursor_1'))
-      .mockResolvedValueOnce(page([{ id: 'tag_b', name: 'unstream: curator' }]));
+      .mockResolvedValueOnce(page([{ id: 'tag_b', name: 'unstream: autopost' }]));
 
-    await expect(ensureTag(TOKEN, 'org_1', 'unstream: curator', '#FF702C')).resolves.toBe('tag_b');
+    await expect(ensureTag(TOKEN, 'org_1', 'unstream: autopost', '#FF702C')).resolves.toBe('tag_b');
     expect(JSON.parse(fetchMock.mock.calls[1][1].body).variables.after).toBe('cursor_1');
   });
 
@@ -135,10 +133,10 @@ describe('ensureTag', () => {
   // of analytics under one name.
   it('does not match a tag whose name merely contains the wanted one', async () => {
     fetchMock
-      .mockResolvedValueOnce(page([{ id: 'tag_x', name: 'unstream: curator posts' }]))
+      .mockResolvedValueOnce(page([{ id: 'tag_x', name: 'unstream: autopost posts' }]))
       .mockResolvedValueOnce(ok({ createTag: { tag: { id: 'tag_new' } } }));
 
-    await expect(ensureTag(TOKEN, 'org_1', 'unstream: curator', '#FF702C')).resolves.toBe('tag_new');
+    await expect(ensureTag(TOKEN, 'org_1', 'unstream: autopost', '#FF702C')).resolves.toBe('tag_new');
   });
 
   it('creates the tag when the organization has none by that name', async () => {
@@ -146,10 +144,10 @@ describe('ensureTag', () => {
       .mockResolvedValueOnce(page([]))
       .mockResolvedValueOnce(ok({ createTag: { tag: { id: 'tag_new' } } }));
 
-    await expect(ensureTag(TOKEN, 'org_1', 'unstream: curator', '#FF702C')).resolves.toBe('tag_new');
+    await expect(ensureTag(TOKEN, 'org_1', 'unstream: autopost', '#FF702C')).resolves.toBe('tag_new');
     expect(JSON.parse(fetchMock.mock.calls[1][1].body).variables.input).toEqual({
       organizationId: 'org_1',
-      tag: { name: 'unstream: curator', color: '#FF702C' },
+      tag: { name: 'unstream: autopost', color: '#FF702C' },
     });
   });
 
@@ -158,7 +156,7 @@ describe('ensureTag', () => {
       .mockResolvedValueOnce(page([]))
       .mockResolvedValueOnce(ok({ createTag: { message: 'Tag limit reached' } }));
 
-    await expect(ensureTag(TOKEN, 'org_1', 'unstream: curator', '#FF702C')).rejects.toThrow('Tag limit reached');
+    await expect(ensureTag(TOKEN, 'org_1', 'unstream: autopost', '#FF702C')).rejects.toThrow('Tag limit reached');
   });
 });
 
@@ -212,58 +210,6 @@ describe('createPost', () => {
       created: [],
       errors: [{ channelId: 'chan_ig', message: 'Invalid user tag' }],
     });
-  });
-});
-
-describe('createContentItem', () => {
-  it('returns the item id alongside the posts it created', async () => {
-    fetchMock.mockResolvedValue(ok({
-      createContentItem: {
-        content: { id: 'item_1', body: { posts: [{ id: 'post_fb', status: 'draft', channelId: 'chan_fb' }] } },
-      },
-    }));
-
-    await expect(createContentItem(TOKEN, 'org_1', 'Tonight', ['tag_1'], [{ channelId: 'chan_fb' }])).resolves.toEqual({
-      created: [{ id: 'post_fb', status: 'draft', channelId: 'chan_fb' }],
-      errors: [],
-      contentItemId: 'item_1',
-    });
-  });
-
-  it('surfaces per-variant errors on failure', async () => {
-    fetchMock.mockResolvedValue(ok({
-      createContentItem: { message: 'Could not create', errors: [{ channelId: 'chan_ig', message: 'Caption too long' }] },
-    }));
-
-    const result = await createContentItem(TOKEN, 'org_1', 'Tonight', ['tag_1'], []);
-    expect(result.contentItemId).toBeUndefined();
-    expect(result.errors).toEqual([{ channelId: 'chan_ig', message: 'Caption too long' }]);
-  });
-
-  it('falls back to the top-level message when no per-variant error is given', async () => {
-    fetchMock.mockResolvedValue(ok({ createContentItem: { message: 'Could not create', errors: [] } }));
-
-    const result = await createContentItem(TOKEN, 'org_1', 'Tonight', ['tag_1'], []);
-    expect(result.errors).toEqual([{ message: 'Could not create' }]);
-  });
-});
-
-describe('addPostToContentItem', () => {
-  it('returns null when the post joins the item', async () => {
-    fetchMock.mockResolvedValue(ok({ addPostToContentItem: { post: { id: 'post_ig' } } }));
-    await expect(addPostToContentItem(TOKEN, 'item_1', 'post_ig')).resolves.toBeNull();
-  });
-
-  it('returns the message when Buffer refuses', async () => {
-    fetchMock.mockResolvedValue(ok({ addPostToContentItem: { message: 'Item is full' } }));
-    await expect(addPostToContentItem(TOKEN, 'item_1', 'post_ig')).resolves.toBe('Item is full');
-  });
-
-  // Only the grouping is at stake, so a network failure here must not reject and take down a
-  // send whose posts already exist.
-  it('swallows a thrown error into a message', async () => {
-    fetchMock.mockRejectedValue(new Error('socket hang up'));
-    await expect(addPostToContentItem(TOKEN, 'item_1', 'post_ig')).resolves.toBe('socket hang up');
   });
 });
 

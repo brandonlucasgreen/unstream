@@ -1,21 +1,21 @@
-// Buffer's GraphQL API, for curator posts (docs/specs/curator-posts-spec.md).
+// Buffer's GraphQL API, for release autopost (docs/specs/release-autopost-spec.md).
 //
 // Plain fetch rather than a package, like api/functions/stripe.ts: every call is one POST to one
 // fixed host, and going through fetch keeps it behind the SSRF allowlist (api.buffer.com is in
 // ALLOWED_OUTBOUND_HOSTNAMES). Because the host is fixed and never comes from a request, a
 // database row or scraped markup, safeFetch isn't needed.
 //
-// This is transport only. Captions, handles, tags and length rules belong to curator-posts.ts,
+// This is transport only. What a post says and when it goes belong to release autopost's own files,
 // so this file never has an opinion about what a post says.
 //
-// **Every call takes the access token explicitly.** Each curator posts from their own Buffer
+// **Every call takes the access token explicitly.** Each artist posts from their own Buffer
 // account, so there is no ambient "the" token to read from the environment — and a Lambda serves
-// concurrent requests from one process, where anything ambient would leak between curators.
+// concurrent requests from one process, where anything ambient would leak between artists.
 //
 // Modelled on bufferGraphQL in scripts/generate-social-posts.ts, which talks to the same API for
 // the weekly schedule. The two deliberately stay separate: the generator runs in GitHub Actions
 // with its own BUFFER_ACCESS_TOKEN and the whole week in hand, while this runs in a Lambda, per
-// request, under the curator feature's admin gate and its own token.
+// request, with the artist's own token.
 
 import { isUrlHostnameAllowed } from './middleware';
 
@@ -75,7 +75,7 @@ export interface BufferOrganization {
 
 /**
  * Every organization the account belongs to. One person can belong to several — their own, and
- * any they were invited to — and the first is not reliably theirs, so a curator with more than
+ * any they were invited to — and the first is not reliably theirs, so an artist with more than
  * one has to choose.
  */
 export async function listOrganizations(token: string): Promise<BufferOrganization[]> {
@@ -164,8 +164,7 @@ export async function listChannelSchedules(token: string, orgId: string): Promis
 /**
  * The id of the organization's tag with this name, creating it if it doesn't exist.
  *
- * One tag, not the generator's whole set: curator posts have a single kind. The name is matched
- * exactly, so renaming it here starts a new tag rather than renaming the old one — which is what
+ * The name is matched exactly, so renaming it here starts a new tag rather than renaming the old one — which is what
  * we want, since Buffer's analytics are grouped by tag and a rename would merge two populations.
  */
 export async function ensureTag(token: string, orgId: string, name: string, color: string): Promise<string> {
@@ -225,8 +224,6 @@ export interface BufferWriteResult {
   created: BufferCreatedPost[];
   /** channelId is set when the failure belongs to one channel's variant. */
   errors: { channelId?: string; message: string }[];
-  /** Set only when a content item was created. */
-  contentItemId?: string;
 }
 
 /**
@@ -255,80 +252,6 @@ export async function createPost(token: string, input: Record<string, unknown>):
   const channelId = String(input.channelId);
   if (post) return { created: [{ ...post, channelId }], errors: [] };
   return { created: [], errors: [{ channelId, message: data.createPost?.message || 'Unknown error' }] };
-}
-
-/**
- * One subject across several channels, as a Buffer content item holding a post per channel.
- *
- * **Validation is all-or-nothing, and the failure payload can't tell you which side it failed
- * on**: the same shape comes back whether nothing was created or the variants failed after
- * creation. So never retry this blindly, and check anything that could be rejected — a handle,
- * a caption length — before calling it.
- */
-export async function createContentItem(
-  token: string,
-  orgId: string,
-  title: string,
-  tagIds: string[],
-  posts: Record<string, unknown>[],
-): Promise<BufferWriteResult> {
-  const data = await bufferGraphQL<{ createContentItem: {
-    content?: { id: string; body?: { posts?: BufferCreatedPost[] } };
-    message?: string;
-    errors?: { channelId?: string; message: string }[];
-  } }>(token, `
-    mutation CreateContentItem($input: CreateContentItemInput!) {
-      createContentItem(input: $input) {
-        ... on CreateContentItemSuccess {
-          content {
-            id
-            body { ... on PostContent { posts { id status channelId } } }
-          }
-        }
-        ... on CreateContentItemFailure {
-          message
-          errors {
-            ... on CreateContentItemVariantInvalidInputError { channelId message }
-            ... on CreateContentItemVariantLimitReachedError { channelId message }
-            ... on CreateContentItemVariantNotFoundError { channelId message }
-            ... on InvalidInputError { message }
-            ... on LimitReachedError { message }
-            ... on NotFoundError { message }
-          }
-        }
-      }
-    }
-  `, { input: { organizationId: orgId, title, tagIds, posts } });
-
-  const result = data.createContentItem;
-  const created = result?.content?.body?.posts ?? [];
-  if (result?.content) return { created, errors: [], contentItemId: result.content.id };
-
-  const errors = result?.errors ?? [];
-  return { created, errors: errors.length ? errors : [{ message: result?.message || 'Unknown error' }] };
-}
-
-/**
- * Put an existing post into a content item, so Buffer shows the two networks together.
- *
- * Returns the error message, or null. Grouping is all that's at stake here — the post is already
- * created and tagged either way — so a caller should report this and carry on rather than treat
- * it as a failed send.
- */
-export async function addPostToContentItem(token: string, contentItemId: string, postId: string): Promise<string | null> {
-  try {
-    const data = await bufferGraphQL<{ addPostToContentItem: { post?: { id: string }; message?: string } }>(token, `
-      mutation AddPostToContentItem($input: AddPostToContentItemInput!) {
-        addPostToContentItem(input: $input) {
-          ... on AddPostToContentItemSuccess { post { id } }
-          ... on VoidMutationError { message }
-        }
-      }
-    `, { input: { id: contentItemId, postId } });
-    return data.addPostToContentItem?.post ? null : (data.addPostToContentItem?.message || 'Unknown error');
-  } catch (error) {
-    return error instanceof Error ? error.message : String(error);
-  }
 }
 
 /** Where one post stands in Buffer, as its `posts` query reports it. */

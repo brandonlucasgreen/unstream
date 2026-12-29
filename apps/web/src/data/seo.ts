@@ -53,7 +53,6 @@ export const PAGES: PageMeta[] = [
   { path: '/my-artists', name: 'My artists' },
   { path: '/my-collection', name: 'My collection' },
   { path: '/my-saved-artists', name: 'My saved artists' },
-  { path: '/curator/new', name: 'Curator posts' },
   { path: '/analytics/:slug', name: 'Analytics' },
   { path: '/tips/:slug', name: 'Manage tips' },
   { path: '/releases/:slug', name: 'Manage releases' },

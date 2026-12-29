@@ -1,5 +1,5 @@
-// Buffer's OAuth 2.0 flow, so each curator posts from their own Buffer account
-// (docs/specs/curator-posts-spec.md, "Buffer auth").
+// Buffer's OAuth 2.0 flow, so each artist posts from their own Buffer account
+// (docs/specs/release-autopost-spec.md).
 //
 // Authorization Code **with PKCE**, which Buffer requires of every client.
 //
@@ -11,13 +11,13 @@
 //
 // Three properties of Buffer's tokens drive everything here:
 //
-//   1. An access token lasts an hour, so a curator who connected yesterday arrives expired.
+//   1. An access token lasts an hour, so an artist who connected yesterday arrives expired.
 //      Nothing may use a stored token without checking first.
 //   2. A refresh token only exists if `offline_access` was requested **with `prompt=consent`**
 //      (see buildAuthorizeUrl). Without it a connection
 //      dies after an hour and cannot be revived.
 //   3. **Refresh tokens are single-use, and replaying one revokes the entire grant** — the
-//      curator is silently disconnected and has to reconnect. So a refresh is a compare-and-set
+//      artist is silently disconnected and has to reconnect. So a refresh is a compare-and-set
 //      against buffer_connections.refresh_counter: whoever's counter matches spends the token,
 //      and anyone else re-reads rather than calling Buffer with a token already spent.
 
@@ -59,7 +59,7 @@ export function bufferOAuthConfigured(): boolean {
   return !!process.env.BUFFER_CLIENT_ID;
 }
 
-/** Where Buffer sends the curator back. Must match a URI registered with the client. */
+/** Where Buffer sends the artist back. Must match a URI registered with the client. */
 export function bufferRedirectUri(): string {
   const base = process.env.URL ?? 'https://unstream.stream';
   return `${base.replace(/\/+$/, '')}/api/me/buffer/callback`;
@@ -87,7 +87,7 @@ export function createPkcePair(): PkcePair {
 }
 
 /**
- * The URL to send the curator to. `state` is the caller's CSRF token, checked on return.
+ * The URL to send the artist to. `state` is the caller's CSRF token, checked on return.
  *
  * **`prompt=consent` is what makes `offline_access` stick.** Buffer's auth server is
  * node-oidc-provider (its discovery document at auth.buffer.com/.well-known/openid-configuration
@@ -145,7 +145,7 @@ async function tokenRequest(params: Record<string, string>): Promise<BufferToken
 
   const json = await res.json().catch(() => ({})) as TokenResponse;
   if (!res.ok || json.error || !json.access_token) {
-    // invalid_grant on a refresh means the token was already spent or the curator revoked us.
+    // invalid_grant on a refresh means the token was already spent or the artist revoked us.
     // Either way the connection is dead and the caller must clear it, not retry.
     const detail = json.error_description || json.error || `Buffer auth ${res.status}`;
     throw new BufferError(res.status === 200 ? 502 : res.status, detail);
@@ -175,7 +175,7 @@ export function exchangeCode(code: string, verifier: string): Promise<BufferToke
  * A new access token, and **a new refresh token that replaces the one given**.
  *
  * The caller must store the result before using the access token: Buffer has already retired the
- * old refresh token by the time this returns, so losing the new one costs the curator their
+ * old refresh token by the time this returns, so losing the new one costs the artist their
  * connection.
  */
 export function refreshTokens(refreshToken: string): Promise<BufferTokens> {

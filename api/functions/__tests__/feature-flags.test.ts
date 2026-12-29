@@ -55,13 +55,13 @@ beforeEach(() => {
 
 describe('the registry', () => {
   it('knows exactly these flags', () => {
-    expect([...FEATURE_FLAGS].filter((f) => !f.startsWith('mcp'))).toEqual(['curatorPosts', 'mbIndex', 'artistPlan']);
+    expect([...FEATURE_FLAGS].filter((f) => !f.startsWith('mcp'))).toEqual(['mbIndex', 'artistPlan']);
     // The MCP endpoint's gate and its per-tool kill switches; tools-adoption.test.ts pins those to the registry.
     expect(FEATURE_FLAGS).toContain('mcpServer');
   });
 
   it('recognises known names and rejects everything else', () => {
-    expect(isFeatureFlag('curatorPosts')).toBe(true);
+    expect(isFeatureFlag('mbIndex')).toBe(true);
     expect(isFeatureFlag('artistPlan')).toBe(true);
     // Retired: UNS-215 dropped the first two, UNS-251 the rest once their features were open to all.
     for (const retired of ['tips', 'emailChange', 'tipsArtists', 'tipsFans', 'releaseAutopost', 'imageCredits']) {
@@ -77,9 +77,9 @@ describe('getFeatureFlags', () => {
   });
 
   it('turns on only the field holding exactly "on"', async () => {
-    mocks.stored.set('curatorPosts', 'on');
+    mocks.stored.set('mbIndex', 'on');
     mocks.stored.set('artistPlan', 'off');
-    expect(await getFeatureFlags()).toEqual(flagMap('curatorPosts'));
+    expect(await getFeatureFlags()).toEqual(flagMap('mbIndex'));
   });
 
   it('reads the two flags independently of each other', async () => {
@@ -88,9 +88,9 @@ describe('getFeatureFlags', () => {
   });
 
   it('ignores a field whose name is not a known flag', async () => {
-    mocks.stored.set('curatorPosts', 'on');
+    mocks.stored.set('mbIndex', 'on');
     mocks.stored.set('removedFeature', 'on');
-    expect(await getFeatureFlags()).toEqual(flagMap('curatorPosts'));
+    expect(await getFeatureFlags()).toEqual(flagMap('mbIndex'));
   });
 
   it('leaves retired fields inert', async () => {
@@ -103,7 +103,7 @@ describe('getFeatureFlags', () => {
   it.each([['ON'], ['true'], ['1'], [true], [null]])(
     'treats a stored value of %j as off',
     async (value) => {
-      mocks.stored.set('curatorPosts', value);
+      mocks.stored.set('mbIndex', value);
       expect(await getFeatureFlags()).toEqual(flagMap());
     },
   );
@@ -133,22 +133,22 @@ describe('getFeatureFlag', () => {
   it('reads one flag off the same hash', async () => {
     mocks.stored.set('artistPlan', 'on');
     expect(await getFeatureFlag('artistPlan')).toBe(true);
-    expect(await getFeatureFlag('curatorPosts')).toBe(false);
+    expect(await getFeatureFlag('mbIndex')).toBe(false);
     expect(mocks.hgetall).toHaveBeenCalledWith(FLAGS_HASH_KEY);
   });
 
   it('is false when Redis fails', async () => {
     mocks.hgetall.mockRejectedValue(new Error('down'));
-    expect(await getFeatureFlag('curatorPosts')).toBe(false);
+    expect(await getFeatureFlag('mbIndex')).toBe(false);
     expect(await getFeatureFlag('artistPlan')).toBe(false);
   });
 });
 
 describe('setFeatureFlag', () => {
   it('writes exactly the one field and value asked for', async () => {
-    await setFeatureFlag('curatorPosts', true);
-    expect(mocks.hset).toHaveBeenCalledWith(FLAGS_HASH_KEY, { curatorPosts: 'on' });
-    expect(mocks.stored.get('curatorPosts')).toBe('on');
+    await setFeatureFlag('mbIndex', true);
+    expect(mocks.hset).toHaveBeenCalledWith(FLAGS_HASH_KEY, { mbIndex: 'on' });
+    expect(mocks.stored.get('mbIndex')).toBe('on');
     expect(mocks.stored.has('artistPlan')).toBe(false);
   });
 
@@ -159,13 +159,13 @@ describe('setFeatureFlag', () => {
   });
 
   it('reads back what it wrote', async () => {
-    await setFeatureFlag('curatorPosts', true);
-    expect(await getFeatureFlags()).toEqual(flagMap('curatorPosts'));
+    await setFeatureFlag('mbIndex', true);
+    expect(await getFeatureFlags()).toEqual(flagMap('mbIndex'));
   });
 
   it('throws, writing nothing, when Redis is unconfigured', async () => {
     mocks.getRedis.mockReturnValue(null);
-    await expect(setFeatureFlag('curatorPosts', true)).rejects.toBeInstanceOf(FeatureFlagStoreUnavailableError);
+    await expect(setFeatureFlag('mbIndex', true)).rejects.toBeInstanceOf(FeatureFlagStoreUnavailableError);
     expect(mocks.hset).not.toHaveBeenCalled();
   });
 

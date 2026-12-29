@@ -36,7 +36,7 @@ export const navigateFallbackDenylist: RegExp[] = [
   /^\/changelog\.xml$/,
   // The API is never the SPA, and a few of its URLs are navigations: Buffer's OAuth redirect
   // lands on /api/me/buffer/callback. Without this the worker answered it with the shell, which
-  // rendered "Page not found" — the code was never redeemed and the curator was never connected,
+  // rendered "Page not found" — the code was never redeemed and Buffer was never connected,
   // while the same URL worked from curl (2026-10-28).
   /^\/api\//,
 ];

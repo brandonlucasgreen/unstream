@@ -64,7 +64,7 @@ describe('admin-flags', () => {
   it('is admin-only', async () => {
     mocks.authenticateAdmin.mockResolvedValue(null);
     expect((await get()).statusCode).toBe(401);
-    expect((await post({ flag: 'curatorPosts', enabled: true })).statusCode).toBe(401);
+    expect((await post({ flag: 'mbIndex', enabled: true })).statusCode).toBe(401);
     // An unauthenticated caller never reaches the store.
     expect(mocks.hgetall).not.toHaveBeenCalled();
     expect(mocks.hset).not.toHaveBeenCalled();
@@ -84,17 +84,17 @@ describe('admin-flags', () => {
   });
 
   it('GET reports only the flag whose field is "on"', async () => {
-    mocks.hash.set('curatorPosts', 'on');
-    expect(flagsOf(await get())).toEqual(flagMap('curatorPosts'));
+    mocks.hash.set('mbIndex', 'on');
+    expect(flagsOf(await get())).toEqual(flagMap('mbIndex'));
   });
 
   it('GET ignores a hash field that is not a known flag, including retired ones', async () => {
-    mocks.hash.set('curatorPosts', 'on');
+    mocks.hash.set('mbIndex', 'on');
     mocks.hash.set('tipsV2', 'on');
     // Retired flags' fields stay in Redis and no reader knows them.
     mocks.hash.set('tipsFans', 'on');
     mocks.hash.set('emailChange', 'on');
-    expect(flagsOf(await get())).toEqual(flagMap('curatorPosts'));
+    expect(flagsOf(await get())).toEqual(flagMap('mbIndex'));
   });
 
   it('GET still succeeds, all off, when Redis throws', async () => {
@@ -116,11 +116,11 @@ describe('admin-flags', () => {
     // The retired names are gone from the registry, so they are client bugs like any other.
     expect((await post({ flag: 'tipsArtists', enabled: true })).statusCode).toBe(400);
     expect((await post({ flag: 'emailChange', enabled: true })).statusCode).toBe(400);
-    expect(errorOf(await post({ flag: 'emailChange', enabled: true }))).toContain('curatorPosts');
+    expect(errorOf(await post({ flag: 'emailChange', enabled: true }))).toContain('mbIndex');
     expect(mocks.hset).not.toHaveBeenCalled();
   });
 
-  it.each([[{}], [{ flag: 'curatorPosts' }], [{ flag: 'artistPlan', enabled: 'true' }], [{ flag: 7, enabled: true }]])(
+  it.each([[{}], [{ flag: 'mbIndex' }], [{ flag: 'artistPlan', enabled: 'true' }], [{ flag: 7, enabled: true }]])(
     'POST rejects %j',
     async (body) => {
       expect((await post(body)).statusCode).toBe(400);
@@ -129,11 +129,11 @@ describe('admin-flags', () => {
   );
 
   it('POST writes exactly one field and value, and returns the updated map', async () => {
-    const response = await post({ flag: 'curatorPosts', enabled: true });
+    const response = await post({ flag: 'mbIndex', enabled: true });
     expect(response.statusCode).toBe(200);
-    expect(mocks.hset).toHaveBeenCalledWith('feature-flags', { curatorPosts: 'on' });
-    expect([...mocks.hash.entries()]).toEqual([['curatorPosts', 'on']]);
-    expect(flagsOf(response)).toEqual(flagMap('curatorPosts'));
+    expect(mocks.hset).toHaveBeenCalledWith('feature-flags', { mbIndex: 'on' });
+    expect([...mocks.hash.entries()]).toEqual([['mbIndex', 'on']]);
+    expect(flagsOf(response)).toEqual(flagMap('mbIndex'));
   });
 
   it('POST switching a flag off writes "off" and returns it off', async () => {
@@ -145,7 +145,7 @@ describe('admin-flags', () => {
 
   it('POST returns 503, changing nothing, when Redis is unavailable', async () => {
     mocks.getRedis.mockReturnValue(null);
-    const response = await post({ flag: 'curatorPosts', enabled: true });
+    const response = await post({ flag: 'mbIndex', enabled: true });
     expect(response.statusCode).toBe(503);
     expect(errorOf(response)).toEqual(expect.any(String));
     expect(mocks.hset).not.toHaveBeenCalled();
@@ -153,7 +153,7 @@ describe('admin-flags', () => {
 
   it('POST returns 503 when the write itself fails', async () => {
     mocks.hset.mockRejectedValue(new Error('ECONNRESET'));
-    const response = await post({ flag: 'curatorPosts', enabled: true });
+    const response = await post({ flag: 'mbIndex', enabled: true });
     expect(response.statusCode).toBe(503);
     expect(mocks.hash.size).toBe(0);
     expect(mocks.reportRedisFailure).toHaveBeenCalled();

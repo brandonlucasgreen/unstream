@@ -165,9 +165,6 @@ export function Header() {
     items: [
       { to: '/my-collection', label: 'My Collection' },
       { to: '/my-saved-artists', label: 'My Saved Artists' },
-      // Admin-only because the server only lets the admin in while the curatorPosts flag is off
-      // (canUseCuratorPosts). Switching the flag on for everyone has to show this to everyone too.
-      ...(isAdmin ? [{ to: '/curator/new', label: 'Curator Posts' }] : []),
       { to: '/settings', label: 'Settings' },
     ],
   };

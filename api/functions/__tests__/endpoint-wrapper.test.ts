@@ -800,12 +800,12 @@ describe('answers that are not a JSON body', () => {
     const response = await endpoint({ ...PUBLIC, cors: 'none', rateLimit: 'none' }, async () => ({
       status: 302,
       raw: '',
-      headers: { Location: 'https://unstream.stream/curator/new?buffer=connected' },
+      headers: { Location: 'https://unstream.stream/my-artists?buffer=connected' },
     }))(event());
 
     expect(response).toEqual({
       statusCode: 302,
-      headers: { Location: 'https://unstream.stream/curator/new?buffer=connected' },
+      headers: { Location: 'https://unstream.stream/my-artists?buffer=connected' },
       body: '',
     });
   });

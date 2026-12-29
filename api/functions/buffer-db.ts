@@ -1,5 +1,5 @@
 // The stored Buffer connection, and the one safe way to get a usable access token from it
-// (docs/specs/curator-posts-spec.md, "Buffer auth").
+// (docs/specs/release-autopost-spec.md).
 //
 // Kept out of db.ts, which is already large, the way tips-db.ts is. Everything here goes through
 // the service-role client: buffer_connections has RLS on with no policies, so nothing else can
@@ -9,26 +9,12 @@ import { getClient } from './db';
 import { decryptCredential, encryptCredential, isCredentialKeyConfigured } from './credential-crypto';
 import { BufferError } from './buffer-client';
 import { needsRefresh, refreshTokens, type BufferTokens } from './buffer-oauth';
-import { getFeatureFlag } from './feature-flags';
 import { Sentry } from '../lib/sentry';
-
-/**
- * Whether this signed-in account may use curator posts: everyone once `curatorPosts` is on, and
- * the admin account (ADMIN_EMAIL) always, so the feature can be tested end to end before it is
- * switched on. The flag still fails closed for everyone else.
- */
-export async function canUseCuratorPosts(email: string): Promise<boolean> {
-  const admin = process.env.ADMIN_EMAIL;
-  if (admin && email.toLowerCase() === admin.toLowerCase()) return true;
-  return getFeatureFlag('curatorPosts');
-}
 
 export interface BufferConnection {
   accessToken: string;
   refreshToken: string | null;
   expiresAt: Date;
-  organizationId: string | null;
-  selectedChannelIds: string[];
   refreshCounter: number;
   /** When a request claimed a refresh it hasn't finished, or null when none is under way. */
   refreshClaimedAt: Date | null;
@@ -38,8 +24,6 @@ interface ConnectionRow {
   access_token_encrypted: string;
   refresh_token_encrypted: string | null;
   expires_at: string;
-  organization_id: string | null;
-  selected_channel_ids: string[] | null;
   refresh_counter: number;
   refresh_claimed_at: string | null;
 }
@@ -49,21 +33,19 @@ function toConnection(row: ConnectionRow): BufferConnection {
     accessToken: decryptCredential(row.access_token_encrypted),
     refreshToken: row.refresh_token_encrypted ? decryptCredential(row.refresh_token_encrypted) : null,
     expiresAt: new Date(row.expires_at),
-    organizationId: row.organization_id,
-    selectedChannelIds: row.selected_channel_ids ?? [],
     refreshCounter: Number(row.refresh_counter),
     refreshClaimedAt: row.refresh_claimed_at ? new Date(row.refresh_claimed_at) : null,
   };
 }
 
-/** The curator's connection, or null when they haven't connected one. */
+/** The user's connection, or null when they haven't connected one. */
 export async function getBufferConnection(userId: string): Promise<BufferConnection | null> {
   const client = getClient();
   if (!client || !isCredentialKeyConfigured()) return null;
 
   const { data, error } = await client
     .from('buffer_connections')
-    .select('access_token_encrypted, refresh_token_encrypted, expires_at, organization_id, selected_channel_ids, refresh_counter, refresh_claimed_at')
+    .select('access_token_encrypted, refresh_token_encrypted, expires_at, refresh_counter, refresh_claimed_at')
     .eq('user_id', userId)
     .maybeSingle();
 
@@ -71,8 +53,8 @@ export async function getBufferConnection(userId: string): Promise<BufferConnect
   return data ? toConnection(data as ConnectionRow) : null;
 }
 
-/** Store a fresh grant, replacing any connection the curator already had. */
-export async function saveBufferConnection(userId: string, tokens: BufferTokens, organizationId: string | null): Promise<void> {
+/** Store a fresh grant, replacing any connection the user already had. */
+export async function saveBufferConnection(userId: string, tokens: BufferTokens): Promise<void> {
   const client = getClient();
   if (!client) throw new BufferError(500, 'Database not configured');
   if (!isCredentialKeyConfigured()) throw new BufferError(500, 'Credential encryption is not configured');
@@ -82,7 +64,6 @@ export async function saveBufferConnection(userId: string, tokens: BufferTokens,
     access_token_encrypted: encryptCredential(tokens.accessToken),
     refresh_token_encrypted: tokens.refreshToken ? encryptCredential(tokens.refreshToken) : null,
     expires_at: tokens.expiresAt.toISOString(),
-    organization_id: organizationId,
     // A reconnect starts the counter again; it only ever guards concurrent refreshes of one grant.
     refresh_counter: 0,
     refresh_claimed_at: null,
@@ -92,7 +73,7 @@ export async function saveBufferConnection(userId: string, tokens: BufferTokens,
   if (error) throw new Error(error.message);
 }
 
-/** Forget the connection — on disconnect, and whenever Buffer tells us the grant is dead. */
+/** Forget the connection, when Buffer tells us the grant is dead. */
 export async function clearBufferConnection(userId: string): Promise<void> {
   const client = getClient();
   if (!client) return;
@@ -100,33 +81,7 @@ export async function clearBufferConnection(userId: string): Promise<void> {
   if (error) throw new Error(error.message);
 }
 
-/**
- * Switch the connection to another of the curator's Buffer organizations.
- *
- * The ticked channels belong to the old organization, so they go with it: a channel id from one
- * organization means nothing in another, and keeping it would leave a selection nobody can see.
- */
-export async function setOrganization(userId: string, organizationId: string): Promise<void> {
-  const client = getClient();
-  if (!client) throw new BufferError(500, 'Database not configured');
-  const { error } = await client
-    .from('buffer_connections')
-    .update({ organization_id: organizationId, selected_channel_ids: [], updated_at: new Date().toISOString() })
-    .eq('user_id', userId);
-  if (error) throw new Error(error.message);
-}
-
-export async function setSelectedChannels(userId: string, channelIds: string[]): Promise<void> {
-  const client = getClient();
-  if (!client) throw new BufferError(500, 'Database not configured');
-  const { error } = await client
-    .from('buffer_connections')
-    .update({ selected_channel_ids: channelIds, updated_at: new Date().toISOString() })
-    .eq('user_id', userId);
-  if (error) throw new Error(error.message);
-}
-
-/** Raised when the curator has to reconnect: no connection, or Buffer rejected the grant. */
+/** Raised when the user has to reconnect: no connection, or Buffer rejected the grant. */
 export class BufferNotConnectedError extends Error {
   constructor(message = 'Buffer is not connected') {
     super(message);

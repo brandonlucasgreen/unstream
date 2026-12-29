@@ -15,7 +15,7 @@
 // Every answer is a redirect back into the app with a word about how it went, never JSON: a
 // person's browser is what is looking at it.
 //
-// Routed in netlify.toml ahead of `/api/me/buffer/*`. Its URL is registered with the OAuth
+// Routed in netlify.toml. Its URL is registered with the OAuth
 // client, so it has to stay exactly `/api/me/buffer/callback`.
 
 import { timingSafeEqual } from 'node:crypto';
@@ -108,13 +108,12 @@ async function handleRequest({ rawUrl, headers }: PublicRequest) {
         extra: { userId: pending.userId, scope: tokens.scope },
       });
     }
-    // Kept only when there's no choice to make; otherwise the page asks.
-    const organizations = await listOrganizations(tokens.accessToken);
-    await saveBufferConnection(pending.userId, tokens, organizations.length === 1 ? organizations[0].id : null);
+    await saveBufferConnection(pending.userId, tokens);
     // Release autopost paused for the lost connection starts again, where it posts from one of
     // this account's organizations. Reported rather than failing the connect: the connection
     // is saved, and the Promote page's Save also resumes.
     try {
+      const organizations = await listOrganizations(tokens.accessToken);
       await resumeAfterReconnect(pending.userId, organizations.map(o => o.id));
     } catch (error) {
       Sentry.captureException(error, { tags: { buffer: 'autopost-resume' } });

@@ -31,11 +31,10 @@ describe('site header', () => {
     expect(entries).toEqual([...HEADER_NAV_LINKS, HEADER_LOGIN_LINK]);
   });
 
-  it("has Header.tsx's Account group, minus the admin-only Curator Posts", () => {
+  it("has Header.tsx's Account group, in order", () => {
     const group = between(header, 'const accountGroup', '};');
     const entries = [...group.matchAll(LINK)]
-      .map(m => ({ href: m[1], label: m[2] }))
-      .filter(l => l.href !== '/curator/new');
+      .map(m => ({ href: m[1], label: m[2] }));
     expect(entries).toEqual(HEADER_ACCOUNT_LINKS);
     expect(group).toContain(`label: '${HEADER_ACCOUNT_LABEL}'`);
   });

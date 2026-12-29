@@ -23,12 +23,8 @@ import { getRedis, reportRedisFailure } from './redis';
  * from the code cannot be resurrected by a stale field left in Redis, and setFeatureFlag() is
  * only ever called with a name from here.
  *
- * `curatorPosts` gates the curator compose tool end to end: the compose page and the endpoints
- * behind it. Off, a curator can't post — which is the state it ships in. Connecting a Buffer
- * account isn't gated, since release autopost uses the same connection.
- *
  * `mbIndex` makes search read MusicBrainz from our own copy of its data (`mb_artist_index`,
- * musicbrainz-index.ts) instead of musicbrainz.org. Unlike the others it has no admin
+ * musicbrainz-index.ts) instead of musicbrainz.org. Unlike `artistPlan` it has no admin
  * exception: search requests carry no sign-in, so on means on for everyone. Turn it on only
  * once the index refresh has loaded the table (.github/workflows/mb-index-refresh.yml).
  *
@@ -46,7 +42,7 @@ import { getRedis, reportRedisFailure } from './redis';
  * whole endpoint. tools-adoption.test.ts keeps this list and api/lib/tools/registry.ts in step.
  */
 export const FEATURE_FLAGS = [
-  'curatorPosts', 'mbIndex', 'artistPlan',
+  'mbIndex', 'artistPlan',
   'mcpServer',
   'mcpOff:search_artists', 'mcpOff:lookup_artists', 'mcpOff:get_artist', 'mcpOff:list_artist_releases',
   'mcpOff:get_release', 'mcpOff:resolve_link', 'mcpOff:suggest_artists', 'mcpOff:browse_artists',

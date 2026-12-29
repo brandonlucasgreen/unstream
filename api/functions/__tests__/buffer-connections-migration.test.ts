@@ -4,7 +4,7 @@
 // it. What can still go wrong is ordinary and silent: a syntax error, a column that won't hold
 // what the code stores, or a lost compare-and-set guard. The guard is the part worth a real
 // database — Buffer's refresh tokens are single-use, and two concurrent refreshes spending the
-// same one revoke the curator's whole grant, so "only one writer wins" has to be true in SQL,
+// same one revoke the user's whole grant, so "only one writer wins" has to be true in SQL,
 // not just intended.
 //
 // Loaded into PGlite (Postgres in WebAssembly, no Docker), as

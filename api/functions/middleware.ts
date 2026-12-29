@@ -475,7 +475,7 @@ export const ALLOWED_OUTBOUND_HOSTNAMES = new Set([
   'yt3.googleusercontent.com', // YouTube channel avatars, which some artist photos are
   'images.subvert.fm',
   'cdn.jam.coop',
-  // Buffer's GraphQL API, for curator posts (api/functions/buffer-client.ts). One fixed host, so
+  // Buffer's GraphQL API, for release autopost (api/functions/buffer-client.ts). One fixed host, so
   // no safeFetch; listed here because this set is the inventory of every host the backend talks
   // to. The weekly social generator reaches the same API from GitHub Actions, where this
   // allowlist doesn't apply.
