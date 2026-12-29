@@ -64,6 +64,10 @@ export async function saveBufferConnection(userId: string, tokens: BufferTokens)
     access_token_encrypted: encryptCredential(tokens.accessToken),
     refresh_token_encrypted: tokens.refreshToken ? encryptCredential(tokens.refreshToken) : null,
     expires_at: tokens.expiresAt.toISOString(),
+    // No code reads these since curator posts went; emptied so reconnecting a different Buffer
+    // account doesn't leave the old account's organization in the row, until a migration drops them.
+    organization_id: null,
+    selected_channel_ids: [],
     // A reconnect starts the counter again; it only ever guards concurrent refreshes of one grant.
     refresh_counter: 0,
     refresh_claimed_at: null,
@@ -73,10 +77,11 @@ export async function saveBufferConnection(userId: string, tokens: BufferTokens)
   if (error) throw new Error(error.message);
 }
 
-/** Forget the connection, when Buffer tells us the grant is dead. */
+/** Forget the connection: on disconnect, and when Buffer tells us the grant is dead. */
 export async function clearBufferConnection(userId: string): Promise<void> {
   const client = getClient();
-  if (!client) return;
+  // Thrown, not skipped: a disconnect that deleted nothing must not be reported as done.
+  if (!client) throw new BufferError(500, 'Database not configured');
   const { error } = await client.from('buffer_connections').delete().eq('user_id', userId);
   if (error) throw new Error(error.message);
 }

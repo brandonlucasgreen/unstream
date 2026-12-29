@@ -8,7 +8,7 @@ import type { PromotePage, ScheduledPost } from 'src/services/promote';
 
 type FakeSession = null | { access_token: string; user: { id: string } };
 const auth = vi.hoisted(() => ({ value: { session: { access_token: 'tok', user: { id: 'u1' } } as FakeSession, isLoading: false } }));
-const promote = vi.hoisted(() => ({ getPromotePage: vi.fn(), getPromoteSchedule: vi.fn(), savePromoteSettings: vi.fn(), startBufferConnection: vi.fn() }));
+const promote = vi.hoisted(() => ({ getPromotePage: vi.fn(), getPromoteSchedule: vi.fn(), savePromoteSettings: vi.fn(), startBufferConnection: vi.fn(), disconnectBuffer: vi.fn() }));
 
 vi.mock('src/contexts/AuthContext', () => ({ useAuth: () => auth.value }));
 vi.mock('@sentry/react', () => ({ captureException: vi.fn() }));
@@ -21,6 +21,7 @@ vi.mock('src/services/promote', async (importOriginal) => ({
   getPromoteSchedule: promote.getPromoteSchedule,
   savePromoteSettings: promote.savePromoteSettings,
   startBufferConnection: promote.startBufferConnection,
+  disconnectBuffer: promote.disconnectBuffer,
 }));
 
 import { ArtistPromotePage } from 'src/pages/ArtistPromotePage';
@@ -112,6 +113,46 @@ describe('ArtistPromotePage', () => {
     expect(screen.queryByText('Where it posts')).toBeNull();
     fireEvent.click(connect);
     expect(promote.startBufferConnection).toHaveBeenCalledWith('tok', 'kid-lightbulbs');
+  });
+
+  describe('disconnecting Buffer', () => {
+    const on = () => {
+      const p = loaded({ buffer: connected });
+      return { ...p, settings: { ...p.settings, enabled: true, organizationId: 'org1', channelIds: ['ig'] } };
+    };
+    afterEach(() => { vi.restoreAllMocks(); });
+
+    it('asks first, then says posting has stopped and offers to connect again', async () => {
+      promote.getPromotePage.mockResolvedValue(on());
+      promote.disconnectBuffer.mockResolvedValue(undefined);
+      const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+      renderTab();
+      fireEvent.click(await screen.findByRole('button', { name: 'Disconnect Buffer' }));
+      expect(confirm.mock.calls[0][0]).toContain('every artist you manage');
+      expect(await screen.findByRole('button', { name: 'Connect Buffer' })).toBeTruthy();
+      expect(promote.disconnectBuffer).toHaveBeenCalledWith('tok');
+      expect(screen.getByRole('alert').textContent).toContain('Reconnect it to start again');
+      expect(screen.queryByRole('button', { name: 'Disconnect Buffer' })).toBeNull();
+    });
+
+    it('does nothing when they change their mind', async () => {
+      promote.getPromotePage.mockResolvedValue(on());
+      vi.spyOn(window, 'confirm').mockReturnValue(false);
+      renderTab();
+      fireEvent.click(await screen.findByRole('button', { name: 'Disconnect Buffer' }));
+      expect(promote.disconnectBuffer).not.toHaveBeenCalled();
+      expect(screen.getByRole('switch', { name: 'Autopost is on' })).toBeTruthy();
+    });
+
+    it('stays connected and says so when it fails', async () => {
+      promote.getPromotePage.mockResolvedValue(on());
+      promote.disconnectBuffer.mockRejectedValue(new Error('offline'));
+      vi.spyOn(window, 'confirm').mockReturnValue(true);
+      renderTab();
+      fireEvent.click(await screen.findByRole('button', { name: 'Disconnect Buffer' }));
+      expect(await screen.findByText('Couldn’t disconnect Buffer. Try again.')).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Disconnect Buffer' })).toBeTruthy();
+    });
   });
 
   it('previews each template against the newest release as it’s edited', async () => {

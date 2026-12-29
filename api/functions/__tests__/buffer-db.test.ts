@@ -12,7 +12,8 @@ const from = vi.fn();
 const refreshTokens = vi.fn();
 const captureMessage = vi.fn();
 
-vi.mock('../db', () => ({ getClient: () => ({ from: (...a: unknown[]) => from(...a) }) }));
+let databaseConfigured = true;
+vi.mock('../db', () => ({ getClient: () => (databaseConfigured ? { from: (...a: unknown[]) => from(...a) } : null) }));
 
 vi.mock('../credential-crypto', () => ({
   isCredentialKeyConfigured: () => true,
@@ -31,7 +32,7 @@ vi.mock('../../lib/sentry', () => ({
   withSentry: (h: unknown) => h,
 }));
 
-const { BufferNotConnectedError, getBufferConnection, usableAccessToken } = await import('../buffer-db');
+const { BufferNotConnectedError, clearBufferConnection, getBufferConnection, saveBufferConnection, usableAccessToken } = await import('../buffer-db');
 const { BufferError } = await import('../buffer-client');
 
 const hour = 3_600_000;
@@ -53,7 +54,7 @@ function stubSelect(data: unknown) {
   });
 }
 
-beforeEach(() => { from.mockReset(); refreshTokens.mockReset(); captureMessage.mockReset(); });
+beforeEach(() => { databaseConfigured = true; from.mockReset(); refreshTokens.mockReset(); captureMessage.mockReset(); });
 afterEach(() => { vi.clearAllMocks(); });
 
 describe('getBufferConnection', () => {
@@ -72,6 +73,40 @@ describe('getBufferConnection', () => {
     expect(await getBufferConnection('user-1')).toBeNull();
   });
 
+});
+
+describe('clearBufferConnection', () => {
+  // Disconnect answers "disconnected" once this returns, so doing nothing has to be an error.
+  it('throws rather than skipping the delete when there is no database', async () => {
+    databaseConfigured = false;
+    await expect(clearBufferConnection('user-1')).rejects.toThrow('Database not configured');
+  });
+});
+
+describe('saveBufferConnection', () => {
+  /** The payload of the one upsert this module makes. */
+  let upsertPayload: Record<string, unknown> | undefined;
+
+  function stubUpsert() {
+    upsertPayload = undefined;
+    from.mockReturnValue({
+      upsert: async (payload: Record<string, unknown>) => { upsertPayload = payload; return { error: null }; },
+    });
+  }
+
+  // A grant replaces the whole connection: the organization the previous Buffer account kept must
+  // not survive a reconnect to a different one, or anything reading it later would see the old grant.
+  it('empties the organization and channels the replaced connection kept', async () => {
+    stubUpsert();
+    await saveBufferConnection('user-1', { accessToken: 'a', refreshToken: 'r', expiresAt: new Date(Date.now() + hour), scope: 'basic offline_access' });
+    expect(upsertPayload).toMatchObject({
+      user_id: 'user-1',
+      access_token_encrypted: 'enc(a)',
+      refresh_token_encrypted: 'enc(r)',
+      organization_id: null,
+      selected_channel_ids: [],
+    });
+  });
 });
 
 describe('usableAccessToken', () => {

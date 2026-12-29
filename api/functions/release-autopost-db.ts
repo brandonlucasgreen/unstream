@@ -152,6 +152,21 @@ export async function pauseAutopost(artistId: string, reason: string): Promise<v
 }
 
 /**
+ * The user disconnected Buffer themselves: pause every artist of theirs with autopost on, for the
+ * same reason the sweep gives, so reconnecting starts them again (resumeAfterReconnect). One
+ * already paused keeps its reason.
+ */
+export async function pauseAfterDisconnect(userId: string): Promise<void> {
+  const { error } = await client()
+    .from('release_autopost_settings')
+    .update({ paused_reason: 'buffer_disconnected', updated_at: new Date().toISOString() })
+    .eq('user_id', userId)
+    .eq('enabled', true)
+    .is('paused_reason', null);
+  if (error) throw new Error(`pausing autopost failed: ${error.message}`);
+}
+
+/**
  * A reconnect undoes the pause a lost Buffer connection caused, so reconnecting is all it takes to
  * start again — but only for artists set up in an organization the reconnected account belongs
  * to. Reconnecting a different Buffer login leaves the others paused until the artist picks its

@@ -412,7 +412,7 @@
   to = "/.netlify/functions/me-bandcamp"
   status = 200
 
-# Connecting an artist's own Buffer account, for Promote (api/functions/me-buffer.ts).
+# Connecting and disconnecting an artist's own Buffer account, for Promote (api/functions/me-buffer.ts).
 #
 # /callback is where Buffer redirects them back to, so its URL has to stay exactly this — it is
 # registered with the OAuth client. It is a function of its own (me-buffer-callback.ts: the one
@@ -425,6 +425,12 @@
 
 [[redirects]]
   from = "/api/me/buffer/start"
+  to = "/.netlify/functions/me-buffer"
+  status = 200
+
+# DELETE here is the Promote page's Disconnect.
+[[redirects]]
+  from = "/api/me/buffer"
   to = "/.netlify/functions/me-buffer"
   status = 200
 
