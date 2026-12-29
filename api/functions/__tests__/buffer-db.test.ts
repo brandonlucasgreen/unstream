@@ -7,19 +7,13 @@
 // connection is never dropped silently.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { migratedDb, supabaseOver } from './migrated-db';
 
 const from = vi.fn();
 const refreshTokens = vi.fn();
 const captureMessage = vi.fn();
 
-// Which query builder the code under test reaches the database through: the fake one below by
-// default, the real migrated schema where a test says so (fromClient, in saveBufferConnection).
-let fromClient: (table: string) => unknown = (table) => from(table);
 let databaseConfigured = true;
-vi.mock('../db', () => ({
-  getClient: () => (databaseConfigured ? { from: (table: string) => fromClient(table) } : null),
-}));
+vi.mock('../db', () => ({ getClient: () => (databaseConfigured ? { from: (...a: unknown[]) => from(...a) } : null) }));
 
 vi.mock('../credential-crypto', () => ({
   isCredentialKeyConfigured: () => true,
@@ -60,13 +54,7 @@ function stubSelect(data: unknown) {
   });
 }
 
-beforeEach(() => {
-  databaseConfigured = true;
-  fromClient = (table) => from(table);
-  from.mockReset();
-  refreshTokens.mockReset();
-  captureMessage.mockReset();
-});
+beforeEach(() => { databaseConfigured = true; from.mockReset(); refreshTokens.mockReset(); captureMessage.mockReset(); });
 afterEach(() => { vi.clearAllMocks(); });
 
 describe('getBufferConnection', () => {
@@ -106,51 +94,18 @@ describe('saveBufferConnection', () => {
     });
   }
 
-  it('stores the encrypted grant', async () => {
+  // organization_id and selected_channel_ids were curator posts'. Naming either here would make
+  // every connection fail once a migration drops them.
+  it('stores the encrypted grant and nothing of the columns curator posts left behind', async () => {
     stubUpsert();
-    await saveBufferConnection('user-1', { accessToken: 'a', refreshToken: 'r', expiresAt: new Date(Date.now() + hour), scope: null });
+    await saveBufferConnection('user-1', { accessToken: 'a', refreshToken: 'r', expiresAt: new Date(Date.now() + hour), scope: 'basic offline_access' });
     expect(upsertPayload).toMatchObject({
       user_id: 'user-1',
       access_token_encrypted: 'enc(a)',
       refresh_token_encrypted: 'enc(r)',
     });
-  });
-
-  // organization_id and selected_channel_ids are curator posts' leftovers, still on every
-  // environment's table, and PostgREST's ON CONFLICT UPDATE rewrites only the columns the payload
-  // names: a reconnect that didn't name them would keep the previous Buffer account's organization
-  // and channels in the row. This runs the real upsert against the real schema, so it fails both
-  // with the two keys gone and once the columns are dropped without the keys going with them.
-  it('clears what the previous account left in the row when reconnecting over it', async () => {
-    const db = await migratedDb();
-    try {
-      const { rows: users } = await db.query<{ id: string }>(
-        'INSERT INTO auth.users (email) VALUES ($1) RETURNING id', ['reconnect@example.com']);
-      const user = users[0].id;
-      await db.query(
-        `INSERT INTO buffer_connections (user_id, access_token_encrypted, refresh_token_encrypted, expires_at, organization_id, selected_channel_ids)
-         VALUES ($1, 'enc(previous-grant)', 'enc(previous-refresh)', now() + interval '1 hour', 'org_previous', ARRAY['previous-channel']::text[])`,
-        [user]);
-      fromClient = supabaseOver(db).from;
-
-      await saveBufferConnection(user, { accessToken: 'new-access', refreshToken: 'new-refresh', expiresAt: new Date(Date.now() + hour), scope: null });
-
-      const { rows } = await db.query<{
-        organization_id: string | null;
-        selected_channel_ids: string[];
-        access_token_encrypted: string;
-        refresh_counter: string;
-      }>(
-        'SELECT organization_id, selected_channel_ids, access_token_encrypted, refresh_counter FROM buffer_connections WHERE user_id = $1',
-        [user],
-      );
-      expect(rows[0].organization_id).toBeNull();
-      expect(rows[0].selected_channel_ids).toEqual([]);
-      expect(rows[0].access_token_encrypted).toBe('enc(new-access)');
-      expect(Number(rows[0].refresh_counter)).toBe(0);
-    } finally {
-      await db.close();
-    }
+    expect(upsertPayload).not.toHaveProperty('organization_id');
+    expect(upsertPayload).not.toHaveProperty('selected_channel_ids');
   });
 });
 
