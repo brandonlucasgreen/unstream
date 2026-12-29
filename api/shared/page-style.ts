@@ -96,9 +96,13 @@ export function pageStyleCss({ accentColor, headingFont }: PageStyle): string {
   ].filter(Boolean).join('');
 }
 
-/** The stylesheet address that loads these fonts. */
-export function headingFontsHref(fonts: HeadingFont[]): string {
-  return `https://api.fonts.coollabs.io/css2?${fonts.map(f => `family=${HEADING_FONTS[f].query}`).join('&')}&display=swap`;
+/**
+ * The stylesheet address that loads a font. One font per address, never several joined: the font
+ * host's cache answers by the first family alone, so an address naming five came back with one of
+ * them (checked 2026-12-29).
+ */
+export function headingFontHref(font: HeadingFont): string {
+  return `https://api.fonts.coollabs.io/css2?family=${HEADING_FONTS[font].query}&display=swap`;
 }
 
 /**

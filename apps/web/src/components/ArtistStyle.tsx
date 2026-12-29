@@ -1,4 +1,4 @@
-import { headingFontsHref, pageStyleCss, type HeadingFont, type PageStyle } from '../../../../api/shared/page-style';
+import { headingFontHref, pageStyleCss, type HeadingFont, type PageStyle } from '../../../../api/shared/page-style';
 
 // An artist's own accent color and heading font (the artist plan), as the stylesheet and font link
 // they need. It styles whatever carries PAGE_STYLE_CLASS and nothing else, so Unstream's header and
@@ -12,7 +12,7 @@ export function ArtistStyle({ style, fonts }: {
   const load = fonts ?? (style.headingFont ? [style.headingFont] : []);
   return (
     <>
-      {load.length > 0 && <link rel="stylesheet" href={headingFontsHref(load)} />}
+      {load.map(font => <link key={font} rel="stylesheet" href={headingFontHref(font)} />)}
       <style>{pageStyleCss(style)}</style>
     </>
   );

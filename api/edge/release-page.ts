@@ -40,7 +40,7 @@ import {
   releaseTypeLabel,
 } from "../shared/release-display.ts";
 import { stripeModeFromKey } from "../shared/artist-page-tips.ts";
-import { PAGE_STYLE_CLASS, headingFontsHref, pageStyleCss, readPageStyle, type PageStyle } from "../shared/page-style.ts";
+import { PAGE_STYLE_CLASS, headingFontHref, pageStyleCss, readPageStyle, type PageStyle } from "../shared/page-style.ts";
 import { licenseInfo, releaseLicense, type LicenseInfo } from "../shared/license.ts";
 import { escapeHtml } from "../shared/html.ts";
 
@@ -467,7 +467,7 @@ export default async function handler(request: Request, context: Context) {
   <meta name="twitter:card" content="${artworkUrl ? 'summary_large_image' : 'summary'}">
   <link rel="canonical" href="${pageUrl}">
   <link href="https://api.fonts.coollabs.io/css2?family=Darker+Grotesque:wght@300..900&family=Stack+Sans+Headline:wght@400;500;600;700&display=swap" rel="stylesheet">
-  ${style?.headingFont ? `<link href="${escapeHtml(headingFontsHref([style.headingFont]))}" rel="stylesheet">` : ''}
+  ${style?.headingFont ? `<link href="${escapeHtml(headingFontHref(style.headingFont))}" rel="stylesheet">` : ''}
   <style>${CSS}${style ? pageStyleCss(style) : ''}</style>
 </head>
 <body>

@@ -11,7 +11,7 @@ import {
   type PageSectionKey,
 } from "../shared/page-sections.ts";
 import { leadingOfferSummary, orderedSourcePlatforms, formatReleaseDate, releaseTypeLabel } from "../shared/release-display.ts";
-import { PAGE_STYLE_CLASS, headingFontsHref, pageStyleCss, readPageStyle } from "../shared/page-style.ts";
+import { PAGE_STYLE_CLASS, headingFontHref, pageStyleCss, readPageStyle } from "../shared/page-style.ts";
 import { openLicenseTag, releaseLicense } from "../shared/license.ts";
 import { isSocialCrawler, isIndexingCrawler } from "../shared/crawler-detection.ts";
 import { cachedCrawlerRender, rememberCrawlerRender } from "../shared/crawler-render-cache.ts";
@@ -715,7 +715,7 @@ export default async function handler(request: Request, context: Context) {
   <link rel="canonical" href="${pageUrl}">
   <script type="application/ld+json">${JSON.stringify(jsonLd).replace(/</g, '\\u003c')}</script>
   <link href="https://api.fonts.coollabs.io/css2?family=Darker+Grotesque:wght@300..900&family=Stack+Sans+Headline:wght@400;500;600;700&display=swap" rel="stylesheet">
-  ${style?.headingFont ? `<link href="${escapeHtml(headingFontsHref([style.headingFont]))}" rel="stylesheet">` : ''}
+  ${style?.headingFont ? `<link href="${escapeHtml(headingFontHref(style.headingFont))}" rel="stylesheet">` : ''}
   <style>${CSS}${style ? pageStyleCss(style) : ''}</style>
 </head>
 <body>
