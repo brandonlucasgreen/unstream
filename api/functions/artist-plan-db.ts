@@ -74,13 +74,44 @@ export function planTierOf(row: Pick<ArtistPlanRow, 'status' | 'tier'> | null): 
 }
 
 /**
+ * The admin's artists, remembered for a minute.
+ *
+ * Asking the database (an RPC that joins auth.users) makes every entitlement check that didn't
+ * already end at a paid `fans` tier a second round trip — nearly every artist, since almost
+ * none hold a subscription row, and the public artist page pays that on every render. The
+ * answer changes only when a claim moves an artist's verified ownership, which can wait out a
+ * minute, and ADMIN_EMAIL is deploy-time. Same shape as the one other in-process memo
+ * (db/admin-lists.ts): only a read that succeeded is remembered — a failed lookup is not a
+ * negative — and each entry carries the ADMIN_EMAIL it was computed under, so a changed setting
+ * can't reuse it.
+ */
+const ADMINS_ARTIST_MEMO_TTL_MS = 60 * 1000;
+// A warm container sees many distinct artists (the public pages, the custom-domain sweep); bound
+// the map by starting over rather than evicting one entry at a time.
+const ADMINS_ARTIST_MEMO_MAX = 1000;
+const adminsArtistMemo = new Map<string, { adminEmail: string; expiresAt: number; owned: boolean }>();
+
+async function isAdminsArtistMemoized(client: SupabaseClient, artistId: string): Promise<boolean> {
+  const adminEmail = process.env.ADMIN_EMAIL;
+  if (!adminEmail) return false;
+  const memoized = adminsArtistMemo.get(artistId);
+  if (memoized && memoized.adminEmail === adminEmail && memoized.expiresAt > Date.now()) {
+    return memoized.owned;
+  }
+  const owned = await isAdminsArtist(client, artistId, adminEmail);
+  if (adminsArtistMemo.size >= ADMINS_ARTIST_MEMO_MAX) adminsArtistMemo.clear();
+  adminsArtistMemo.set(artistId, { adminEmail, expiresAt: Date.now() + ADMINS_ARTIST_MEMO_TTL_MS, owned });
+  return owned;
+}
+
+/**
  * The plan this artist is on right now: what's paid for in this Stripe mode (nothing without Stripe
  * configured), or all of it for free on the admin's own artists, paid or not.
  */
 export async function artistPlanTier(client: SupabaseClient, artistId: string): Promise<ArtistPlanTier> {
   const paid = stripeMode() ? planTierOf(await getArtistPlan(client, artistId)) : 'none';
   if (paid === 'fans') return paid;
-  return (await isAdminsArtist(client, artistId, process.env.ADMIN_EMAIL)) ? 'fans' : paid;
+  return (await isAdminsArtistMemoized(client, artistId)) ? 'fans' : paid;
 }
 
 /** On any plan: custom domain, white label, tracked links, all-time analytics, the look. */

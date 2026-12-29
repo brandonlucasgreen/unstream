@@ -673,9 +673,13 @@ export default async function handler(request: Request, context: Context) {
       // checkout re-checks eligibility on every request, so a stale link can't take a payment.
       const tipGoals = await readTipGoals(supabase, artist.id, profile.user_id);
       // The artist's own accent and heading font, as the SPA draws them. Decoration: a failed read
-      // shows the default, for the few minutes this render is remembered.
+      // shows the default — kept for the few minutes the isolate remembers this render, but never
+      // held by the CDN for the day the header below otherwise asks for (styleFailed pins
+      // no-store, the way release-page does), so a Supabase blip can't settle on the URL.
+      let styleFailed = false;
       const style = await readPageStyle(supabase, artist.id, stripeModeFromKey(edgeEnv("STRIPE_SECRET_KEY")), edgeEnv("ADMIN_EMAIL"))
         .catch(err => {
+          styleFailed = true;
           console.error('[artist-page-static] page style read failed:', String(err));
           return null;
         });
@@ -789,7 +793,10 @@ export default async function handler(request: Request, context: Context) {
       const renderHeaders: Record<string, string> = {
         'Content-Type': 'text/html; charset=utf-8',
         'Cache-Control': 'public, max-age=0, must-revalidate',
-        'CDN-Cache-Control': CDN_CACHE_CONTROL,
+        // A render that drew the default look because the read failed isn't one a day-long cache
+        // entry should hold. The CDN cache is inert while this function isn't opted in; this keeps
+        // it honest for the day it is (see CDN_CACHE_CONTROL above).
+        'CDN-Cache-Control': styleFailed ? 'no-store' : CDN_CACHE_CONTROL,
         'Cache-Tag': `artist-${slug}`,
       };
       rememberCrawlerRender(url.pathname, html, renderHeaders);
