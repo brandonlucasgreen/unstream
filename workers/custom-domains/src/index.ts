@@ -104,9 +104,10 @@ function rewritePage(page: Response, resolved: Resolved, host: string, origin: s
     .on('form[action]', new RewriteLink('action', resolved.slug, origin));
   if (!resolved.branding) {
     // The release page's site chrome (api/shared/site-chrome.ts) and the crawler artist page's
-    // own header, footer and "Powered by Unstream" line (api/edge/artist-page-static.ts). The
-    // app's shell has none of these in its HTML; the app leaves them out itself.
-    for (const selector of ['body > header', 'body > footer', '.powered-by', 'meta[property="og:site_name"]']) {
+    // own header, footer, Verified badge and "Powered by Unstream" line
+    // (api/edge/artist-page-static.ts). The app's shell has none of these in its HTML; the app
+    // leaves them out itself.
+    for (const selector of ['body > header', 'body > footer', '.verified-badge', '.powered-by', 'meta[property="og:site_name"]']) {
       rewriter = rewriter.on(selector, new Remove());
     }
     rewriter = rewriter

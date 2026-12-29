@@ -342,8 +342,9 @@ the site already sits behind: 100 hostnames are included and each one after that
   branding" to use the domain as their own website). A checkbox under the domain on the Custom domain tab,
   off by default, stored as `artist_custom_domains.hide_branding` and set with
   `PUT /api/custom-domain`. With it on, the Worker drops the release pages' site header and footer,
-  the crawler artist page's header, footer and "Powered by Unstream" line, `og:site_name`, and
-  Unstream's name from titles; the SPA leaves out its `Header` and `Footer` and titles the page
+  the crawler artist page's header, footer, Verified badge and "Powered by Unstream" line,
+  `og:site_name`, and Unstream's name from titles; the SPA leaves out its `Header`, `Footer` and
+  the Verified badge (it only means something on Unstream; Brandon, 2026-12-29), and titles the page
   with the artist's name alone. It only applies on the custom domain: unstream.stream/a/<slug>
   keeps Unstream's chrome. The fan list signup still says it runs through Unstream, since that's
   who holds the addresses. Trade-off, said to Brandon: an unbranded page is one fewer path for a
