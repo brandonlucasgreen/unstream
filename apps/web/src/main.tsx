@@ -14,6 +14,7 @@ import { ScrollToTop } from './components/ScrollToTop'
 // Eager, unlike every page below: the catch-all exists for navigations that have already gone
 // wrong, and a superseded build's chunks are deleted — exactly when it is most needed.
 import { NotFoundPage } from './pages/NotFoundPage.tsx'
+import { AccountDeletedPage } from './pages/AccountDeletedPage.tsx'
 import { ArtistLoginRedirect, DashboardRedirect } from './pages/LegacyRedirects.tsx'
 import { lazyWithRetry } from './utils/lazyWithRetry'
 import { StaleBuildBanner } from './components/StaleBuildBanner'
@@ -228,6 +229,7 @@ createRoot(document.getElementById('root')!).render(
               <Route path="/changelog" element={<ChangelogPage />} />
               <Route path="/faq" element={<FaqPage />} />
               <Route path="/settings" element={<SettingsPage />} />
+              <Route path="/account-deleted" element={<AccountDeletedPage />} />
               <Route path="/tip/thanks" element={<TipThanksPage />} />
               <Route path="/tip/:slug" element={<TipPage />} />
               <Route path="/u/:handle" element={<PublicSavedArtistsPage />} />

@@ -152,5 +152,12 @@
     "description": "Search now checks two more places to buy music straight from artists. On Audius, about 90% of each sale goes to the artist. On Acid Nation, artists keep 100% of every download, vinyl and merch sale.",
     "date": "2026-12-12",
     "announced": true
+  },
+  {
+    "id": "delete-your-account",
+    "title": "Delete your account yourself",
+    "description": "You can now delete your account from the bottom of Settings, without emailing us. We send you a link to confirm, and then it goes right away. Artists you've claimed go back to unclaimed, and a paid plan is cancelled with it.",
+    "date": "2026-12-29",
+    "announced": true
   }
 ]

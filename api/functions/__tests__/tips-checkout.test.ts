@@ -160,6 +160,28 @@ describe('POST — creating the payment', () => {
     })]);
   });
 
+  // A tab left open keeps its old token for up to an hour after the account is deleted, and the
+  // foreign key then refuses the fan's id.
+  it('takes the tip as a signed-out one when the fan has just deleted their account', async () => {
+    seedTippableArtist();
+    mocks.resolveAccountRequest.mockResolvedValue({ key: 'user:gone', user: { userId: 'gone', email: 'f@example.com' } });
+    const client = db.client as { from: (table: string) => { insert: (row: Record<string, unknown>) => unknown } };
+    const from = client.from;
+    vi.spyOn(client, 'from').mockImplementation(table => {
+      const builder = from(table);
+      const insert = builder.insert;
+      builder.insert = row => (table === 'tip_checkouts' && row.fan_user_id
+        ? Promise.resolve({ error: { code: '23503', message: 'violates foreign key constraint' } })
+        : insert(row));
+      return builder;
+    });
+
+    const res = await post({ artistSlug: 'kid-lightbulbs', amountCents: 500 }, { authorization: 'Bearer old' });
+
+    expect(res.statusCode).toBe(200);
+    expect(db.tables.tip_checkouts).toEqual([expect.objectContaining({ stripe_session_id: 'cs_1', fan_user_id: null })]);
+  });
+
   it('sends nobody to pay for a checkout it could not record', async () => {
     seedTippableArtist();
     db.unique.tip_checkouts = [['stripe_session_id']];

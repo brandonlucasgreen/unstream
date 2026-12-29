@@ -8,7 +8,7 @@
 // straight away when none is, otherwise on a later sweep (purgeRemovedAssets).
 
 import { getClient } from './db';
-import { deleteUpload, moveUploadToCurrent, type PromoteBuckets } from './autopost-media';
+import { deleteUpload, moveUploadToCurrent, promoteBucketsFromEnv, type PromoteBuckets } from './autopost-media';
 
 /** The library's size per artist (spec: "Up to 12 images per artist profile"). */
 export const MAX_ASSETS = 12;
@@ -176,14 +176,80 @@ export async function removeAsset(buckets: PromoteBuckets, artistId: string, ass
   return true;
 }
 
+interface DiscardedRow { id: string; artist_id: string; storage_key: string; keep_until: string | null }
+
+/**
+ * When the last post in Buffer (or on its way there) stops needing each file, by storage key. Files
+ * nothing is waiting for are left out. Counts dates an earlier, half-finished run already wrote,
+ * whose post rows may be gone by now.
+ */
+async function neededUntil(assets: DiscardedRow[], now: Date): Promise<Map<string, Date>> {
+  const until = new Map<string, Date>();
+  const keep = (storageKey: string, end: Date) => {
+    if (end > (until.get(storageKey) ?? now)) until.set(storageKey, end);
+  };
+  const byImageKey = new Map(assets.map(a => [`upload:${a.id}`, a.storage_key]));
+  for (const asset of assets) if (asset.keep_until) keep(asset.storage_key, new Date(asset.keep_until));
+
+  const since = new Date(now.getTime() - STILL_NEEDED_MS).toISOString();
+  for (const table of ['release_autopost_posts', 'release_campaign_posts']) {
+    const { data, error } = await client().from(table).select('image_key, slot_at')
+      .in('image_key', [...byImageKey.keys()]).in('status', ['pushing', 'pushed']).gte('slot_at', since);
+    if (error) throw new Error(`${table} read failed: ${error.message}`);
+    for (const post of data as { image_key: string; slot_at: string }[]) {
+      keep(byImageKey.get(post.image_key)!, new Date(new Date(post.slot_at).getTime() + STILL_NEEDED_MS));
+    }
+  }
+  return until;
+}
+
+/**
+ * Give up every upload of these artists, and any `uploadedBy` made for another artist, because the
+ * claim or the account is going (release-artist.ts). Files no post is waiting for are deleted now.
+ *
+ * A file a post in Buffer still needs is kept with the date it's needed until, since the rows that
+ * say so are about to go too, and the sweep deletes it after that (purgeRemovedAssets). Run this
+ * before those rows are deleted. Safe to repeat: a date already written is never brought forward.
+ */
+export async function discardUploads(artistIds: string[], uploadedBy: string | null, now: Date): Promise<void> {
+  const rows = new Map<string, DiscardedRow>();
+  for (const [column, values] of [['artist_id', artistIds], ['user_id', uploadedBy ? [uploadedBy] : []]] as const) {
+    if (values.length === 0) continue;
+    const { data, error } = await client()
+      .from('promote_assets').select('id, artist_id, storage_key, keep_until').in(column, [...values]);
+    if (error) throw new Error(`promote_assets read failed: ${error.message}`);
+    for (const row of data as DiscardedRow[]) rows.set(row.id, row);
+  }
+  if (rows.size === 0) return;
+
+  // By file, not by row: a file removed and uploaded again has two rows and one object.
+  const until = await neededUntil([...rows.values()], now);
+  for (const row of rows.values()) {
+    // Out of the library first, so keyInUse below doesn't count the rows being given up.
+    const { error } = await client()
+      .from('promote_assets')
+      .update({ deleted_at: now.toISOString(), keep_until: until.get(row.storage_key)?.toISOString() ?? null })
+      .eq('id', row.id);
+    if (error) throw new Error(`removing an upload failed: ${error.message}`);
+  }
+  const unneeded = [...rows.values()].filter(row => !until.has(row.storage_key));
+  if (unneeded.length === 0) return;
+
+  const buckets = promoteBucketsFromEnv();
+  if ('missing' in buckets) throw new Error(`uploads can't be deleted: ${buckets.missing.join(', ')} not set`);
+  for (const row of unneeded) await deleteNow(buckets, row);
+}
+
 /** Delete the files of removed uploads that no post in Buffer needs any more. Run by the sweep. */
 export async function purgeRemovedAssets(buckets: PromoteBuckets, now: Date): Promise<number> {
   const { data, error } = await client()
-    .from('promote_assets').select('id, artist_id, storage_key')
+    .from('promote_assets').select('id, artist_id, storage_key, keep_until')
     .not('deleted_at', 'is', null).limit(50);
   if (error) throw new Error(`promote_assets read failed: ${error.message}`);
   let purged = 0;
-  for (const row of data as { id: string; artist_id: string; storage_key: string }[]) {
+  for (const row of data as { id: string; artist_id: string; storage_key: string; keep_until: string | null }[]) {
+    // keep_until stands in for the post rows of a claim that is gone (discardUploads).
+    if (row.keep_until && new Date(row.keep_until) > now) continue;
     if (await stillNeeded(row.id, now)) continue;
     await deleteNow(buckets, row);
     purged++;

@@ -31,6 +31,7 @@ vi.mock('src/components/PasswordChangeForm', () => ({
 // tests — its retry button would double the page's own, like the other
 // self-loading sections here, it's stubbed out.
 vi.mock('src/components/TwoFactorSection', () => ({ TwoFactorSection: () => null }));
+vi.mock('src/components/DeleteAccountSection', () => ({ DeleteAccountSection: () => <p>delete account</p> }));
 vi.mock('src/components/PasskeysSection', () => ({ PasskeysSection: () => null }));
 
 afterEach(() => {
@@ -52,6 +53,7 @@ describe('SettingsPage when settings fail to load', () => {
     expect(screen.queryByText('username field')).toBeNull();
     // Sections with their own data still render.
     expect(screen.getByText('sharing')).toBeTruthy();
+    expect(screen.getByText('delete account')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText('Change password')).toBeTruthy();

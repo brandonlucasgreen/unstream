@@ -30,7 +30,8 @@
 //      and `rateLimit` below), so it adds no Redis command
 //   5. parses the JSON body, when the endpoint takes one (400 on anything but a JSON object)
 //   6. calls the endpoint's function and attaches the CORS headers to what it returns
-//   7. reports an error the function throws to Sentry and answers 500, still with CORS
+//   7. reports an error the function throws to Sentry and answers 500, still with CORS; a failure
+//      on an account deleted since its token was issued is a 401 instead (account-gone.ts)
 //
 // It is still exported through `withSentry` in each function file: that is what waits for the
 // report in step 7 to be sent before the invocation is torn down, and with-sentry.test.ts
@@ -59,6 +60,7 @@ import {
   type ApiKeyInfo,
   type BearerUser,
 } from '../middleware';
+import { accountIsGone } from '../account-gone';
 import { checkApiRateLimit, checkRateLimit, getClientIp, resolveAccountRequest, type RateLimitTier } from '../ratelimit';
 
 export type EndpointMethod = 'GET' | 'POST' | 'PUT' | 'DELETE';
@@ -371,6 +373,12 @@ export function endpoint(options: AnyOptions, respond: AnyRespond): EndpointHand
       return answer(405, { error: 'Method not allowed' }, { Allow: allowHeader });
     }
 
+    // Set where the token was only checked locally ('account', 'accountWithSecondStep'), which
+    // keeps working for up to an hour after its account is deleted. Reads then find nothing, and
+    // writes are refused by the foreign keys to auth.users, which a function reports as its own
+    // failure. The caller has to hear "signed out" instead: the Mac app and extension retry a 5xx.
+    let locallyVerifiedUserId: string | null = null;
+
     try {
       const ip = getClientIp(headers);
       let rateLimitMs = 0;
@@ -435,6 +443,7 @@ export function endpoint(options: AnyOptions, respond: AnyRespond): EndpointHand
           return answer(403, { error: SECOND_FACTOR_REQUIRED_ERROR });
         }
         user = account.user;
+        locallyVerifiedUserId = account.user.userId;
       }
 
       // Netlify may hand the body over base64-encoded.
@@ -465,6 +474,10 @@ export function endpoint(options: AnyOptions, respond: AnyRespond): EndpointHand
         : options.auth === 'apiKey' ? await (respond as ApiKeyRespond)({ ...request, apiKey })
         : await (respond as OptionalUserRespond)({ ...request, user });
 
+      if (result.status >= 500 && locallyVerifiedUserId && (await accountIsGone(locallyVerifiedUserId))) {
+        return answer(401, { error: 'Not authenticated' });
+      }
+
       if ('raw' in result) {
         return {
           statusCode: result.status,
@@ -475,6 +488,9 @@ export function endpoint(options: AnyOptions, respond: AnyRespond): EndpointHand
       }
       return answer(result.status, result.body, result.headers);
     } catch (error) {
+      if (locallyVerifiedUserId && (await accountIsGone(locallyVerifiedUserId))) {
+        return answer(401, { error: 'Not authenticated' });
+      }
       // Without this the error would leave as a bare 500 with no CORS headers, which a browser
       // on another origin reports as a network failure with nothing to read.
       Sentry.captureException(error, { extra: { context: 'endpoint', method } });

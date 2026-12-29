@@ -15,7 +15,10 @@ const mocks = vi.hoisted(() => ({
   checkApiRateLimit: vi.fn(),
   sessionMissingSecondFactor: vi.fn(),
   captureException: vi.fn(),
+  accountIsGone: vi.fn(),
 }));
+
+vi.mock('../account-gone', () => ({ accountIsGone: mocks.accountIsGone }));
 
 vi.mock('../ratelimit', () => ({
   checkRateLimit: mocks.checkRateLimit,
@@ -805,5 +808,38 @@ describe('answers that are not a JSON body', () => {
       headers: { Location: 'https://unstream.stream/curator/new?buffer=connected' },
       body: '',
     });
+  });
+});
+
+// A token checked only locally outlives its account by up to an hour. The foreign keys to
+// auth.users refuse anything it tries to write, and the caller must hear "signed out", not a
+// failure the Mac app and extension would go on retrying.
+describe('a deleted account whose token still verifies', () => {
+  const POST = { httpMethod: 'POST', headers: { origin: SITE, authorization: 'Bearer old' }, body: '{}' };
+  beforeEach(() => {
+    mocks.resolveAccountRequest.mockResolvedValue({ key: 'user:user-1', user: FAN });
+    mocks.checkRateLimit.mockResolvedValue({ limited: false });
+    mocks.accountIsGone.mockResolvedValue(true);
+  });
+
+  it('gets a 401 in place of a failed write, reported or thrown', async () => {
+    const answered = await endpoint(ACCOUNT, async () => ({ status: 500, body: { error: 'Failed to save' } }))(POST);
+    expect(answered.statusCode).toBe(401);
+    const thrown = await endpoint(ACCOUNT, async () => { throw new Error('violates foreign key'); })(POST);
+    expect(thrown.statusCode).toBe(401);
+    expect(thrown.headers['Access-Control-Allow-Origin']).toBe(SITE);
+    expect(mocks.accountIsGone).toHaveBeenCalledWith('user-1');
+  });
+
+  it('is not asked about when the request worked, or was the caller\'s own mistake', async () => {
+    for (const status of [200, 400, 404]) {
+      expect((await endpoint(ACCOUNT, async () => ({ status, body: {} }))(POST)).statusCode).toBe(status);
+    }
+    expect(mocks.accountIsGone).not.toHaveBeenCalled();
+  });
+
+  it('leaves a real failure as a failure', async () => {
+    mocks.accountIsGone.mockResolvedValue(false);
+    expect((await endpoint(ACCOUNT, async () => ({ status: 500, body: {} }))(POST)).statusCode).toBe(500);
   });
 });

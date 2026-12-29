@@ -6,7 +6,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getClient, resolveOwnedArtist } from './db';
 import { endpoint, type EndpointResult, type SignedInRequest } from './http/endpoint';
-import { cacheDeleteByArtist } from './cache';
 import { sendAdminPush } from './admin-push';
 import {
   fileRenameRequest,
@@ -19,7 +18,7 @@ import {
   type PendingRename,
 } from './artist-rename';
 import { Sentry, withSentry } from '../lib/sentry';
-import { invalidateArtistDirectory, purgeCacheTags } from './purge-cache';
+import { clearClaims, disconnectServices, purgeArtistPages, ReleaseError, type ReleaseStep } from './release-artist';
 import { buildLinkRows, DIVIDER_PLATFORM, type LinkEntry } from '../shared/link-dividers';
 import { safeEmbedStyle } from '../shared/embed-style';
 import { escapeHtml } from '../shared/html';
@@ -197,80 +196,45 @@ function slugify(text: string): string {
 
 // Search results and the artist's server-rendered page are both cached; anything that changes
 // what the page says has to clear them or the edit looks like it didn't save.
-export async function purgeArtistCaches(artistName: string, slug: string): Promise<void> {
-  try {
-    await cacheDeleteByArtist(artistName);
-  } catch (e) {
-    console.error('[Profile] Redis cache purge failed:', e);
-  }
-
-  // Through the shared helper, which purges whichever CDNs are configured. This used to be a
-  // hand-rolled fetch straight at Netlify's purge API, which was invisible as long as Netlify
-  // was the only CDN — and would have gone on purging a CDN that no longer served the site
-  // after the Cloudflare cutover, leaving an artist's own edit stale for the whole TTL.
-  // `artist-page-${slug}` is purged nowhere else.
-  await purgeCacheTags([`artist-${slug}`, `artist-page-${slug}`], 'Profile');
-
-  // The directory lists each claimed artist's name and photo, and a removed claim drops them.
-  // Cheaper to clear it on every edit than to work out which edits touched those.
-  await invalidateArtistDirectory('Profile');
+export async function purgeArtistCaches(name: string, slug: string): Promise<void> {
+  await purgeArtistPages([{ name, slug }]);
 }
 
 // Removing a claim un-verifies the artist rather than deleting them. The artists row is public
 // search data that existed before the claim and still describes a real artist; what goes is
-// everything the claim added — bio, photo, featured release, divider layout — all of which live
-// on the artist_profiles row. Platform links stay: they were discoverable before the claim too.
+// everything the claim added, the paid plan and custom domain included (release-artist.ts, shared
+// with account deletion). Platform links stay: they were discoverable before the claim too.
 async function handleRemoveClaim(client: SupabaseClient, slug: string, userId: string): Promise<EndpointResult> {
   const owned = await resolveOwnedArtist(slug, userId);
   if (!owned.ok || !owned.artistId || !owned.artistName) {
     return { status: owned.status, body: { error: owned.error } };
   }
 
-  // Scoped to user_id as well as artist_id even though ownership is already proven: this is the
-  // one destructive action an artist can take on their own profile, so it shouldn't rely on a
-  // check made a few milliseconds earlier.
-  const { error: deleteError, count } = await client
-    .from('artist_profiles')
-    .delete({ count: 'exact' })
-    .eq('artist_id', owned.artistId)
-    .eq('user_id', userId);
-
-  if (deleteError) {
-    console.error('[Profile] Claim removal failed:', deleteError);
-    Sentry.captureException(new Error(`artist_profiles delete failed: ${deleteError.message}`), {
-      tags: { subsystem: 'artist-profile' },
-      extra: { artistId: owned.artistId, slug },
+  const artist = { id: owned.artistId, name: owned.artistName, slug };
+  try {
+    await disconnectServices(client, [artist]);
+    await clearClaims(client, [artist], userId);
+  } catch (error) {
+    const step = error instanceof ReleaseError ? error.step : 'claim';
+    console.error('[Profile] Claim removal failed:', error);
+    Sentry.captureException(error, {
+      tags: { subsystem: 'artist-profile', step },
+      extra: { artistId: artist.id, slug },
     });
-    return { status: 500, body: { error: 'Failed to remove this artist. Please try again.' } };
+    return { status: 500, body: { error: REMOVE_FAILED[step] } };
   }
 
-  if (!count) {
-    return { status: 409, body: { error: 'This artist is no longer claimed by your account.' } };
-  }
-
-  // Back to auto-discovered. Left flagged as claimed, the row would never expire and enrichment
-  // would keep skipping it (see getArtistBySlug and the enrichment guard in db.ts), so the page
-  // would stay frozen on the last edit of an artist who just asked to be removed.
-  const { error: revertError } = await client
-    .from('artists')
-    .update({ match_confidence: 'unverified', source: 'auto', updated_at: new Date().toISOString() })
-    .eq('id', owned.artistId);
-
-  if (revertError) {
-    // The removal itself stands — the page renders unclaimed with no profile row either way —
-    // but the artist row is now in a state only a human can fix, so say so loudly.
-    console.error('[Profile] Artist revert after claim removal failed:', revertError);
-    Sentry.captureException(new Error(`artist revert after claim removal failed: ${revertError.message}`), {
-      tags: { subsystem: 'artist-profile' },
-      extra: { artistId: owned.artistId, slug },
-    });
-  }
-
-  await purgeArtistCaches(owned.artistName, slug);
-  console.log(`[Profile] Claim removed for "${owned.artistName}" (${slug})`);
-
+  console.log(`[Profile] Claim removed for "${artist.name}" (${slug})`);
   return { status: 200, body: { success: true } };
 }
+
+/** What to tell the artist when removing them stopped partway. Trying again picks up where it was. */
+const REMOVE_FAILED: Record<ReleaseStep, string> = {
+  plan: "We couldn't cancel this artist's plan, so the artist is still on your account. Please try again.",
+  domain: "We couldn't disconnect this artist's domain, so the artist is still on your account. Please try again.",
+  uploads: "We couldn't delete this artist's uploaded images, so the artist is still on your account. Please try again.",
+  claim: 'Failed to remove this artist. Please try again.',
+};
 
 async function handleRequest(request: SignedInRequest): Promise<EndpointResult> {
   const { method, query } = request;

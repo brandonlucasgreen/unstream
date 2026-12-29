@@ -13,9 +13,10 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { getClient, resolveOwnedArtist } from './db';
 import { endpoint, type EndpointResult, type SignedInRequest } from './http/endpoint';
 import { artistPlanOpenTo, hasArtistPlan } from './artist-plan-db';
-import { CloudflareError, cloudflareConfigured, createCustomHostname, deleteCustomHostname } from './cloudflare-saas';
+import { CloudflareError, cloudflareConfigured, createCustomHostname } from './cloudflare-saas';
 import { applyHostnameState, getCustomDomain, isDomainLive, refreshCustomDomain, type CustomDomainRow } from './custom-domain-db';
 import { purgeCacheTags } from './purge-cache';
+import { disconnectCustomDomain } from './release-artist';
 import { respond } from './tips-http';
 import { DEFAULT_CNAME_TARGET, normalizeCustomHostname } from '../shared/custom-domain';
 import { Sentry, withSentry } from '../lib/sentry';
@@ -140,10 +141,7 @@ async function setBranding(client: SupabaseClient, artistId: string, input: unkn
 async function disconnectDomain(client: SupabaseClient, artistId: string) {
   const row = await getCustomDomain(client, artistId);
   if (!row) return respond(200, present(null, await hasArtistPlan(client, artistId)));
-  if (row.cloudflare_hostname_id) await deleteCustomHostname(row.cloudflare_hostname_id);
-  const { error } = await client.from('artist_custom_domains').delete().eq('artist_id', artistId);
-  if (error) throw new Error(`artist_custom_domains delete failed: ${error.message}`);
-  await purgeCacheTags([`custom-domain-${row.hostname}`], 'CustomDomain');
+  await disconnectCustomDomain(client, row);
   return respond(200, present(null, await hasArtistPlan(client, artistId)));
 }
 
