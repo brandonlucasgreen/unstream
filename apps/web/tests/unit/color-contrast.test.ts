@@ -9,6 +9,8 @@ import {
   compositeOver,
   contrastRatio,
   fitTextColor,
+  ICON_SURFACES,
+  iconColor,
   withAlpha,
 } from 'src/utils/colors';
 
@@ -111,6 +113,39 @@ describe('registry-wide badge contrast (audit 2026-10-25 #8)', () => {
         `Bandcamp Friday chip in ${theme}`
       ).toBeGreaterThanOrEqual(AA);
     }
+  });
+});
+
+// Icon-only rows (an artist's release list, /my-collection) draw the mark straight onto the row,
+// with no badge tint: Ampwall's #1E1E24 knob was invisible on the dark card (2026-12-29). The
+// graphic minimum is 3:1 (WCAG 1.4.11), checked on every surface a mark can land on rather than
+// only the card, since the rows sit on the page and light up on hover.
+const GRAPHIC_MIN = 3;
+
+describe('registry-wide platform icon marks', () => {
+  const platformList = Object.entries(PLATFORMS);
+
+  it('every platform mark clears the graphic minimum on every surface in both themes', () => {
+    for (const [id, platform] of platformList) {
+      for (const theme of ['dark', 'light'] as const) {
+        const fill = iconColor(platform.color, theme);
+        for (const surface of ICON_SURFACES[theme]) {
+          expect(
+            contrastRatio(fill, surface),
+            `${id} (${platform.color}) mark in ${theme}: ${fill} on ${surface}`
+          ).toBeGreaterThanOrEqual(GRAPHIC_MIN);
+        }
+      }
+    }
+  });
+
+  it('draws a mark that vanishes into its theme in the theme’s ink', () => {
+    expect(iconColor(PLATFORMS.ampwall.color, 'dark')).toBe('#ffffff');
+    expect(iconColor(PLATFORMS.subvert.color, 'light')).toBe('#000000');
+  });
+
+  it('keeps a brand colour that already reads on that theme', () => {
+    expect(iconColor(PLATFORMS.bandcamp.color, 'dark')).toBe(PLATFORMS.bandcamp.color);
   });
 });
 

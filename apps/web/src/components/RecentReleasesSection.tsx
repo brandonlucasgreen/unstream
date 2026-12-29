@@ -2,6 +2,8 @@ import type { ReactNode } from 'react';
 import { leadingOfferSummary, orderedSourcePlatforms, formatReleaseDate } from '../../../../api/shared/release-display';
 import { PLATFORMS } from '../../../../api/shared/platform-registry';
 import { PlatformIcon } from './PlatformIcon';
+import { iconColor } from '../utils/colors';
+import { usePrefersLightTheme } from '../hooks/usePrefersLightTheme';
 import type { SourceId } from '../types';
 import { releaseHref } from '../customDomain';
 
@@ -111,6 +113,9 @@ function Subheading({ children }: { children: ReactNode }) {
 }
 
 function ReleaseRow({ release }: { release: RecentRelease }) {
+  // Icon-only marks are fitted to the row they sit on: no badge tint, so a brand colour too close
+  // to the row's surface falls back to the theme's ink.
+  const theme = usePrefersLightTheme() ? 'light' : 'dark';
   const date = formatReleaseDate(release.releaseDate, release.datePrecision);
 
   // leadingOfferSummary, not the globally cheapest price: once a release has more than one
@@ -165,7 +170,7 @@ function ReleaseRow({ release }: { release: RecentRelease }) {
                 <PlatformIcon
                   key={p}
                   sourceId={p as SourceId}
-                  color={PLATFORMS[p]?.color ?? '#888'}
+                  color={iconColor(PLATFORMS[p]?.color ?? '#888', theme)}
                   emoji={PLATFORMS[p]?.icon ?? '🔗'}
                   className="w-3.5 h-3.5"
                 />

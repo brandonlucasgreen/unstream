@@ -124,6 +124,13 @@ describe('ReleasesSection', () => {
     expect(screen.getByText('Available on Bandcamp, Discogs')).toBeTruthy();
   });
 
+  // Ampwall's #1E1E24 knob drawn on the dark row was invisible (2026-12-29). jsdom has no
+  // matchMedia, so this renders the site's default theme — dark — where the mark has to be white.
+  it('draws a mark that vanishes into the dark row in white', () => {
+    const { container } = show([release({ sources: [{ platform: 'ampwall', offers: [] }] })]);
+    expect(container.querySelector('svg[fill="#ffffff"]')).not.toBeNull();
+  });
+
   // The whole reason this isn't just "cheapest price across every source": once Discogs (no
   // payout figure, secondhand) is a second source, picking the absolute cheapest could rank a
   // used copy above the artist's own store — see leadingOfferSummary's own doc.
