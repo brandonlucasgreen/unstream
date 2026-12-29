@@ -11,7 +11,7 @@
 // (see docs/postmortems/UNS-100-bifurcation-retro.md). Nothing on this page hydrates or re-renders
 // client-side. Its only scripts are an inline image-error fallback, the header's signed-in
 // check (api/shared/site-chrome.ts), which picks between two server-rendered headers and renders
-// nothing itself, the view count for the artist's Analytics page
+// nothing itself, the view and store-click counts for the artist's Analytics page
 // (api/shared/release-view-beacon.ts) and the tracked-link counts (api/shared/tracked-link-beacon.ts),
 // which render nothing at all.
 //
@@ -423,7 +423,7 @@ export default async function handler(request: Request, context: Context) {
           ${isBCFriday ? '<span style="font-size:12px;font-weight:700;color:#1da0c3;animation:bc-pulse 2s ease-in-out infinite">Bandcamp Friday!</span>' : ''}
         </div>
         ${offersHtml}${pendingHtml}
-        <a class="buy" href="${escapeHtml(source.url)}" target="_blank" rel="noopener noreferrer">Buy on ${escapeHtml(name)} &rarr;</a>
+        <a class="buy" data-platform="${escapeHtml(source.platform)}" href="${escapeHtml(source.url)}" target="_blank" rel="noopener noreferrer">Buy on ${escapeHtml(name)} &rarr;</a>
       </div>`;
     }).join('');
 

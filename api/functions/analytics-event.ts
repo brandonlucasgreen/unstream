@@ -6,31 +6,20 @@
 import { withSentry } from '../lib/sentry';
 import { getClient } from './db';
 import { endpoint, type EndpointResult, type PublicRequest } from './http/endpoint';
-import { CURATED_PLATFORMS, SEARCH_ONLY_PLATFORMS } from './search-utils';
+import { PLATFORMS } from '../shared/platform-registry';
 import { RELEASE_VIEW_PREFIX, STREAMING_METRIC } from './artist-activity';
 import { LINK_CLICK_PREFIX, LINK_VISIT_PREFIX, TRACKED_LINK_CODE_REGEX } from '../shared/artist-plan';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-// Build set of valid source IDs for click: metrics from the SourceId union + platform sets
+// Valid sources for click: metrics. Every platform in the registry, so a new one counts from the day
+// it's added: a hand-kept list here silently dropped clicks to Subvert and Bandwagon until
+// 2026-12-29. Then the ids clients send that have no registry entry.
 const VALID_SOURCE_IDS = new Set<string>([
-  ...CURATED_PLATFORMS,
-  ...SEARCH_ONLY_PLATFORMS,
-  // Additional valid click sources not in the curated/search-only sets
-  'bandcamp', 'qobuz', 'beatport', 'even', 'audius', 'artcore', 'ampwall',
-  'patreon', 'officialsite', 'discogs', 'musicbrainz',
-  // Profile-link-only patronage options (UNS-217): a fan clicking a claimed artist's Venmo or
-  // PayPal link fires click:<platform> for the artist dashboard; without it here the event is
-  // dropped silently at this whitelist. The same goes for the profile-link-only platforms added
-  // after them.
-  'venmo', 'paypal', 'cashapp', 'steady', 'tipeee', 'bigcartel',
-  'spotify', 'apple-music', 'youtube', 'instagram', 'facebook', 'tiktok',
-  'threads', 'bluesky', 'mastodon', 'funkwhale',
-  'listenbrainz', 'librefm', 'internetarchive',
+  ...Object.keys(PLATFORMS),
+  'artcore', 'spotify', 'apple-music', 'musicbrainz', 'listenbrainz', 'librefm',
   // The extension popup's Tip button, a click-out to the artist's own tip page (tips spec §6,
-  // UNS-213). Not a third-party platform, but the same shape of event as click:bandcamp — a fan
-  // leaving for an artist's page — so it rides this endpoint and the same breakdown on the artist
-  // dashboard. Without it here the popup's event is dropped silently at the whitelist.
+  // UNS-213). Not a third-party platform, but the same shape of event as click:bandcamp.
   'tip',
 ]);
 

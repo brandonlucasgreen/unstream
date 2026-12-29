@@ -40,6 +40,7 @@ vi.mock('../ratelimit', () => ({
 }));
 
 import { handler } from '../analytics-event';
+import { PLATFORMS } from '../../shared/platform-registry';
 
 const post = (body: unknown) => handler({ httpMethod: 'POST', headers: {}, body: JSON.stringify(body) });
 
@@ -61,6 +62,17 @@ describe('analytics-event metrics for the Analytics page', () => {
     expect(mocks.rpc).toHaveBeenCalledTimes(2);
     expect(mocks.rpc).toHaveBeenCalledWith('increment_analytics', expect.objectContaining({ p_metric: `release_view:${OWN_RELEASE}` }));
     expect(mocks.releaseLookups - before).toBe(1);
+  });
+
+  // Clicks to Subvert and Bandwagon were dropped until the list came from the registry.
+  it('records a click to any platform in the registry, and drops an unknown one', async () => {
+    for (const platform of Object.keys(PLATFORMS)) {
+      await post({ slug: 'clicked-artist', metric: `click:${platform}` });
+      expect(mocks.rpc).toHaveBeenLastCalledWith('increment_analytics', expect.objectContaining({ p_metric: `click:${platform}` }));
+    }
+    mocks.rpc.mockClear();
+    await post({ slug: 'clicked-artist', metric: 'click:not-a-platform' });
+    expect(mocks.rpc).not.toHaveBeenCalled();
   });
 
   it("drops a view naming someone else's release", async () => {
