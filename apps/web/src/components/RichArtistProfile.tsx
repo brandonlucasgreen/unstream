@@ -6,7 +6,6 @@ import { resolveSectionOrder, type PageSectionKey } from '../../../../api/shared
 import { SectionPillGroups, FollowLinks } from './ArtistLinkSections';
 import { SECTION_HEADINGS, resolveLinkGroups } from './ArtistLinkSectionsUtils';
 import { TipButton, TipLink } from './TipButton';
-import { ArtistLogo } from './ArtistLogo';
 import { GoalProgress } from './GoalProgress';
 import { ReleasesSection } from './ReleasesSection';
 import { FanListSignup } from './FanListSignup';
@@ -47,7 +46,6 @@ export function RichArtistProfile({ payload, slug, justClaimed, onSave, onUnsave
     resolveSectionOrder(payload.sectionOrder);
 
   const groupBySection = resolveLinkGroups(payload);
-  const logo = payload.style?.logo;
 
   // Embed widget state
   const [embedOpen, setEmbedOpen] = useState(false);
@@ -129,9 +127,9 @@ export function RichArtistProfile({ payload, slug, justClaimed, onSave, onUnsave
           )}
         </figure>
         <div className="md:flex-1 md:min-w-0">
-          <div className="flex flex-wrap items-center justify-center md:justify-start gap-2">
+          <div className="flex items-center justify-center md:justify-start gap-2">
             <h1 className="font-display text-2xl font-bold text-text-primary">
-              {logo ? <ArtistLogo logo={logo} name={artist.name} /> : artist.name}
+              {artist.name}
             </h1>
             {artist.matchConfidence === 'claimed' && (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-accent-primary/15 text-link">

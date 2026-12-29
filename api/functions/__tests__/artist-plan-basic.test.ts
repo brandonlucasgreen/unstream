@@ -209,35 +209,31 @@ describe('what the $2 plan does include', () => {
     expect(mocks.db!.tables.tracked_links[0]).toMatchObject({ artist_id: ARTIST, code: 'instagram-bio' });
   });
 
+  it('and none of it without the plan', async () => {
+    expect((await connect()).status).toBe(402);
+    expect((await call('tracked-links', 'POST', { slug: 'the-band', label: 'Bio' })).status).toBe(402);
+  });
+});
+
+describe('what stays free', () => {
+  // A free artist with the plan closed to everyone but the admin.
+  beforeEach(() => { mocks.flag = false; });
+
   it('analytics back to the start', async () => {
-    await call('analytics-stats', 'GET', { slug: 'the-band', period: 'all' });
-    expect(mocks.analyticsSince).not.toBe('1970-01-01');
-    await buy('month');
-    await call('analytics-stats', 'GET', { slug: 'the-band', period: 'all' });
+    expect((await call('analytics-stats', 'GET', { slug: 'the-band', period: 'all' })).body).toMatchObject({ period: 'all' });
     expect(mocks.analyticsSince).toBe('1970-01-01');
   });
 
   it('their own accent color', async () => {
-    await buy('month');
-    const look = { accentColor: 'teal', logo: null };
+    const look = { accentColor: 'teal' };
     expect(await call('page-style', 'PUT', { slug: 'the-band', ...look })).toEqual({ status: 200, body: { style: look } });
     expect(purgeCacheTags).toHaveBeenLastCalledWith(['artist-page-the-band', 'artist-the-band', 'artist-releases-the-band'], 'PageStyle');
-    expect((await call('page-style', 'GET', { slug: 'the-band' })).body).toEqual({ artistName: 'The Band', onPlan: true, style: look });
+    expect((await call('page-style', 'GET', { slug: 'the-band' })).body).toEqual({ artistName: 'The Band', style: look });
 
-    // Only what's on the lists, and only the artist's owner.
+    // Only what's on the list, and only the artist's owner.
     expect((await call('page-style', 'PUT', { slug: 'the-band', accentColor: 'red;}' })).status).toBe(400);
     expect((await call('page-style', 'PUT', { slug: 'the-band' })).status).toBe(400);
     expect((await call('page-style', 'PUT', { slug: 'someone-else', ...look })).status).toBe(403);
-
-    // The plan ending keeps the choice but refuses a new one.
-    planRow().status = 'canceled';
-    expect((await call('page-style', 'GET', { slug: 'the-band' })).body).toMatchObject({ onPlan: false, style: look });
-    expect((await call('page-style', 'PUT', { slug: 'the-band', accentColor: null })).status).toBe(402);
-  });
-
-  it('and none of it without the plan', async () => {
-    expect((await connect()).status).toBe(402);
-    expect((await call('tracked-links', 'POST', { slug: 'the-band', label: 'Bio' })).status).toBe(402);
   });
 });
 
@@ -279,7 +275,6 @@ describe("the admin's own artists", () => {
     asAdmin();
     vi.stubEnv('STRIPE_SECRET_KEY', '');
     expect([await hasArtistPlan(client(), ARTIST), await hasFanList(client(), ARTIST)]).toEqual([true, true]);
-    expect((await call('page-style', 'PUT', { slug: 'the-band', accentColor: 'teal' })).status).toBe(200);
     expect((await call('tracked-links', 'POST', { slug: 'the-band', label: 'Bio' })).status).toBe(200);
   });
 

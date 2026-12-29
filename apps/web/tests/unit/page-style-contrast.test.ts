@@ -3,7 +3,7 @@
 // this can be checked once, here, before an artist sees it (docs/specs/artist-plan-spec.md, Step 3).
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { ACCENT_COLORS, ACCENT_INK, logoDisplayWidth, pageStyleCss, pageStyleFromRow, type AccentColor } from '../../../../api/shared/page-style';
+import { ACCENT_COLORS, ACCENT_INK, pageStyleCss, pageStyleFromRow, type AccentColor } from '../../../../api/shared/page-style';
 import { compositeOver, contrastRatio, fitTextColor, withAlpha } from 'src/utils/colors';
 
 const AA_TEXT = 4.5;
@@ -81,18 +81,7 @@ describe('the CSS a choice becomes', () => {
 
 });
 
-describe('a stored row', () => {
-  const none = { accentColor: null, logo: null };
-  it('reads a color that is not on the list as the default', () => {
-    expect(pageStyleFromRow({ accent_color: 'constructor' })).toEqual(none);
-    expect(pageStyleFromRow(null)).toEqual(none);
-  });
-
-  it('gives a logo only when it is whole, and served over https', () => {
-    const row = { logo_url: 'https://assets.example/logo.png', logo_width: 600, logo_height: 200 };
-    expect(pageStyleFromRow(row).logo).toEqual({ url: row.logo_url, width: 600, height: 200 });
-    expect([[600, 200], [400, 400], [90, 30]].map(([width, height]) => logoDisplayWidth({ url: '', width, height }))).toEqual([320, 112, 90]);
-    expect(pageStyleFromRow({ ...row, logo_width: null }).logo).toBeNull();
-    expect(pageStyleFromRow({ ...row, logo_url: 'javascript:alert(1)' }).logo).toBeNull();
-  });
+it('a stored color that is not on the list reads as the default', () => {
+  expect(pageStyleFromRow({ accent_color: 'constructor' })).toEqual({ accentColor: null });
+  expect(pageStyleFromRow(null)).toEqual({ accentColor: null });
 });

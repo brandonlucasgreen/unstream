@@ -114,7 +114,7 @@ export async function artistPlanTier(client: SupabaseClient, artistId: string): 
   return (await isAdminsArtistMemoized(client, artistId)) ? 'fans' : paid;
 }
 
-/** On any plan: custom domain, white label, tracked links, all-time analytics, the look. */
+/** On any plan: custom domain, white label, tracked links. */
 export async function hasArtistPlan(client: SupabaseClient, artistId: string): Promise<boolean> {
   return (await artistPlanTier(client, artistId)) !== 'none';
 }

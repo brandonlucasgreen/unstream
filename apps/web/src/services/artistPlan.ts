@@ -1,10 +1,11 @@
 // Client for the artist plan (docs/specs/artist-plan-spec.md): the plan and its billing
 // (/api/artist-plan), the fan list (/api/artist-fans), tracked links (/api/tracked-links), the
-// custom domain (/api/custom-domain) and the look of the artist's pages (/api/page-style). Every call is the signed-in owner's; the server decides
-// whether the plan is open to them (the `artistPlan` flag, the admin always).
+// custom domain (/api/custom-domain). Every call is the signed-in owner's; the server decides whether
+// the plan is open to them (the `artistPlan` flag, the admin always). The accent color
+// (/api/page-style) is here too, though it's free for everyone.
 
 import type { SoldPlanTier } from '../../../../api/shared/artist-plan';
-import type { AccentColor, PageStyle } from '../../../../api/shared/page-style';
+import type { PageStyle } from '../../../../api/shared/page-style';
 import { ApiError, apiRequest, type ApiRequestOptions } from './api';
 
 export type PlanInterval = 'month' | 'year';
@@ -154,8 +155,6 @@ export async function archiveTrackedLink(token: string, slug: string, id: string
 
 export interface PageStyleState {
   artistName: string;
-  onPlan: boolean;
-  /** What they picked, on the plan or not. */
   style: PageStyle;
 }
 
@@ -163,13 +162,8 @@ export function getPageStyle(token: string, slug: string): Promise<PageStyleStat
   return call(token, `/api/page-style?${q(slug)}`);
 }
 
-/** `logo` is a new image as base64, null to remove it, or left out to keep the one there. */
-export function savePageStyle(
-  token: string,
-  slug: string,
-  change: { accentColor: AccentColor | null; logo?: string | null },
-): Promise<{ style: PageStyle }> {
-  return call(token, '/api/page-style', { method: 'PUT', body: { slug, ...change } });
+export function savePageStyle(token: string, slug: string, style: PageStyle): Promise<{ style: PageStyle }> {
+  return call(token, '/api/page-style', { method: 'PUT', body: { slug, ...style } });
 }
 
 export function getCustomDomain(token: string, slug: string): Promise<CustomDomainState> {

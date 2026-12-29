@@ -549,18 +549,6 @@ describe('RichArtistProfile', () => {
   });
 });
 
-describe('RichArtistProfile with a logo', () => {
-  afterEach(() => cleanup());
-
-  it('shows it in place of the name, in a heading still named after the artist', () => {
-    const logo = { url: 'https://assets.example/logo.png', width: 600, height: 200 };
-    render(<MemoryRouter><RichArtistProfile payload={{ ...basePayload, style: { accentColor: null, logo } }} slug="kid-lightbulbs" /></MemoryRouter>);
-    const heading = screen.getByRole('heading', { level: 1, name: 'Kid Lightbulbs' });
-    expect(heading.querySelector('img')?.getAttribute('src')).toBe(logo.url);
-    expect(heading.textContent).toBe('');
-  });
-});
-
 describe('RichArtistProfile footer for visiting musicians', () => {
   afterEach(() => cleanup());
 

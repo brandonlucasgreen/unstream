@@ -11,7 +11,7 @@ import {
   type PageSectionKey,
 } from "../shared/page-sections.ts";
 import { leadingOfferSummary, orderedSourcePlatforms, formatReleaseDate, releaseTypeLabel } from "../shared/release-display.ts";
-import { PAGE_STYLE_CLASS, logoDisplayWidth, pageStyleCss, readPageStyle } from "../shared/page-style.ts";
+import { PAGE_STYLE_CLASS, pageStyleCss, readPageStyle } from "../shared/page-style.ts";
 import { openLicenseTag, releaseLicense } from "../shared/license.ts";
 import { isSocialCrawler, isIndexingCrawler } from "../shared/crawler-detection.ts";
 import { cachedCrawlerRender, rememberCrawlerRender } from "../shared/crawler-render-cache.ts";
@@ -680,22 +680,17 @@ export default async function handler(request: Request, context: Context) {
       // Tip state is cached with the rest of the page (a day, purged by the artist-${slug} tag);
       // checkout re-checks eligibility on every request, so a stale link can't take a payment.
       const tipGoals = await readTipGoals(supabase, artist.id, profile.user_id);
-      // The artist's own accent color and logo, as the SPA draws them. Decoration: a failed read
+      // The artist's own accent color, as the SPA draws it. Decoration: a failed read
       // shows the default — kept for the few minutes the isolate remembers this render, but never
       // held by the CDN for the day the header below otherwise asks for (styleFailed pins
       // no-store, the way release-page does), so a Supabase blip can't settle on the URL.
       let styleFailed = false;
-      const style = await readPageStyle(supabase, artist.id, stripeModeFromKey(edgeEnv("STRIPE_SECRET_KEY")), edgeEnv("ADMIN_EMAIL"))
+      const style = await readPageStyle(supabase, artist.id)
         .catch(err => {
           styleFailed = true;
           console.error('[artist-page-static] page style read failed:', String(err));
           return null;
         });
-      const logo = style?.logo;
-      // Still the <h1>, named by the image's alt text.
-      const nameHtml = logo
-        ? `<img src="${escapeHtml(logo.url)}" alt="${artistName}" width="${logo.width}" height="${logo.height}" style="display:block;margin:4px 0;width:${logoDisplayWidth(logo)}px;max-width:100%;height:auto">`
-        : artistName;
       const tipSectionHtml = tipGoals ? renderTipSection(slug, artist.name, tipGoals) : '';
 
       // UNS-221: the claimed page renders its sections in the artist's saved order
@@ -754,8 +749,8 @@ export default async function handler(request: Request, context: Context) {
         <span class="avatar-fallback" style="display:${imageUrl ? 'none' : 'flex'}">${escapeHtml((artist.name[0] || '?').toUpperCase())}</span>
       </div>
       ${photoCredit ? `<p style="margin:-8px 0 16px;font-size:12px;color:var(--muted)">${escapeHtml(photoCredit)}</p>` : ''}
-      <div style="display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px">
-        <h1 style="font-size:28px;font-weight:700">${nameHtml}</h1>
+      <div style="display:flex;align-items:center;justify-content:center;gap:8px">
+        <h1 style="font-size:28px;font-weight:700">${artistName}</h1>
         <span style="display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;font-size:13px;font-weight:500;background:color-mix(in srgb, var(--accent) 15%, transparent);color:var(--accent)">
           <svg width="12" height="12" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"/></svg>
           Verified

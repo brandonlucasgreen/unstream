@@ -15,7 +15,7 @@ import { getFeatureFlags, updateFeatureFlag, type FeatureFlagMap } from '../serv
 const FLAG_COPY: Record<string, { title: string; caption: string }> = {
   artistPlan: {
     title: 'Artist plan',
-    caption: 'artists can buy the $2 plan, one per artist (custom domain, fonts and colors, tracked links, all-time analytics), and free analytics show the last 30 days; off, only the admin sees any of it',
+    caption: 'artists can buy the $2 plan, one per artist (custom domain, white label, tracked links); off, only the admin sees any of it',
   },
   mbIndex: {
     title: 'MusicBrainz index',

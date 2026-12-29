@@ -57,9 +57,9 @@ The three accents together (orange, teal, yellow) are the Unstream mark. They ap
 
 `text-success`, `text-warning`, `text-error` for status text, and the same tokens with opacity for tints: `bg-error/10 border-error/30`. Prefer the `.notice-*` primitives below to assembling these by hand.
 
-### An artist's own colour and logo
+### An artist's own colour
 
-An artist on the plan can pick one accent for their artist page and release pages, and upload a logo that takes the place of their name in the artist page's `<h1>` (`ArtistLogo.tsx`; the name is its alt text). The accent replaces `accent-primary`, `link` and `accent-foreground` inside `.artist-style` only (`ArtistStyle.tsx`, `api/shared/page-style.ts`), so Unstream's header and footer never change. Use the tokens on those pages and the choice follows; `page-style-contrast.test.ts` checks every colour in both themes, on every surface.
+An artist on the plan can pick one accent for their artist page and release pages. The choice replaces `accent-primary`, `link` and `accent-foreground` inside `.artist-style` only (`ArtistStyle.tsx`, `api/shared/page-style.ts`), so Unstream's header and footer never change. Use the tokens on those pages and the choice follows; `page-style-contrast.test.ts` checks every colour in both themes, on every surface.
 
 ### Platform colours
 

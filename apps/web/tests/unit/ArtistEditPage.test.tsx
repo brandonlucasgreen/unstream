@@ -11,9 +11,6 @@ vi.mock('src/contexts/AuthContext', () => ({
 }));
 vi.mock('@sentry/react', () => ({ captureException: vi.fn() }));
 
-const prepareLogo = vi.hoisted(() => vi.fn());
-vi.mock('src/services/logoImage', () => ({ prepareLogo }));
-
 import { forgetArtistNav } from 'src/services/artistNav';
 import { ArtistEditPage } from 'src/pages/ArtistEditPage';
 
@@ -82,16 +79,15 @@ describe('ArtistEditPage', () => {
     ]);
   });
 
-  describe('logo and accent color', () => {
-    const logo = { url: 'https://assets.example/logo.png', width: 600, height: 200 };
-    const open = (state: Record<string, unknown> | null) => {
+  describe('accent color', () => {
+    const open = () => {
       forgetArtistNav();
       const answer = (body: unknown) => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) });
       fetchMock.mockImplementation((url: string, init?: RequestInit) => {
         if (url.startsWith('/api/artist?')) return answer(artist);
-        if (url === '/api/me/artist-nav') return answer({ artists: [], tips: true, plan: state !== null });
+        if (url === '/api/me/artist-nav') return answer({ artists: [], tips: true, plan: false });
         if (url.startsWith('/api/page-style')) {
-          return answer(init?.method === 'PUT' ? { style: { accentColor: 'gold', logo } } : { artistName: 'Kid Lightbulbs', ...state });
+          return answer(init?.method === 'PUT' ? { style: { accentColor: 'gold' } } : { artistName: 'Kid Lightbulbs', style: { accentColor: null } });
         }
         return answer({});
       });
@@ -102,10 +98,9 @@ describe('ArtistEditPage', () => {
       .filter(([url, init]) => url === '/api/page-style' && init?.method === 'PUT')
       .map(([, init]) => JSON.parse(init.body));
 
-    it('are saved with the rest of the page, and only when changed', async () => {
-      prepareLogo.mockResolvedValue({ url: 'data:image/png;base64,AAAA', width: 600, height: 200 });
-      const save = await open({ onPlan: true, style: { accentColor: null, logo: null } });
-      const file = await screen.findByLabelText('Logo file');
+    it('is saved with the rest of the page, and only when changed', async () => {
+      const save = await open();
+      await screen.findByRole('radio', { name: 'Gold' });
 
       fireEvent.click(save);
       await screen.findByText('Changes saved!');
@@ -114,28 +109,6 @@ describe('ArtistEditPage', () => {
       fireEvent.click(screen.getByRole('radio', { name: 'Gold' }));
       fireEvent.click(save);
       await waitFor(() => expect(styleSaves()).toEqual([{ slug: 'kid-lightbulbs', accentColor: 'gold' }]));
-
-      await screen.findByText('Changes saved!');
-      fireEvent.change(file, { target: { files: [new File(['x'], 'logo.png', { type: 'image/png' })] } });
-      await waitFor(() => expect(screen.getAllByAltText('Kid Lightbulbs')[0].getAttribute('src')).toMatch(/^data:/));
-      fireEvent.click(save);
-      await waitFor(() => expect(styleSaves()[1]).toEqual({ slug: 'kid-lightbulbs', accentColor: 'gold', logo: 'AAAA' }));
-
-      await screen.findByText('Changes saved!');
-      fireEvent.click(screen.getByRole('button', { name: 'Remove logo' }));
-      fireEvent.click(save);
-      await waitFor(() => expect(styleSaves()[2]).toEqual({ slug: 'kid-lightbulbs', accentColor: 'gold', logo: null }));
-    });
-
-    it('point to the plan without it, and say nothing while the plan is closed', async () => {
-      await open({ onPlan: false, style: { accentColor: null, logo } });
-      expect((await screen.findByRole('link', { name: 'Manage plan' })).getAttribute('href')).toBe('/plan/kid-lightbulbs');
-      expect(screen.queryByText('Upload logo')).toBeNull();
-      cleanup();
-
-      await open(null);
-      expect(screen.queryByRole('link', { name: 'Manage plan' })).toBeNull();
-      expect(screen.queryByText('Upload logo')).toBeNull();
     });
   });
 });

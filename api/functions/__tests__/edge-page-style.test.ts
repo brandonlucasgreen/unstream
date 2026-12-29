@@ -1,5 +1,5 @@
 // The artist's own accent color on the two edge-rendered pages: the release page
-// everyone gets and the artist page crawlers get, and their logo on the latter (docs/specs/artist-plan-spec.md, "Step 3").
+// everyone gets and the artist page crawlers get (docs/specs/artist-plan-spec.md, "Step 3").
 //
 // Loads the real edge functions the way release-page-unavailable.test.ts does: their Deno-only URL
 // imports rewritten to local stubs in a temp directory.
@@ -28,10 +28,6 @@ export const reads: any[] = [];
 export function setAnswers(a: Record<string, any>) { answers = a; reads.length = 0; }
 export function createClient() {
   return {
-    rpc: (name: string, args: any) => {
-      reads.push({ table: name, filters: args });
-      return { abortSignal: () => Promise.resolve(answers[name] ?? { data: false, error: null }) };
-    },
     from(table: string) {
       const read = { table, filters: {} as Record<string, unknown> };
       reads.push(read);
@@ -53,8 +49,6 @@ export function createClient() {
   }
   process.env.SUPABASE_URL = 'https://stub.supabase.co';
   process.env.SUPABASE_SERVICE_KEY = 'stub';
-  process.env.STRIPE_SECRET_KEY = 'sk_test_stub';
-  process.env.ADMIN_EMAIL = 'admin@example.com';
   ({ setAnswers, reads } = await import(join(stubDir, 'supabase.ts')));
   ({ default: releasePage } = await import(join(stubDir, 'release-page.ts')));
   ({ default: artistPage } = await import(join(stubDir, 'artist-page-static.ts')));
@@ -64,7 +58,7 @@ beforeEach(() => { vi.spyOn(console, 'error').mockImplementation(() => {}); });
 afterAll(() => { process.env = originalProcessEnv; });
 
 const row = (data: unknown): Answer => ({ data, error: null });
-const look = row({ accent_color: 'teal', logo_url: 'https://assets.example/logo.png?a=1&b=2', logo_key: 'logo/a.png', logo_width: 600, logo_height: 200 });
+const look = row({ accent_color: 'teal' });
 const base = {
   artists: row({ id: 'artist-1', slug: 'the-band', name: 'The Band', image_url: null, match_confidence: 'claimed' }),
   artist_profiles: row({ verified_at: '2026-06-01T00:00:00Z', user_id: null, bio: null }),
@@ -90,33 +84,19 @@ async function artist(answers: Record<string, Answer>) {
 }
 
 describe.each([['release page', release], ['artist page for crawlers', artist]] as const)('the %s', (_name, render) => {
-  it("draws the artist's color while they're on the plan", async () => {
-    const html = await (await render({ artist_page_style: look, artist_plan_subscriptions: row({ status: 'active' }) })).text();
+  it("draws the artist's color", async () => {
+    const html = await (await render({ artist_page_style: look })).text();
     expect(html).toContain('.artist-style{--color-accent-primary:#45d1c5');
     // On the artist's part of the page, which starts after Unstream's header.
     expect(html).toContain('<div class="page-content artist-style">');
     expect(html.indexOf('</header>')).toBeLessThan(html.indexOf('page-content artist-style'));
-    // Test-mode subscriptions count only under a test key.
-    expect(reads.find(r => r.table === 'artist_plan_subscriptions')!.filters).toEqual({ artist_id: 'artist-1', livemode: false });
+    // Free for everyone, so no plan is looked up.
+    expect(reads.some(r => r.table === 'artist_plan_subscriptions')).toBe(false);
   });
 
-  it('goes back to the default when the plan ends, with the choice still saved', async () => {
-    const html = await (await render({ artist_page_style: look, artist_plan_subscriptions: row({ status: 'canceled' }) })).text();
-    expect(html).toContain('The Band');
-    expect(html).not.toContain('.artist-style{');
-    expect(html).not.toContain('logo.png');
-  });
-
-  it("draws it for free on the admin's own artist", async () => {
-    const html = await (await render({ artist_page_style: look, artist_owned_by_email: row(true) })).text();
-    expect(html).toContain('.artist-style{--color-accent-primary:#45d1c5');
-    expect(reads.find(r => r.table === 'artist_owned_by_email')!.filters).toEqual({ p_artist_id: 'artist-1', p_email: 'admin@example.com' });
-  });
-
-  it('draws the default, and never checks the plan, for an artist who picked nothing', async () => {
+  it('draws the default for an artist who picked nothing', async () => {
     const html = await (await render({})).text();
     expect(html).not.toContain('.artist-style{');
-    expect(reads.some(r => r.table === 'artist_plan_subscriptions')).toBe(false);
   });
 
   it('still draws the page when the style can\'t be read', async () => {
@@ -126,15 +106,7 @@ describe.each([['release page', release], ['artist page for crawlers', artist]] 
   });
 });
 
-it("puts the logo in the crawler page's heading, still named after the artist", async () => {
-  const onPlan = { artist_page_style: look, artist_plan_subscriptions: row({ status: 'active' }) };
-  const html = await (await artist(onPlan)).text();
-  expect(html).toMatch(/<h1[^>]*><img src="https:\/\/assets\.example\/logo\.png\?a=1&amp;b=2" alt="The Band" width="600" height="200"[^>]*><\/h1>/);
-  // The release page's heading is the release; the artist stays a link in text.
-  expect(await (await release(onPlan)).text()).not.toContain('logo.png');
-});
-
 it('a release page whose style read failed is not cached for an hour', async () => {
-  expect((await release({ artist_page_style: look, artist_plan_subscriptions: { data: null, error: { message: 'timeout' } } })).headers.get('CDN-Cache-Control')).toBe('no-store');
+  expect((await release({ artist_page_style: { data: null, error: { message: 'timeout' } } })).headers.get('CDN-Cache-Control')).toBe('no-store');
   expect((await release({})).headers.get('CDN-Cache-Control')).toContain('s-maxage=3600');
 });

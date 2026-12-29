@@ -37,6 +37,7 @@ vi.mock('../db', () => ({
   resolveArtistSlugAlias: mocks.resolveArtistSlugAlias,
 }));
 
+vi.mock('../page-style-db', () => ({ getPageStyle: async () => ({ accentColor: 'teal' }) }));
 vi.mock('../ratelimit', () => ({
   checkRateLimit: mocks.checkRateLimit,
   checkSentryDedup: mocks.checkSentryDedup,
@@ -222,6 +223,8 @@ describe('GET /api/artist-page', () => {
 
     const body = JSON.parse((await call('funkadelic')).body);
     expect(body.profile.verifiedAt).toBe('2026-06-01T00:00:00.000Z');
+    // Free: this artist is on no plan.
+    expect(body.style).toEqual({ accentColor: 'teal' });
     expect(body.artist.imageUrl).toBe('https://example.com/custom.jpg');
   });
 

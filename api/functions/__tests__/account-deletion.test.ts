@@ -422,7 +422,7 @@ describe('deleting the account', () => {
     await insert('artist_analytics', { artist_id: band, metric: 'link:flyer', count: 3 });
     await insert('artist_analytics', { artist_id: band, metric: 'link_click:flyer', count: 2 });
     await insert('artist_analytics', { artist_id: band, metric: 'page_view', count: 9 });
-    await insert('artist_page_style', { artist_id: band, logo_url: 'https://media/logo/a.png', logo_key: 'logo/a.png', logo_width: 6, logo_height: 2 });
+    await insert('artist_page_style', { artist_id: band });
     await insert('artist_goals', { artist_id: band, title: 'Press the LP', target_cents: 50000, livemode: false });
     await insert('release_autopost_settings', { artist_id: band, user_id: FAN });
     await insert('release_autopost_posts', { artist_id: band, slot_at: new Date(), slot_date: new Date(), kind: 'support' });
@@ -435,7 +435,6 @@ describe('deleting the account', () => {
       'release_autopost_settings', 'release_autopost_posts', 'release_campaigns',
     ]) expect(await count(table), table).toBe(0);
     expect(await rows('SELECT metric FROM artist_analytics')).toEqual([{ metric: 'page_view' }]);
-    expect(mocks.deletedFiles).toEqual(['logo/a.png']);
 
     // The artists stay, with their links and releases. The unverified claim never changed its row.
     expect(await rows('SELECT id, match_confidence, source FROM artists ORDER BY name')).toEqual([

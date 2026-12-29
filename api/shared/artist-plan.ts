@@ -29,9 +29,6 @@ export function isArtistPlanActiveStatus(status: string | null | undefined): boo
   return !!status && ARTIST_PLAN_ACTIVE_STATUSES.includes(status);
 }
 
-/** How far back the free plan's analytics reach. History is kept; this is a read limit. */
-export const FREE_ANALYTICS_DAYS = 30;
-
 /** Live (not archived) tracked links an artist can have at once. */
 export const MAX_TRACKED_LINKS = 50;
 
@@ -65,11 +62,10 @@ export function trackedLinkCodeFromLabel(label: string): string {
  * the answer too. `adminEmail` is the caller's ADMIN_EMAIL setting; unset, nobody is the admin.
  * Throws when the read fails.
  */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the functions' client or the edge's, which Node's types can't name
-export async function isAdminsArtist(client: any, artistId: string, adminEmail: string | undefined, signal?: AbortSignal): Promise<boolean> {
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- this file is shared with the web app, which has no Supabase client type
+export async function isAdminsArtist(client: any, artistId: string, adminEmail: string | undefined): Promise<boolean> {
   if (!adminEmail) return false;
-  const read = client.rpc('artist_owned_by_email', { p_artist_id: artistId, p_email: adminEmail });
-  const { data, error } = await (signal ? read.abortSignal(signal) : read);
+  const { data, error } = await client.rpc('artist_owned_by_email', { p_artist_id: artistId, p_email: adminEmail });
   if (error) throw new Error(`artist_owned_by_email failed: ${error.message}`);
   return data === true;
 }

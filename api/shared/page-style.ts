@@ -1,12 +1,10 @@
-// An artist's own look for their pages: one accent color, and a logo in place of their name. Part of
-// the artist plan (docs/specs/artist-plan-spec.md, "Step 3").
+// An artist's own look for their pages: one accent color, free for every claimed artist
+// (docs/specs/artist-plan-spec.md, "Step 3").
 //
 // The colors, and the CSS one becomes, live here once, because three renderers draw it: the web app
-// and the two edge renderers (artist-page-static, release-page). A fixed list, not a free picker, so every color's contrast is checked before any
-// artist can pick it (apps/web/tests/unit/page-style-contrast.test.ts).
-
-import type { StripeMode } from './artist-page-tips.ts';
-import { isAdminsArtist, isArtistPlanActiveStatus } from './artist-plan.ts';
+// and the two edge renderers (artist-page-static, release-page). A fixed list, not a free picker, so
+// every color's contrast is checked before any artist can pick it
+// (apps/web/tests/unit/page-style-contrast.test.ts).
 
 /**
  * Each color as text and as a button fill, in the dark and the light theme. In both themes one
@@ -54,47 +52,18 @@ export const ACCENT_INK = { dark: '#160b05', light: '#ffffff' } as const;
 
 export type AccentColor = keyof typeof ACCENT_COLORS;
 
-/** An uploaded logo (api/functions/page-logo.ts). */
-export interface PageLogo {
-  url: string;
-  width: number;
-  height: number;
-}
-
-/** What an artist picked. A null color is Unstream's default; without a logo, their name shows. */
+/** What an artist picked. Null is Unstream's default. */
 export interface PageStyle {
   accentColor: AccentColor | null;
-  logo: PageLogo | null;
-}
-
-/**
- * How wide to draw a logo, in CSS pixels: as big as fits in 320 x 112, never above its own size. An
- * explicit width, because with only a max-width the heading around it takes the file's full width.
- */
-export function logoDisplayWidth({ width, height }: PageLogo): number {
-  return Math.round(width * Math.min(1, 320 / width, 112 / height));
 }
 
 export function isAccentColor(value: unknown): value is AccentColor {
   return typeof value === 'string' && Object.hasOwn(ACCENT_COLORS, value);
 }
 
-export interface PageStyleRow {
-  accent_color?: unknown;
-  logo_url?: unknown;
-  logo_width?: unknown;
-  logo_height?: unknown;
-}
-
 /** An artist_page_style row as the choice it holds. A color no longer on the list is the default. */
-export function pageStyleFromRow(row: PageStyleRow | null): PageStyle {
-  const { logo_url: url, logo_width: width, logo_height: height } = row ?? {};
-  return {
-    accentColor: isAccentColor(row?.accent_color) ? row.accent_color : null,
-    logo: typeof url === 'string' && url.startsWith('https://') && typeof width === 'number' && typeof height === 'number'
-      ? { url, width, height }
-      : null,
-  };
+export function pageStyleFromRow(row: { accent_color?: unknown } | null): PageStyle {
+  return { accentColor: isAccentColor(row?.accent_color) ? row.accent_color : null };
 }
 
 /** The class on the part of a page the style applies to: the artist's content, never the site chrome. */
@@ -110,7 +79,7 @@ function accentVariables(color: string, ink: string): string {
  * The CSS for a choice, or '' for the default look. Built only from the constants above, never
  * from what was sent or stored, so it is safe inside a <style> element.
  */
-export function pageStyleCss({ accentColor }: Pick<PageStyle, 'accentColor'>): string {
+export function pageStyleCss({ accentColor }: PageStyle): string {
   if (!accentColor) return '';
   const accent = ACCENT_COLORS[accentColor];
   return `.${PAGE_STYLE_CLASS}{${accentVariables(accent.dark, ACCENT_INK.dark)}}`
@@ -118,37 +87,19 @@ export function pageStyleCss({ accentColor }: Pick<PageStyle, 'accentColor'>): s
 }
 
 /**
- * The style an edge renderer draws: the artist's choice while they're on the plan, else null. The
- * choice first, since nearly every artist has none and that ends it in one small read. The plan
- * check repeats artistPlanTier (api/functions/artist-plan-db.ts), which edge functions can't import.
+ * The style an edge renderer draws, or null for the default.
  *
- * Throws when a read fails, so the caller can draw the default without caching it as the answer.
+ * Throws when the read fails, so the caller can draw the default without caching it as the answer.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the edge's client comes from a URL import that Node's types can't name
-export async function readPageStyle(supabase: any, artistId: string, mode: StripeMode | null, adminEmail: string | undefined): Promise<PageStyle | null> {
-  const signal = AbortSignal.timeout(2000);
+export async function readPageStyle(supabase: any, artistId: string): Promise<PageStyle | null> {
   const { data: row, error } = await supabase
     .from('artist_page_style')
-    // Every column, not named ones: a deploy can go live before the migration that adds a column.
-    .select('*')
+    .select('accent_color')
     .eq('artist_id', artistId)
-    .abortSignal(signal)
+    .abortSignal(AbortSignal.timeout(2000))
     .maybeSingle();
   if (error) throw new Error(`artist_page_style read failed: ${error.message}`);
   const style = pageStyleFromRow(row);
-  if (!style.accentColor && !style.logo) return null;
-
-  // Without a Stripe key nobody has paid, but the admin's artists still have it.
-  if (mode) {
-    const { data: plan, error: planError } = await supabase
-      .from('artist_plan_subscriptions')
-      .select('status')
-      .eq('artist_id', artistId)
-      .eq('livemode', mode === 'live')
-      .abortSignal(signal)
-      .maybeSingle();
-    if (planError) throw new Error(`artist_plan_subscriptions read failed: ${planError.message}`);
-    if (isArtistPlanActiveStatus(plan?.status)) return style;
-  }
-  return (await isAdminsArtist(supabase, artistId, adminEmail, signal)) ? style : null;
+  return style.accentColor ? style : null;
 }

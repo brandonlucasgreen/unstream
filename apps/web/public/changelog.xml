@@ -6,7 +6,39 @@
     <atom:link href="https://unstream.stream/changelog.xml" rel="self" type="application/rss+xml" />
     <description>What&apos;s new in Unstream — a running log of shipped features and improvements.</description>
     <language>en-us</language>
-    <lastBuildDate>Wed, 21 Oct 2026 22:36:02 GMT</lastBuildDate>
+    <lastBuildDate>Tue, 29 Dec 2026 19:16:26 GMT</lastBuildDate>
+    <item>
+      <title>Find artists on Audius and Acid Nation</title>
+      <link>https://unstream.stream/changelog#audius-acid-nation</link>
+      <guid isPermaLink="false">unstream-changelog-audius-acid-nation</guid>
+      <pubDate>Sat, 12 Dec 2026 14:00:00 GMT</pubDate>
+      <description>Search now checks two more places to buy music straight from artists. On Audius, about 90% of each sale goes to the artist. On Acid Nation, artists keep 100% of every download, vinyl and merch sale.</description>
+      <content:encoded><![CDATA[<p>Search now checks two more places to buy music straight from artists. On Audius, about 90% of each sale goes to the artist. On Acid Nation, artists keep 100% of every download, vinyl and merch sale.</p><p><a href="https://unstream.stream/changelog#audius-acid-nation">See it on Unstream</a></p>]]></content:encoded>
+    </item>
+    <item>
+      <title>Two-step verification for your account</title>
+      <link>https://unstream.stream/changelog#two-step-verification</link>
+      <guid isPermaLink="false">unstream-changelog-two-step-verification</guid>
+      <pubDate>Sun, 01 Nov 2026 14:00:00 GMT</pubDate>
+      <description>Add a second step to signing in — a code from an authenticator app — so a stolen password isn&apos;t enough for someone to take over your account. Set it up in Settings; you&apos;ll be asked for it each time you sign in.</description>
+      <content:encoded><![CDATA[<p>Add a second step to signing in — a code from an authenticator app — so a stolen password isn&apos;t enough for someone to take over your account. Set it up in Settings; you&apos;ll be asked for it each time you sign in.</p><p><a href="https://unstream.stream/changelog#two-step-verification">See it on Unstream</a></p>]]></content:encoded>
+    </item>
+    <item>
+      <title>Sign in with a passkey</title>
+      <link>https://unstream.stream/changelog#passkey-sign-in</link>
+      <guid isPermaLink="false">unstream-changelog-passkey-sign-in</guid>
+      <pubDate>Sun, 01 Nov 2026 14:00:00 GMT</pubDate>
+      <description>Sign in to Unstream with Touch ID, Face ID, your phone or a password manager, without typing a password or waiting for an email. Add a passkey in Settings, then choose &quot;Sign in with a passkey&quot; next time.</description>
+      <content:encoded><![CDATA[<p>Sign in to Unstream with Touch ID, Face ID, your phone or a password manager, without typing a password or waiting for an email. Add a passkey in Settings, then choose &quot;Sign in with a passkey&quot; next time.</p><p><a href="https://unstream.stream/changelog#passkey-sign-in">See it on Unstream</a></p>]]></content:encoded>
+    </item>
+    <item>
+      <title>More ways to pay artists directly</title>
+      <link>https://unstream.stream/changelog#artist-support-links</link>
+      <guid isPermaLink="false">unstream-changelog-artist-support-links</guid>
+      <pubDate>Tue, 27 Oct 2026 14:00:00 GMT</pubDate>
+      <description>Artists who&apos;ve claimed their Unstream page can now add Cash App, Steady, Tipeee and Big Cartel links, alongside Venmo, PayPal, Patreon, Ko-fi and Liberapay, so you can support them wherever they take payments.</description>
+      <content:encoded><![CDATA[<p>Artists who&apos;ve claimed their Unstream page can now add Cash App, Steady, Tipeee and Big Cartel links, alongside Venmo, PayPal, Patreon, Ko-fi and Liberapay, so you can support them wherever they take payments.</p><p><a href="https://unstream.stream/changelog#artist-support-links">See it on Unstream</a></p>]]></content:encoded>
+    </item>
     <item>
       <title>Tip artists, straight to them</title>
       <link>https://unstream.stream/changelog#artist-tips</link>
@@ -48,12 +80,12 @@
       <content:encoded><![CDATA[<p>Make your saved artists list public and share a link with friends — they can browse who you support on Unstream without signing in. Set a username in Settings, then toggle sharing from your dashboard.</p><p><a href="https://unstream.stream/changelog#share-saved-artists">See it on Unstream</a></p>]]></content:encoded>
     </item>
     <item>
-      <title>Sync saved artists on Mac and iOS</title>
+      <title>Sync saved artists on Mac</title>
       <link>https://unstream.stream/changelog#mac-ios-sync</link>
       <guid isPermaLink="false">unstream-changelog-mac-ios-sync</guid>
       <pubDate>Sat, 20 Jun 2026 14:00:00 GMT</pubDate>
-      <description>Sign in on the Mac menu bar app or iOS app to sync your saved artists across devices. Saved artists from the web, extension, and native apps all stay in sync.</description>
-      <content:encoded><![CDATA[<p>Sign in on the Mac menu bar app or iOS app to sync your saved artists across devices. Saved artists from the web, extension, and native apps all stay in sync.</p><p><a href="https://unstream.stream/changelog#mac-ios-sync">See it on Unstream</a></p>]]></content:encoded>
+      <description>Sign in on the Mac menu bar app to sync your saved artists across devices. Saved artists from the web, extension, and Mac app all stay in sync.</description>
+      <content:encoded><![CDATA[<p>Sign in on the Mac menu bar app to sync your saved artists across devices. Saved artists from the web, extension, and Mac app all stay in sync.</p><p><a href="https://unstream.stream/changelog#mac-ios-sync">See it on Unstream</a></p>]]></content:encoded>
     </item>
     <item>
       <title>Save artists on web</title>
@@ -110,14 +142,6 @@
       <pubDate>Sat, 11 Apr 2026 14:00:00 GMT</pubDate>
       <description>Unstream now works without JavaScript. The search experience is fully server-rendered for accessibility, crawlers, and anyone who prefers a leaner web.</description>
       <content:encoded><![CDATA[<p>Unstream now works without JavaScript. The search experience is fully server-rendered for accessibility, crawlers, and anyone who prefers a leaner web.</p><p><a href="https://unstream.stream/changelog#noscript-search">See it on Unstream</a></p>]]></content:encoded>
-    </item>
-    <item>
-      <title>iOS app coming soon</title>
-      <link>https://unstream.stream/changelog#ios-app</link>
-      <guid isPermaLink="false">unstream-changelog-ios-app</guid>
-      <pubDate>Sat, 11 Apr 2026 14:00:00 GMT</pubDate>
-      <description>An iOS app is in the works — search for artists, save your favorites, and get release alerts on your iPhone and iPad. Stay tuned.</description>
-      <content:encoded><![CDATA[<p>An iOS app is in the works — search for artists, save your favorites, and get release alerts on your iPhone and iPad. Stay tuned.</p><p><a href="https://unstream.stream/changelog#ios-app">See it on Unstream</a></p>]]></content:encoded>
     </item>
     <item>
       <title>Claim your artist page</title>
