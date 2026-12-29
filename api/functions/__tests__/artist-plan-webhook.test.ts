@@ -87,12 +87,12 @@ describe('handleEvent', () => {
   const event = (type: string, object: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
     ({ id: 'evt_1', type, livemode: false, data: { object }, ...extra }) as never;
 
-  it('records a finished plan checkout and purges the artist page', async () => {
+  it('records a finished plan checkout and purges the artist and release pages', async () => {
     const note = await handleEvent(mocks.db!.client as never, event('checkout.session.completed', {
       mode: 'subscription', subscription: 'sub_1', metadata: { unstream_kind: 'artist_plan' },
     }));
     expect(note).toBe('recorded active');
-    expect(mocks.purgeCacheTags).toHaveBeenCalledWith(['artist-the-band', 'artist-page-the-band'], 'ArtistPlanWebhook');
+    expect(mocks.purgeCacheTags).toHaveBeenCalledWith(['artist-the-band', 'artist-page-the-band', 'artist-releases-the-band'], 'ArtistPlanWebhook');
   });
 
   it('records a cancellation', async () => {

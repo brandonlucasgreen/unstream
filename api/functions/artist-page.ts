@@ -14,7 +14,9 @@ import { leadingOfferSummary, orderedSourcePlatforms } from '../shared/release-d
 import { mainLinkDividerIndexes } from '../shared/link-dividers';
 import { sanitizeEmbed } from './artist-profile';
 import { getGoals, getTipsLiveSlugs } from './tips-db';
-import { hasFanList } from './artist-plan-db';
+import { artistPlanTier } from './artist-plan-db';
+import { getPageStyle } from './page-style-db';
+import type { PageStyle } from '../shared/page-style';
 import { groupLinksIntoSections, resolveSectionOrder, type PageSectionKey } from '../shared/page-sections';
 import { SearchTimer } from './search-timing';
 import { endpoint, type PlainResult } from './http/endpoint';
@@ -184,9 +186,9 @@ export async function artistPage(slug: string | undefined, timer: SearchTimer = 
   // fetching them.
   const [{ releases, total: releaseCount }, tipsLive] = await Promise.all([releasesRead, tipsLiveRead]);
   const tipsEnabled = tipsLive?.has(artistRow.slug) ?? false;
-  const [goals, fanList] = await Promise.all([
+  const [goals, { fanList, style }] = await Promise.all([
     tipsEnabled ? timer.time('goals', readOpenGoals(artistRow.id)) : Promise.resolve([]),
-    isClaimed ? timer.time('plan', readFanListOpen(artistRow.id)) : Promise.resolve(false),
+    isClaimed ? timer.time('plan', readPlanExtras(artistRow.id)) : Promise.resolve(NO_EXTRAS),
   ]);
 
   // "from $8 · ≈$6.80 to artist", and the platforms ordered artist-paying-first.
@@ -254,6 +256,8 @@ export async function artistPage(slug: string | undefined, timer: SearchTimer = 
     // The fan list form (docs/specs/artist-plan-spec.md): only on the later $5 plan, so false for
     // every artist until that exists. The webhook purges this page's cache when that changes.
     fanList,
+    // The artist's own accent color and heading font while they're on the plan, else null.
+    style,
   };
 
   return {
@@ -269,15 +273,28 @@ export async function artistPage(slug: string | undefined, timer: SearchTimer = 
     },
   };
 }
-/** Whether the fan list form shows. Decoration too: a failed read shows no form. */
-async function readFanListOpen(artistId: string): Promise<boolean> {
+
+interface PlanExtras {
+  fanList: boolean;
+  style: PageStyle | null;
+}
+
+const NO_EXTRAS: PlanExtras = { fanList: false, style: null };
+
+/**
+ * What the artist's plan adds to the page: the fan list form and their own look. One read for an
+ * artist on no plan. Decoration too: a failed read shows the plain page.
+ */
+async function readPlanExtras(artistId: string): Promise<PlanExtras> {
   const client = getClient();
-  if (!client) return false;
+  if (!client) return NO_EXTRAS;
   try {
-    return await hasFanList(client, artistId);
+    const tier = await artistPlanTier(client, artistId);
+    if (tier === 'none') return NO_EXTRAS;
+    return { fanList: tier === 'fans', style: await getPageStyle(client, artistId) };
   } catch (err) {
-    Sentry.captureException(err, { extra: { context: 'artist-page.fanList' } });
-    return false;
+    Sentry.captureException(err, { extra: { context: 'artist-page.plan' } });
+    return NO_EXTRAS;
   }
 }
 

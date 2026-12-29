@@ -54,6 +54,7 @@ vi.mock('../cloudflare-saas', () => ({
 const { artistPlanTier, hasArtistPlan, hasFanList } = await import('../artist-plan-db');
 const { handleEvent } = await import('../artist-plan-webhook');
 const { hashToken, newToken } = await import('../fan-list');
+const { purgeCacheTags } = await import('../purge-cache');
 
 type Res = { statusCode: number; body: string };
 type Handler = (event: never) => Promise<Res>;
@@ -212,6 +213,24 @@ describe('what the $2 plan does include', () => {
     await buy('month');
     await call('analytics-stats', 'GET', { slug: 'the-band', period: 'all' });
     expect(mocks.analyticsSince).toBe('1970-01-01');
+  });
+
+  it('their own accent color and heading font', async () => {
+    await buy('month');
+    const look = { accentColor: 'teal', headingFont: 'syne' };
+    expect(await call('page-style', 'PUT', { slug: 'the-band', ...look })).toEqual({ status: 200, body: { style: look } });
+    expect(purgeCacheTags).toHaveBeenLastCalledWith(['artist-page-the-band', 'artist-the-band', 'artist-releases-the-band'], 'PageStyle');
+    expect((await call('page-style', 'GET', { slug: 'the-band' })).body).toEqual({ artistName: 'The Band', onPlan: true, style: look });
+
+    // Only what's on the lists, and only the artist's owner.
+    expect((await call('page-style', 'PUT', { slug: 'the-band', accentColor: 'red;}', headingFont: null })).status).toBe(400);
+    expect((await call('page-style', 'PUT', { slug: 'the-band', accentColor: null })).status).toBe(400);
+    expect((await call('page-style', 'PUT', { slug: 'someone-else', ...look })).status).toBe(403);
+
+    // The plan ending keeps the choice but refuses a new one.
+    planRow().status = 'canceled';
+    expect((await call('page-style', 'GET', { slug: 'the-band' })).body).toMatchObject({ onPlan: false, style: look });
+    expect((await call('page-style', 'PUT', { slug: 'the-band', accentColor: null, headingFont: null })).status).toBe(402);
   });
 
   it('and none of it without the plan', async () => {

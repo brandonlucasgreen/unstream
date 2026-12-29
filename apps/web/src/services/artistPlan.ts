@@ -1,9 +1,10 @@
 // Client for the artist plan (docs/specs/artist-plan-spec.md): the plan and its billing
-// (/api/artist-plan), the fan list (/api/artist-fans), tracked links (/api/tracked-links) and the
-// custom domain (/api/custom-domain). Every call is the signed-in owner's; the server decides
+// (/api/artist-plan), the fan list (/api/artist-fans), tracked links (/api/tracked-links), the
+// custom domain (/api/custom-domain) and the look of the artist's pages (/api/page-style). Every call is the signed-in owner's; the server decides
 // whether the plan is open to them (the `artistPlan` flag, the admin always).
 
 import type { SoldPlanTier } from '../../../../api/shared/artist-plan';
+import type { PageStyle } from '../../../../api/shared/page-style';
 import { ApiError, apiRequest, type ApiRequestOptions } from './api';
 
 export type PlanInterval = 'month' | 'year';
@@ -146,6 +147,21 @@ export async function createTrackedLink(token: string, slug: string, label: stri
 export async function archiveTrackedLink(token: string, slug: string, id: string): Promise<TrackedLink[]> {
   const { links } = await call<{ links: TrackedLink[] }>(token, '/api/tracked-links', { method: 'DELETE', body: { slug, id } });
   return links;
+}
+
+export interface PageStyleState {
+  artistName: string;
+  onPlan: boolean;
+  /** What they picked, on the plan or not. */
+  style: PageStyle;
+}
+
+export function getPageStyle(token: string, slug: string): Promise<PageStyleState> {
+  return call(token, `/api/page-style?${q(slug)}`);
+}
+
+export function savePageStyle(token: string, slug: string, style: PageStyle): Promise<{ style: PageStyle }> {
+  return call(token, '/api/page-style', { method: 'PUT', body: { slug, ...style } });
 }
 
 export function getCustomDomain(token: string, slug: string): Promise<CustomDomainState> {

@@ -39,6 +39,8 @@ import {
   relativeDays,
   releaseTypeLabel,
 } from "../shared/release-display.ts";
+import { stripeModeFromKey } from "../shared/artist-page-tips.ts";
+import { PAGE_STYLE_CLASS, headingFontsHref, pageStyleCss, readPageStyle, type PageStyle } from "../shared/page-style.ts";
 import { licenseInfo, releaseLicense, type LicenseInfo } from "../shared/license.ts";
 import { escapeHtml } from "../shared/html.ts";
 
@@ -425,6 +427,17 @@ export default async function handler(request: Request, context: Context) {
 
     const description = `Where to buy ${release.title} by ${artist.name} — formats, prices, and how much reaches the artist.`;
 
+    // The artist's own accent and heading font (the artist plan). Decoration, so a failed read draws
+    // the default look, but it isn't cached: that would hold the wrong look for an hour.
+    let style: PageStyle | null = null;
+    let styleFailed = false;
+    try {
+      style = await readPageStyle(supabase, artist.id, stripeModeFromKey(edgeEnv("STRIPE_SECRET_KEY")));
+    } catch (err) {
+      styleFailed = true;
+      console.error('[release-page] page style read failed:', String(err));
+    }
+
     const html = `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -454,12 +467,13 @@ export default async function handler(request: Request, context: Context) {
   <meta name="twitter:card" content="${artworkUrl ? 'summary_large_image' : 'summary'}">
   <link rel="canonical" href="${pageUrl}">
   <link href="https://api.fonts.coollabs.io/css2?family=Darker+Grotesque:wght@300..900&family=Stack+Sans+Headline:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <style>${CSS}</style>
+  ${style?.headingFont ? `<link href="${escapeHtml(headingFontsHref([style.headingFont]))}" rel="stylesheet">` : ''}
+  <style>${CSS}${style ? pageStyleCss(style) : ''}</style>
 </head>
 <body>
   ${siteHeaderHtml()}
 
-  <div class="page-content">
+  <div class="page-content ${PAGE_STYLE_CLASS}">
     <div class="container" style="padding-top:32px;padding-bottom:32px">
       <a href="/a/${escapeHtml(encodeURIComponent(artistSlug))}" style="font-size:16px;color:var(--muted);text-decoration:none">&larr; ${artistName}</a>
 
@@ -521,7 +535,7 @@ export default async function handler(request: Request, context: Context) {
         // `CDN-Cache-Control` rather than `Netlify-CDN-Cache-Control`: Netlify honours the
         // standard name, and so do other CDNs. The separate `Cache-Control` above is what the
         // *browser* is told, and it stays short because prices are user-visible.
-        'CDN-Cache-Control': 'public, s-maxage=3600, stale-while-revalidate=86400',
+        'CDN-Cache-Control': styleFailed ? 'no-store' : 'public, s-maxage=3600, stale-while-revalidate=86400',
         // Two tags: the specific page, plus one shared by every release page of this artist.
         // Purging is by exact tag with no wildcards on both platforms, and an artist editing
         // their catalogue needs all of their release pages gone at once — this is the only way
