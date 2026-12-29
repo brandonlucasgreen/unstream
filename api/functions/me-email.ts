@@ -42,7 +42,9 @@ async function overDailyCap(userId: string): Promise<boolean> {
   try {
     const key = `email-change:${userId}`;
     const count = await redis.incr(key);
-    if (count === 1) await redis.expire(key, DAY_SECONDS);
+    // Every time, not only on the first: if that one call failed, the count would never expire and
+    // the account would be locked out for good. NX leaves an expiry that is already set alone.
+    await redis.expire(key, DAY_SECONDS, 'NX');
     return count > MAX_REQUESTS_PER_DAY;
   } catch (error) {
     reportRedisFailure('me-email daily cap', error);

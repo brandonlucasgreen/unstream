@@ -83,7 +83,13 @@ describe('me-email handler', () => {
     mocks.mockIncr.mockResolvedValue(1);
     mocks.mockFrom.mockReturnValue({ upsert: vi.fn().mockResolvedValue({ error: null }) });
     await handler(validEvent);
-    expect(mocks.mockExpire).toHaveBeenCalledWith('email-change:user-1', 86400);
+    expect(mocks.mockExpire).toHaveBeenCalledWith('email-change:user-1', 86400, 'NX');
+  });
+
+  it('sets the expiry on later requests too, so a count that missed it still runs out', async () => {
+    mocks.mockIncr.mockResolvedValue(6);
+    await handler(validEvent);
+    expect(mocks.mockExpire).toHaveBeenCalledWith('email-change:user-1', 86400, 'NX');
   });
 
   it('still works when Redis cannot count', async () => {
