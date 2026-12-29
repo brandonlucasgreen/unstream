@@ -162,7 +162,10 @@ export default defineConfig({
     // so every web stack trace in Sentry was minified. `delete` removes the maps from the build
     // output — Sentry needs them, visitors don't — and it replaces the deprecated
     // `filesToDeleteAfterUpload`, which only ran after a successful upload: `delete` applies
-    // whether or not anything was uploaded, so maps can't survive a run that skipped the upload.
+    // whether or not anything was uploaded, so a skipped upload can't leave maps in the deploy.
+    // A failed upload throws (the plugin's default; no errorHandler is set), so the build fails
+    // and nothing deploys either way — `delete` changes only whether the maps survive on disk for
+    // a later manual upload, never what visitors can fetch.
     ...(uploadSourceMaps ? [sentryVitePlugin({
       org: env.SENTRY_ORG,
       project: env.SENTRY_PROJECT || 'unstream-web',

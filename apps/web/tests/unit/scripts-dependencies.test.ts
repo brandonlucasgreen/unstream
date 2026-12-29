@@ -10,10 +10,12 @@
 // Comparing the import against the manifest is the only check that can tell the two apart, and it
 // names the offending script, which TS2307 does not.
 //
-// Scope is scripts/ because that is what scripts/tsconfig.json compiles ("*.ts", "qa/*.ts"), and
-// because a bare specifier there is always a package: the directory has no path aliases and no URL
-// imports. api/edge imports by URL (deno check covers it) and apps/web imports through the `src`
-// alias, so both would need a different parser than this one.
+// Scope is everything under scripts/, recursively, because a bare specifier there is always a
+// package: the directory has no path aliases and no URL imports. api/edge imports by URL (deno
+// check covers it) and apps/web imports through the `src` alias, so both would need a different
+// parser than this. Recursing rather than listing directories means a new subdirectory is checked
+// the day it is added — scripts/qa/ arrived after scripts/ did — including one that
+// scripts/tsconfig.json's "*.ts" glob would miss.
 
 import { readFileSync, readdirSync } from 'node:fs';
 import { builtinModules } from 'node:module';
@@ -36,10 +38,17 @@ const declared = new Set([
   ...builtinModules,
 ]);
 
-// `import x from 'y'`, `export … from 'y'`, and the side-effect form `import 'y'`. Anchored to the
-// start of a line so that the word "import" in a comment or a log message is not read as code.
-const SPECIFIER =
+// The statement forms: `import x from 'y'`, `export … from 'y'`, and the side-effect `import 'y'`.
+// Anchored to the start of a line so the word "import" in prose is not read as code. `[^;'"]`
+// rather than `.` so that a multi-line `import {\n a,\n} from 'y'` still matches.
+const STATEMENT_SPECIFIER =
   /^\s*(?:import|export)\b[^;'"]*\bfrom\s*['"]([^'"]+)['"]|^\s*import\s*['"]([^'"]+)['"]/gm;
+
+// The call forms, `import('y')` and `require('y')`. They appear mid-expression, so they cannot be
+// anchored, which means a comment quoting `import('pkg')` would be reported as an import. That is
+// the safe direction: it fails loudly and the comment gets reworded, where a missed import is the
+// silent failure this whole file exists to prevent.
+const CALL_SPECIFIER = /\b(?:import|require)\s*\(\s*['"]([^'"]+)['"]/g;
 
 /** The installed package a specifier belongs to: '@scope/pkg/sub' and '@scope/pkg' are both '@scope/pkg'. */
 function packageName(specifier: string): string {
@@ -47,28 +56,29 @@ function packageName(specifier: string): string {
   return specifier.startsWith('@') ? segments.slice(0, 2).join('/') : segments[0];
 }
 
-function sourcesIn(dir: string): { name: string; source: string }[] {
-  return readdirSync(dir, { withFileTypes: true })
-    .filter((entry) => entry.isFile() && entry.name.endsWith('.ts'))
-    .map((entry) => ({
-      name: relative(repoRoot, join(dir, entry.name)),
-      source: readFileSync(join(dir, entry.name), 'utf8'),
-    }));
-}
-
-const scripts = [
-  ...sourcesIn(join(repoRoot, 'scripts')),
-  ...sourcesIn(join(repoRoot, 'scripts', 'qa')),
-];
-
-const imports = scripts.flatMap(({ name, source }) =>
-  Array.from(source.matchAll(SPECIFIER))
+/** The bare package specifiers a source file imports, in the order they appear. */
+function specifiersIn(source: string): string[] {
+  return [...source.matchAll(STATEMENT_SPECIFIER), ...source.matchAll(CALL_SPECIFIER)]
     .map((match) => match[1] ?? match[2])
     .filter(
       (specifier) =>
         !specifier.startsWith('.') && !specifier.startsWith('/') && !specifier.startsWith('node:'),
-    )
-    .map((specifier) => ({ script: name, package: packageName(specifier) })),
+    );
+}
+
+function sourcesIn(dir: string): { name: string; source: string }[] {
+  return (readdirSync(dir, { recursive: true }) as string[])
+    .filter((file) => file.endsWith('.ts'))
+    .map((file) => ({
+      name: relative(repoRoot, join(dir, file)),
+      source: readFileSync(join(dir, file), 'utf8'),
+    }));
+}
+
+const scripts = sourcesIn(join(repoRoot, 'scripts'));
+
+const imports = scripts.flatMap(({ name, source }) =>
+  specifiersIn(source).map((specifier) => ({ script: name, package: packageName(specifier) })),
 );
 
 describe('scripts/ dependencies', () => {
@@ -78,8 +88,37 @@ describe('scripts/ dependencies', () => {
     expect(undeclared.map(({ script, package: name }) => `${script}: ${name}`)).toEqual([]);
   });
 
-  // A parser that silently stopped matching would make the assertion above pass over an empty
-  // list, so pin it to imports that are definitely there.
+  // The parser is the part that can fail silently, so assert its behaviour on a literal sample
+  // instead of trusting whatever scripts/ happens to import today: both the multi-line form and
+  // the call forms are easy to miss, and a miss here reads as "nothing to report".
+  it('reads every import form, and ignores relative and built-in specifiers', () => {
+    const sample = `
+      import { a, b } from 'single-line';
+      import {
+        c,
+        d,
+      } from 'multi-line';
+      import 'side-effect';
+      export { e } from 're-export';
+      const f = await import('dynamic');
+      const g = require('required');
+      import { h } from './relative';
+      import { readFileSync } from 'node:fs';
+    `;
+
+    expect(specifiersIn(sample)).toEqual([
+      'single-line',
+      'multi-line',
+      'side-effect',
+      're-export',
+      'dynamic',
+      'required',
+    ]);
+  });
+
+  // A parser that stopped matching would make the assertion above pass over an empty list, so pin
+  // it to imports that are definitely present. 'playwright' arrives through the multi-line import
+  // in scripts/qa/a11y-pass.ts, which is also what proves the recursion reaches that subdirectory.
   it('finds the imports it is meant to check', () => {
     expect(imports.map(({ package: name }) => name)).toEqual(
       expect.arrayContaining(['dotenv', 'pg', 'playwright']),
