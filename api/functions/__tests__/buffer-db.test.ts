@@ -31,7 +31,7 @@ vi.mock('../../lib/sentry', () => ({
   withSentry: (h: unknown) => h,
 }));
 
-const { BufferNotConnectedError, getBufferConnection, usableAccessToken } = await import('../buffer-db');
+const { BufferNotConnectedError, getBufferConnection, saveBufferConnection, usableAccessToken } = await import('../buffer-db');
 const { BufferError } = await import('../buffer-client');
 
 const hour = 3_600_000;
@@ -72,6 +72,32 @@ describe('getBufferConnection', () => {
     expect(await getBufferConnection('user-1')).toBeNull();
   });
 
+});
+
+describe('saveBufferConnection', () => {
+  /** The payload of the one upsert this module makes. */
+  let upsertPayload: Record<string, unknown> | undefined;
+
+  function stubUpsert() {
+    upsertPayload = undefined;
+    from.mockReturnValue({
+      upsert: async (payload: Record<string, unknown>) => { upsertPayload = payload; return { error: null }; },
+    });
+  }
+
+  // A grant replaces the whole connection: the organization the previous Buffer account kept must
+  // not survive a reconnect to a different one, or anything reading it later would see the old grant.
+  it('empties the organization and channels the replaced connection kept', async () => {
+    stubUpsert();
+    await saveBufferConnection('user-1', { accessToken: 'a', refreshToken: 'r', expiresAt: new Date(Date.now() + hour), scope: 'basic offline_access' });
+    expect(upsertPayload).toMatchObject({
+      user_id: 'user-1',
+      access_token_encrypted: 'enc(a)',
+      refresh_token_encrypted: 'enc(r)',
+      organization_id: null,
+      selected_channel_ids: [],
+    });
+  });
 });
 
 describe('usableAccessToken', () => {
