@@ -27,7 +27,9 @@ export function trackedLinkBeaconHtml(artistSlug: string): string {
   }else{
     var visit=null;
     try{visit=JSON.parse(read(${literal(TRACKED_VISIT_KEY)}))}catch(_){}
-    code=visit&&visit.slug===slug?visit.code:null;
+    // A write always regex-checks the code, so re-check what comes back: the key may hold
+    // anything a same-origin script wrote, and every use of code builds a metric name.
+    code=visit&&visit.slug===slug&&typeof visit.code=='string'&&${TRACKED_LINK_CODE_REGEX}.test(visit.code)?visit.code:null;
   }
   if(!code)return;
   document.addEventListener('click',function(event){

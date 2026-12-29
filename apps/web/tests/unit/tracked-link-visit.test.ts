@@ -4,6 +4,7 @@
 // the visit to each other through sessionStorage, so they're tested together.
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { TRACKED_VISIT_KEY } from '../../../../api/shared/artist-plan';
 import { trackedLinkBeaconHtml } from '../../../../api/shared/tracked-link-beacon';
 
 const fetchMock = vi.fn<(url: string, init: { body: string }) => Promise<Response>>(() => Promise.resolve(new Response()));
@@ -74,6 +75,20 @@ describe('a tracked link', () => {
     buy();
     (await openArtist(null, 'other-band')).trackArtistLinkClick('other-band', 'bandcamp');
     expect(linkMetrics()).toEqual(['link:poster']);
+  });
+
+  it('ignores a stored visit another writer left behind, malformed or badly coded', async () => {
+    sessionStorage.setItem(TRACKED_VISIT_KEY, '"just a string"');
+    openRelease('');
+    buy();
+    (await openArtist(null)).trackArtistLinkClick('the-band', 'bandcamp');
+    expect(linkMetrics()).toEqual([]);
+
+    sessionStorage.setItem(TRACKED_VISIT_KEY, JSON.stringify({ slug: 'the-band', code: 'NOT A CODE' }));
+    openRelease('');
+    buy();
+    (await openArtist(null)).trackArtistLinkClick('the-band', 'bandcamp');
+    expect(linkMetrics()).toEqual([]);
   });
 
   it('cannot have its script closed early by a hostile slug', () => {

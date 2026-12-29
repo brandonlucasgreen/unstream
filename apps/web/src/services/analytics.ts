@@ -116,7 +116,15 @@ function writeSession(key: string, value: string): void {
 
 function storedTrackedVisit(): typeof trackedVisit {
   try {
-    return JSON.parse(readSession(TRACKED_VISIT_KEY) ?? 'null');
+    const visit: unknown = JSON.parse(readSession(TRACKED_VISIT_KEY) ?? 'null');
+    // The key may hold anything a same-origin script wrote, so only a real visit with a code
+    // the write path's regex allows comes back — otherwise it would poison trackedVisit, and
+    // every metric name built from its code, for the rest of the page.
+    if (typeof visit !== 'object' || visit === null) return null;
+    const { slug, code } = visit as { slug?: unknown; code?: unknown };
+    return typeof slug === 'string' && typeof code === 'string' && TRACKED_LINK_CODE_REGEX.test(code)
+      ? { slug, code }
+      : null;
   } catch {
     return null;
   }
