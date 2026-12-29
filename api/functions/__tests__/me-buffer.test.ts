@@ -1,24 +1,14 @@
-// The curator's Buffer connection endpoint: its gate, and the organization and channels it keeps.
-//
-// The `curatorPosts` flag fails closed for everyone but the admin account, which is let through
-// so the feature can be tested before it is switched on. The OAuth callback carries no user to
-// check, and relies on only ever redeeming a state that the gated /start minted.
-//
-// The organization is chosen, never guessed: taking the account's first one posted from the
-// wrong workspace for anyone who belongs to more than one.
+// Connecting a Buffer account: /start and the OAuth callback. The callback carries no user to
+// check, and relies on only ever redeeming a state that the signed-in /start minted.
 
 import { createHash } from 'node:crypto';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const resolveAccountRequest = vi.fn();
 const sessionMissingSecondFactor = vi.fn();
-const getBufferConnection = vi.fn();
 const saveBufferConnection = vi.fn();
-const setOrganization = vi.fn();
-const setSelectedChannels = vi.fn();
 const exchangeCode = vi.fn();
 const listOrganizations = vi.fn();
-const listChannels = vi.fn();
 const resumeAfterReconnect = vi.fn();
 const redisGet = vi.fn();
 const redisSet = vi.fn();
@@ -48,11 +38,7 @@ vi.mock('../redis', () => ({
 
 vi.mock('../buffer-db', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../buffer-db')>()),
-  getBufferConnection: (...a: unknown[]) => getBufferConnection(...a),
   saveBufferConnection: (...a: unknown[]) => saveBufferConnection(...a),
-  setOrganization: (...a: unknown[]) => setOrganization(...a),
-  setSelectedChannels: (...a: unknown[]) => setSelectedChannels(...a),
-  usableAccessToken: async () => 'token',
 }));
 
 vi.mock('../release-autopost-db', () => ({ resumeAfterReconnect: (...a: unknown[]) => resumeAfterReconnect(...a) }));
@@ -65,7 +51,6 @@ vi.mock('../buffer-oauth', async (importOriginal) => ({
 vi.mock('../buffer-client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../buffer-client')>()),
   listOrganizations: (...a: unknown[]) => listOrganizations(...a),
-  listChannels: (...a: unknown[]) => listChannels(...a),
 }));
 
 vi.mock('../../lib/sentry', () => ({
@@ -108,14 +93,7 @@ beforeEach(() => {
   vi.stubEnv('BUFFER_CLIENT_ID', 'client');
   vi.stubEnv('BUFFER_CLIENT_SECRET', 'secret');
   sessionMissingSecondFactor.mockResolvedValue(false);
-  getBufferConnection.mockResolvedValue(null);
   listOrganizations.mockResolvedValue([{ id: 'org_mine', name: 'Cult of Lightbulbs' }, { id: 'org_work', name: 'Buffer' }]);
-  listChannels.mockResolvedValue([
-    { id: 'ig_1', name: 'kidlightbulbs', service: 'instagram', type: 'business', serviceId: '1', isDisconnected: false },
-    { id: 'ig_2', name: 'unstream.stream', service: 'instagram', type: 'business', serviceId: '2', isDisconnected: false },
-    { id: 'th_1', name: 'kidlightbulbs', service: 'threads', type: 'profile', serviceId: '3', isDisconnected: false },
-    { id: 'fb_old', name: 'Old page', service: 'facebook', type: 'page', serviceId: '4', isDisconnected: true },
-  ]);
 });
 
 afterEach(() => {
@@ -127,15 +105,12 @@ describe('the gate', () => {
   it('refuses a session that has not completed the account’s second factor', async () => {
     sessionMissingSecondFactor.mockResolvedValue(true);
     asUser('Admin@Example.com');
-    expect((await call('GET', '')).statusCode).toBe(403);
     expect((await call('POST', '/start')).statusCode).toBe(403);
     expect(redisSet).not.toHaveBeenCalled();
   });
 
   it('lets any signed-in account connect', async () => {
     asUser('artist@example.com');
-    expect(JSON.parse((await call('GET', '')).body)).toEqual({ available: true, connected: false });
-
     const start = JSON.parse((await call('POST', '/start')).body);
     expect(start.authorizeUrl).toMatch(/^https:\/\/auth\.buffer\.com\//);
     expect(redisSet).toHaveBeenCalledOnce();
@@ -149,8 +124,8 @@ describe('the gate', () => {
 
     const res = await call('GET', '/callback', `?state=${STATE}&code=c`);
     expect(res.statusCode).toBe(302);
-    expect(res.headers.Location).toMatch(/\/curator\/new\?buffer=connected$/);
-    expect(saveBufferConnection).toHaveBeenCalledWith('u1', expect.anything(), 'org_1');
+    expect(res.headers.Location).toMatch(/\/my-artists\?buffer=connected$/);
+    expect(saveBufferConnection).toHaveBeenCalledWith('u1', expect.objectContaining({ accessToken: 'a' }));
   });
 
   // A connection without a refresh token ends when its first access token does, an hour later.
@@ -190,6 +165,18 @@ describe('the gate', () => {
     exchangeCode.mockResolvedValue({ accessToken: 'a', refreshToken: 'r', expiresAt: new Date() });
     const res = await call('GET', '/callback', `?state=${STATE}&code=c`);
     expect(res.headers.Location).toBe('https://unstream.stream/promote/kid-lightbulbs?buffer=connected');
+  });
+
+  it('treats an explicit default return path the same as none', async () => {
+    asUser('admin@example.com');
+    const start = await call('POST', '/start', '', { returnTo: '/my-artists' });
+    expect(start.statusCode).toBe(200);
+    expect(redisSet.mock.calls[0][1]).toMatchObject({ returnTo: '/my-artists' });
+
+    redisGet.mockResolvedValue(pendingFlow({ returnTo: '/my-artists' }));
+    exchangeCode.mockResolvedValue({ accessToken: 'a', refreshToken: 'r', expiresAt: new Date() });
+    const res = await call('GET', '/callback', `?state=${STATE}&code=c`);
+    expect(res.headers.Location).toBe('https://unstream.stream/my-artists?buffer=connected');
   });
 
   it('sends a declined connection back to the page that started it too', async () => {
@@ -266,82 +253,5 @@ describe('the gate', () => {
     const res = await call('GET', '/callback', `?state=${'f'.repeat(43)}&code=c`);
     expect(res.headers.Location).toMatch(/buffer=expired$/);
     expect(exchangeCode).not.toHaveBeenCalled();
-  });
-});
-
-describe('the organization', () => {
-  const connected = (organizationId: string | null, selectedChannelIds: string[] = []) =>
-    getBufferConnection.mockResolvedValue({ organizationId, selectedChannelIds, refreshCounter: 0 });
-
-  beforeEach(() => {
-    asUser('curator@example.com');
-  });
-
-  it('leaves it unchosen at connect when the account has several', async () => {
-    redisGet.mockResolvedValue(pendingFlow());
-    exchangeCode.mockResolvedValue({ accessToken: 'a', refreshToken: 'r', expiresAt: new Date() });
-
-    await call('GET', '/callback', `?state=${STATE}&code=c`);
-    expect(saveBufferConnection).toHaveBeenCalledWith('u1', expect.anything(), null);
-  });
-
-  it('offers the organizations, and no channels, until one is chosen', async () => {
-    connected(null);
-    const data = JSON.parse((await call('GET', '')).body);
-    expect(data).toMatchObject({ connected: true, organizationId: null, channels: [] });
-    expect(data.organizations.map((o: { name: string }) => o.name)).toEqual(['Cult of Lightbulbs', 'Buffer']);
-    expect(listChannels).not.toHaveBeenCalled();
-  });
-
-  it('treats an organization they have since left as unchosen', async () => {
-    connected('org_gone');
-    const data = JSON.parse((await call('GET', '')).body);
-    expect(data.organizationId).toBeNull();
-    expect(listChannels).not.toHaveBeenCalled();
-  });
-
-  it('switches to one of their own organizations', async () => {
-    connected('org_work');
-    const res = await call('POST', '/organization', '', { organizationId: 'org_mine' });
-    expect(res.statusCode).toBe(200);
-    expect(setOrganization).toHaveBeenCalledWith('u1', 'org_mine');
-  });
-
-  it('refuses an organization the account does not belong to', async () => {
-    connected('org_work');
-    const res = await call('POST', '/organization', '', { organizationId: 'org_someone_else' });
-    expect(res.statusCode).toBe(400);
-    expect(setOrganization).not.toHaveBeenCalled();
-  });
-});
-
-describe('the channels', () => {
-  beforeEach(() => {
-    asUser('curator@example.com');
-    getBufferConnection.mockResolvedValue({ organizationId: 'org_mine', selectedChannelIds: ['ig_2', 'fb_old'], refreshCounter: 0 });
-  });
-
-  it('lists the live channels, marks which can be posted to, and drops stale ticks', async () => {
-    const data = JSON.parse((await call('GET', '')).body);
-    expect(data.organizationId).toBe('org_mine');
-    expect(data.channels).toEqual([
-      { id: 'ig_1', name: 'kidlightbulbs', service: 'instagram', supported: true },
-      { id: 'ig_2', name: 'unstream.stream', service: 'instagram', supported: true },
-      { id: 'th_1', name: 'kidlightbulbs', service: 'threads', supported: false },
-    ]);
-    expect(data.selectedChannelIds).toEqual(['ig_2']);
-  });
-
-  it('stores only channels this organization has and curator posts can use', async () => {
-    const res = await call('POST', '/channels', '', { channelIds: ['ig_1', 'th_1', 'fb_old', 'nope', 'ig_1'] });
-    expect(JSON.parse(res.body).selectedChannelIds).toEqual(['ig_1']);
-    expect(setSelectedChannels).toHaveBeenCalledWith('u1', ['ig_1']);
-  });
-
-  it('refuses to store channels before an organization is chosen', async () => {
-    getBufferConnection.mockResolvedValue({ organizationId: null, selectedChannelIds: [], refreshCounter: 0 });
-    const res = await call('POST', '/channels', '', { channelIds: ['ig_1'] });
-    expect(res.statusCode).toBe(409);
-    expect(setSelectedChannels).not.toHaveBeenCalled();
   });
 });

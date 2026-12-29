@@ -41,7 +41,7 @@ describe('configuration', () => {
     expect(bufferOAuthConfigured()).toBe(false);
   });
 
-  it('sends the curator back to our own callback', () => {
+  it('sends the artist back to our own callback', () => {
     expect(bufferRedirectUri()).toBe('https://unstream.stream/api/me/buffer/callback');
   });
 });
@@ -168,7 +168,7 @@ describe('refreshTokens', () => {
   });
 
   // Buffer's refresh tokens are single-use; invalid_grant means it was already spent or the
-  // curator revoked access. The connection is dead and must be cleared, never retried.
+  // artist revoked access. The connection is dead and must be cleared, never retried.
   it('surfaces invalid_grant rather than retrying', async () => {
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ error: 'invalid_grant' }), { status: 400 }));
     await expect(refreshTokens('rt-old')).rejects.toMatchObject({ status: 400 });

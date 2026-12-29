@@ -12,15 +12,14 @@ const SUGGEST_DEBOUNCE_MS = 250;
 const SUGGEST_MIN_CHARS = 3;
 
 /**
- * Typeahead against /api/suggest, shared by the header search, the larger
- * SearchBar and the curator page. It owns the debounce, the in-flight abort,
+ * Typeahead against /api/suggest, shared by the header search and the larger
+ * SearchBar. It owns the debounce, the in-flight abort,
  * and the keyboard highlight so the inputs can't drift apart on behaviour or
  * accessibility.
  *
  * The caller keeps its own input value and decides what picking a suggestion
- * means (searching in place, navigating, or adding the artist to a curator
- * post), which is the only thing that actually differs between them. It gets
- * the whole suggestion, since the curator page needs the slug, not the name.
+ * means (searching in place or navigating), which is the only thing that
+ * actually differs between them.
  */
 export function useArtistSuggestions(onPick: (suggestion: ArtistSuggestion) => void) {
   const [suggestions, setSuggestions] = useState<ArtistSuggestion[]>([]);

@@ -62,7 +62,7 @@ The root `vitest.config.ts` covers both trees so `npx vitest` works from the rep
 
 ## Feature flags: the server decides, everywhere
 
-Flags (`FEATURE_FLAGS` in `api/functions/feature-flags.ts`, switched at `/admin/flags`) are read only on the server, from Redis, and fail closed. Each one has a gate function the endpoints share (`canUseCuratorPosts`, `artistPlanOpenTo`) that lets the admin in always and everyone else once the flag is on.
+Flags (`FEATURE_FLAGS` in `api/functions/feature-flags.ts`, switched at `/admin/flags`) are read only on the server, from Redis, and fail closed. A flagged feature has a gate function its endpoints share (`artistPlanOpenTo`) that lets the admin in always and everyone else once the flag is on.
 
 **No browser surface of a flagged feature may decide visibility with `isAdmin`.** Every entry point (a button, a nav item, a link, a page) asks the server, which answers with that same gate function, typically a cheap `?summary=1` returning `{ available }` (`/api/artist-plan?summary=1`). `isAdmin` in the browser is only for tools with no flag that will never open to anyone else (`/admin/*`, merge selection, the catalogue button). The admin still sees the feature with the flag off, because the gate function lets them in, so you lose nothing by asking.
 
@@ -73,7 +73,6 @@ When adding a flag, or a new entry point to a flagged feature:
 - Grep the client for every way in (`git grep -n "<route>\|isAdmin" apps/web/src`) and gate each through the server, with a test that a **non-admin** account sees it once the server says yes.
 - Copy that states a flag's position by hand (Promote's label on `/for-artists`, "Coming soon" until the flag opened) doesn't follow the flag; change it in the same PR as the decision to switch the flag on.
 - Once a feature is open to everyone for good, retire its flag: delete the name from `FEATURE_FLAGS`, its gate function and every check (tips, Promote and image credits went this way, UNS-251). A field left in Redis does nothing.
-- The `/curator/new` item in `Header.tsx` is still `isAdmin`-gated behind `curatorPosts`; move it to a server answer before switching that flag on.
 
 ## Sign-in, two-step verification and passkeys
 

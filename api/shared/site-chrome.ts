@@ -45,7 +45,7 @@ export const HEADER_NAV_LINKS: ChromeLink[] = [
 export const HEADER_LOGIN_LINK: ChromeLink = { href: '/login', label: 'Login' };
 
 /**
- * Header.tsx's Account group, without Curator Posts (admin-only while its flag is off). The artist
+ * Header.tsx's Account group. The artist
  * menu isn't drawn here: this header is static, and that menu comes from the API.
  */
 export const HEADER_ACCOUNT_LABEL = 'Account';

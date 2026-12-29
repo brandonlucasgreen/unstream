@@ -41,8 +41,6 @@ function row(over: Record<string, unknown> = {}) {
     access_token_encrypted: 'enc(stored-access)',
     refresh_token_encrypted: 'enc(stored-refresh)',
     expires_at: new Date(Date.now() + hour).toISOString(),
-    organization_id: 'org_1',
-    selected_channel_ids: ['chan_ig'],
     refresh_counter: 3,
     ...over,
   };
@@ -59,27 +57,21 @@ beforeEach(() => { from.mockReset(); refreshTokens.mockReset(); captureMessage.m
 afterEach(() => { vi.clearAllMocks(); });
 
 describe('getBufferConnection', () => {
-  it('decrypts both tokens and reports what the curator chose', async () => {
+  it('decrypts both tokens', async () => {
     stubSelect(row());
     const connection = await getBufferConnection('user-1');
     expect(connection).toMatchObject({
       accessToken: 'stored-access',
       refreshToken: 'stored-refresh',
-      organizationId: 'org_1',
-      selectedChannelIds: ['chan_ig'],
       refreshCounter: 3,
     });
   });
 
-  it('is null when this curator has never connected', async () => {
+  it('is null when this user has never connected', async () => {
     stubSelect(null);
     expect(await getBufferConnection('user-1')).toBeNull();
   });
 
-  it('reports no chosen channels as an empty list, not null', async () => {
-    stubSelect(row({ selected_channel_ids: null }));
-    expect((await getBufferConnection('user-1'))!.selectedChannelIds).toEqual([]);
-  });
 });
 
 describe('usableAccessToken', () => {

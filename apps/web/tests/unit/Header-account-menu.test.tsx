@@ -1,11 +1,9 @@
 // @vitest-environment jsdom
 // The header's Account menu.
 //
-// What's worth locking: Curator Posts is listed only for the admin, the one account the server
-// lets into the tool while the curatorPosts flag is off (canUseCuratorPosts). Anyone else
-// following the link would land on "not switched on yet".
+// What's worth locking: which pages it lists, and that the Admin menu comes after it.
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, cleanup } from '@testing-library/react';
+import { render, cleanup } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import type { NavEntry } from 'src/components/MobileNav';
 import { Header } from 'src/components/Header';
@@ -41,14 +39,6 @@ function renderHeader() {
 afterEach(cleanup);
 
 describe('Header account menu', () => {
-  it('lists Curator Posts for the admin, between My Saved Artists and Settings', () => {
-    auth.isAdmin = true;
-    renderHeader();
-    const links = accountLinks();
-    expect(links.slice(links.indexOf('/my-collection'), links.indexOf('/settings') + 1)).toEqual(['/my-collection', '/my-saved-artists', '/curator/new', '/settings']);
-    expect(screen.getByText('Curator Posts')).toBeTruthy();
-  });
-
   it('puts the Admin menu last, after the Account menu', () => {
     auth.isAdmin = true;
     renderHeader();
@@ -56,7 +46,7 @@ describe('Header account menu', () => {
     expect(links.indexOf('/admin/verify')).toBeGreaterThan(links.indexOf('/settings'));
   });
 
-  it('leaves it out for everyone else', () => {
+  it('lists the account pages, and no Admin menu, for everyone else', () => {
     auth.isAdmin = false;
     renderHeader();
     // No My Artists: the artist menu covers it (2026-11-08).

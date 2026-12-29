@@ -73,14 +73,6 @@
   included_files = ["scripts/social-card-fonts/*.ttf"]
   external_node_modules = ["@resvg/resvg-wasm"]
 
-# Curator posts draw their own cards too (api/functions/curator-compose.ts), through the same
-# renderer, so they need the same two settings for the same two reasons: the fonts are read at
-# runtime by path and the bundler can't see them, and resvg bundled into JS can't find its .wasm.
-# Neither failure shows up until a card is drawn in production.
-[functions."curator-compose"]
-  included_files = ["scripts/social-card-fonts/*.ttf"]
-  external_node_modules = ["@resvg/resvg-wasm"]
-
 # The welcome email (api/functions/welcome-email.ts), every 5 minutes, so a new account gets it 15
 # to 20 minutes after signing up. The repo's one scheduled function: a GitHub Actions cron can run
 # hours late, which a "thanks for signing up" can't. Netlify fires this only on the published
@@ -238,14 +230,6 @@
 [[redirects]]
   from = "/api/suggest"
   to = "/.netlify/functions/search-suggest"
-  status = 200
-
-# Curator posts: /preview, /cards and /send all land on the one function, which reads the action
-# from the path. Behind the curatorPosts flag, which the admin account bypasses
-# (docs/specs/curator-posts-spec.md).
-[[redirects]]
-  from = "/api/curator/*"
-  to = "/.netlify/functions/curator-compose"
   status = 200
 
 [[redirects]]
@@ -428,18 +412,11 @@
   to = "/.netlify/functions/me-bandcamp"
   status = 200
 
-# The curator's own Buffer connection (api/functions/me-buffer.ts). Two entries, because a splat
-# does not match the bare path: /api/me/buffer is the status and disconnect, and the sub-paths are
-# /start, /organization and /channels.
+# Connecting an artist's own Buffer account, for Promote (api/functions/me-buffer.ts).
 #
-# /callback is where Buffer redirects the curator back to, so its URL has to stay exactly this —
-# it is registered with the OAuth client. It is a function of its own (me-buffer-callback.ts: the
-# one leg with no signed-in user), and its entry must stay ABOVE the splat, because the first
-# matching rule wins.
-[[redirects]]
-  from = "/api/me/buffer"
-  to = "/.netlify/functions/me-buffer"
-  status = 200
+# /callback is where Buffer redirects them back to, so its URL has to stay exactly this — it is
+# registered with the OAuth client. It is a function of its own (me-buffer-callback.ts: the one
+# leg with no signed-in user).
 
 [[redirects]]
   from = "/api/me/buffer/callback"
@@ -447,7 +424,7 @@
   status = 200
 
 [[redirects]]
-  from = "/api/me/buffer/*"
+  from = "/api/me/buffer/start"
   to = "/.netlify/functions/me-buffer"
   status = 200
 

@@ -55,7 +55,7 @@ The curator posts spec listed "auto-announce an artist's own releases" under *Co
 | "Unstream finds releases only after they're live" | That matters less now that release announcements aren't the point. Pre-orders still come through as `announced` releases, and a release found late gets an "out now" post (see "Catching releases in time"). |
 | "Lead gen for Buffer more than value for artists" | Buffer is the means. Its free plan covers three channels. The rotation and templates live in Unstream, so another poster could replace Buffer if it ever became the barrier. |
 
-**Curator posts are paused indefinitely (Brandon, 2026-10-28; confirmed 2026-10-29), and no more of it will be built.** There was no clear reason a promoter would switch to it, and venues have brand and artwork rules that Unstream-drawn cards can't follow without uploads. Its code is merged and stays live behind the `curatorPosts` flag. Its Buffer connection is reused here (see "Reused from curator posts").
+**Curator posts were paused on 2026-10-28 and removed on 2026-12-29 (Brandon).** There was no clear reason a promoter would switch to it, and venues have brand and artwork rules that Unstream-drawn cards can't follow without uploads. Its Buffer connection is kept and used here (see "Reused from curator posts").
 
 ## Who can use it
 
@@ -335,7 +335,7 @@ Still to come: **`release_autopost_settings.campaign_emails`** (default on), the
 Already built and merged (#697–#708):
 
 - **Buffer OAuth with PKCE**, the token store and the refresh compare-and-set (`buffer-oauth.ts`, `buffer-db.ts`). The connection is per *user*, so connecting once covers every artist profile they manage.
-- **Choosing the organization, never guessing it,** and listing its live channels (`me-buffer.ts`, `buffer-client.ts`).
+- **Choosing the organization, never guessing it,** and listing its live channels (`promote-buffer.ts`, `buffer-client.ts`).
 - **`createPost`, `ensureTag`,** and the R2 bucket and its upload helper.
 
 **What changes:** the OAuth scopes gain Buffer's post-reading scope (presumably `posts:read`; check the name), so analytics can read metrics later without every artist reconnecting. The organization and ticked channels move from the user's `buffer_connections` row to each artist's `release_autopost_settings`, since two bands under one login post to different places. `me-buffer`'s callback always returns to `/curator/new`; it needs a return path held with the OAuth state (same-origin paths only) so the settings page can start the flow too.
