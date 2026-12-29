@@ -4,13 +4,12 @@ status: In progress
 # The artist plan — build plan
 
 **Written:** 2026-12-04 · **Repriced:** 2026-12-29
-**Decided by Brandon (2026-12-29):** the plan exists to cover Unstream's cost to serve, not to
-make a margin. Artists pick what they pay, $1 to $5 a month, next to a public bar of this
-month's costs against what came in (see "Pricing"). The plan is custom domains with release
-URLs, all-time analytics, tracked links and the fan list as built. Release pages and release
-scanning stay free.
-**Superseded (2026-12-04):** $8 a month or $80 a year. The features are the same; the price is
-not.
+**Decided by Brandon (2026-12-29):** two plans. **$2 a month:** custom domain with release URLs,
+tracked links, custom fonts and colors, all-time analytics, and white label on the custom domain.
+**$5 a month:** all of that, plus the fan list and emails to fans. The free page keeps everything
+it has today. See "Pricing".
+**Superseded:** $8 a month or $80 a year (2026-12-04), then pay what you want, $1 to $5 a month
+(2026-12-29 morning, which he found "complicated and prone to abuse").
 **Background:** the "Unstream revenue options" doc (Claude Doc, Dec 4), Feature.fm's artist
 pricing as read that day, and `artist-patronage-spec.md` for how money moves.
 
@@ -19,9 +18,9 @@ pricing as read that day, and `artist-patronage-spec.md` for how money moves.
 ## The line
 
 **Nobody pays to be supported.** The artist page, its direct-support links, release pages,
-release alerts to fans who saved the artist, tips, Promote and the directory listing stay free.
-The plan sells tools *around* that: knowing who your fans are, which of your links work, and a
-page on your own address.
+automatic release scanning, release alerts to fans who saved the artist, tips, Promote and the
+directory listing stay free. The plans sell tools *around* that: a page on your own address that
+looks like yours, which of your links work, and knowing who your fans are.
 
 This is Unstream's own revenue, on Unstream's own Stripe account: a subscription the artist pays
 Unstream for a service. It is not the tips money, which never touches Unstream's balance
@@ -29,105 +28,108 @@ Unstream for a service. It is not the tips money, which never touches Unstream's
 
 ## Pricing (Brandon, 2026-12-29)
 
-His words: the point is "finding a way to cover the cost to serve" Unstream "by charging artists
-a decreasing amount of money". He said yes to: pay what you want, $1 minimum, $5 cap, on plain
-Stripe subscriptions, with a public bar on the pricing page of this month's costs against what
-came in; once costs are covered the page says so and new artists can pick lower amounts.
+**Why these prices.** The plans exist to cover Unstream's cost to serve. His words on what he
+competes with: the free page competes with Linktree, which is "free with limits and branding
+intact", and a "commoditized feature set" with many free and open-source alternatives, so not worth
+price-competing on. He finds Feature.fm's and Linkfire's offering "overpriced", and Bandzoogle (a
+whole website with a store, $9 to $15 a month) "an unfair comparison". The $2 plan "gets close to
+Carrd's offering" ($19 a year for 10 pages and custom domains).
 
-**The simplest version that matches that:**
+| | Free | $2 a month | $5 a month |
+|---|---|---|---|
+| Artist page, support links, release pages, release scanning, alerts, tips, Promote | Yes | Yes | Yes |
+| Analytics, including clicks by store and views per release | Last 30 days | All time | All time |
+| Custom domain (`www.yourband.com`), each release at its own URL on it | No | Yes | Yes |
+| White label: no Unstream branding when the page is opened on the custom domain | No | Yes | Yes |
+| Custom fonts and colors on the page | No | Yes | Yes |
+| Tracked links: named links that count visits and store clicks | No | Yes | Yes |
+| Fan list: a sign-up form on the artist page, export as CSV | No | No | Yes. The export stays available after cancelling or moving down |
+| Emails to fans on the list | No | No | Yes (not built) |
 
-- **Five fixed monthly prices: $1, $2, $3, $4, $5.** Stripe's "customer chooses the amount"
-  option doesn't work for subscriptions in Checkout, so "pay what you want" is a choice of five
-  prices on one Stripe product, not a free amount field. Switching amount is a price change in
-  the customer portal, like switching interval is today.
-- **Every amount gets the same plan.** Paying more buys nothing extra; it only covers more of
-  the bill.
-- **The bar** sits on Manage Plan and the For Artists page. It shows this month's costs (a figure
-  Brandon keeps up to date by hand) against this month's plan revenue, from
-  `artist_plan_subscriptions`. Tips are never counted: that money never reaches Unstream.
-- **Before costs are covered** the page suggests $5. **Once they are,** it says so and suggests
-  $1. All five amounts stay open the whole time, so nobody is locked out of the low end.
+**Proposed, not yet confirmed by Brandon** (suggested in the chat; he answered "Update PR 905"
+without taking them one by one):
 
-**Costs today** (Brandon's bills, checked 2026-12-29): about $55 a month. Apple developer
-account $105 a year, Supabase $26 a month, Resend $20 a month. Stripe's fee comes off each
-payment (on $1 it takes about a third), and Cloudflare for SaaS charges $0.10 a month per custom
-hostname after the first 100.
+- **Yearly prices of $20 and $50, shown as the default.** Stripe takes 2.9% + 30¢ per charge, plus
+  0.7% for Billing: about 37¢ of a $2 payment (18%), but about $1.02 of $20 (5%).
+- **Open the $2 plan first,** and the $5 plan once emails to fans work, since a list with no way to
+  write to it is thin at $5.
+- **A public costs page,** and lower prices once costs are covered. His idea this morning was a
+  price that falls as more artists join; this keeps the spirit with fixed prices.
 
-**Still Brandon's to decide:**
-
-1. A yearly price, or monthly only. Monthly only is simplest; a yearly price costs less in Stripe
-   fees per dollar, which matters most at $1.
-2. Whether lower amounts really stay open before costs are covered, or only the suggestion moves.
-   This spec assumes they stay open.
-3. Whether people already paying are told when costs are covered and invited to lower their
-   amount, or only new artists see it.
-4. What counts as a cost on the bar: the three bills above, or also Stripe fees, Cloudflare and
-   any email sending.
-5. Whether the bar shows money and costs in dollars, or only "covered" and how far along.
-
-**What this changes in the built code** (not done yet; PR 840 assumed one monthly and one
-yearly price):
-
-- `api/shared/artist-plan.ts` holds `ARTIST_PLAN_MONTHLY_CENTS = 800` and
-  `ARTIST_PLAN_YEARLY_CENTS = 8000`; `artist-plan.ts` reads `STRIPE_ARTIST_PLAN_PRICE_MONTHLY` and
-  `STRIPE_ARTIST_PLAN_PRICE_YEARLY` and checkout takes `interval: month | year`. These become five
-  prices (one per amount) and checkout takes the amount.
-- Manage Plan's billing section gains the amount picker and the bar; the For Artists page gains
-  the bar and the new price wording.
-- A small read for the bar: this month's plan revenue and the costs figure, public, cached.
-
-## What the plan includes
-
-| | Free | Artist plan |
-|---|---|---|
-| Artist page, support links, release pages, alerts, tips, Promote | Yes | Yes |
-| Release pages and automatic release scanning | Yes | Yes |
-| Analytics, including clicks by store | Last 30 days | All time |
-| Fan list: a sign-up form on the artist page, export as CSV | No | Yes. The export stays available after cancelling |
-| Tracked links: named links that count visits and store clicks | No | Yes |
-| Custom domain (`www.yourband.com` → your Unstream page, with each release at its own URL on it) | No | Yes |
-| Patronage perks (see below) | No | Later |
-
-Feature.fm's $8 Basic Artist tier, for comparison: 50 visible emails per link, 28 days of
-insights, no custom domain (that starts at $19).
+**What covers the bills.** Costs today are about $55 a month: Apple developer account $105 a year,
+Supabase $26 a month, Resend $20 a month (his bills, checked 2026-12-29). After Stripe's fees a $2
+monthly payment leaves about $1.63 and a $5 one about $4.52. Ten artists at $2 and nine at $5
+cover it, or 34 at $2 alone. Cloudflare for SaaS adds $0.10 a month per custom hostname after the
+first 100.
 
 **Decided 2026-12-29 (Brandon):**
 
+- **White label is on the $2 plan** ("White labeling on the lower plan does feel right"). It only
+  applies on the custom domain: unstream.stream/a/<slug> keeps Unstream's chrome.
 - **Release pages and release scanning stay free.** Gating scanning "feels stingy" (his words).
 - **No streaming buttons and no pre-saves.** Unstream is direct support only; pre-saves are
   "orthogonal to Unstream's value" (his words).
 - **Custom release URLs are part of custom domains** ("custom release page URLs, which is part of
   the custom domains bit"). Already built: `www.yourband.com/<release>` serves that release.
-- **"Deeper analytics"** is the all-time window. Clicks by store already show for every artist on
-  the free plan (`ArtistAnalytics.tsx`), so they are not a paid feature.
 - **No fan list import in v1** ("Skip import for v1 yes", typed 2026-12-29).
+- **Pay what you want is dropped** for two fixed plans.
+
+**Still Brandon's to decide:**
+
+1. Yearly prices, and whether yearly is the default (proposed above).
+2. Whether the $5 plan opens with the $2 plan, or only once emails to fans work.
+3. Whether there's a public costs page, and what happens to prices once costs are covered.
+4. Emails to fans: what they are (a release email, the artist's own words, or both), who sends
+   them, and the cost limit. See "The fan side".
+5. Which fonts and colors: a short list of each, or any color and a list of fonts.
+
+## What's built and what isn't (read 2026-12-29)
+
+Built behind the `artistPlan` flag, as one plan: custom domains with release URLs, the hide-branding
+switch (the white label), tracked links, all-time analytics, the fan list and its CSV export.
+
+Not built: custom fonts and colors, emails to the fan list, and two-plan billing.
+
+**What two plans change in the code:**
+
+- **Prices.** `api/shared/artist-plan.ts` holds `ARTIST_PLAN_MONTHLY_CENTS = 800` and
+  `ARTIST_PLAN_YEARLY_CENTS = 8000`; `artist-plan.ts` reads `STRIPE_ARTIST_PLAN_PRICE_MONTHLY` and
+  `STRIPE_ARTIST_PLAN_PRICE_YEARLY`. These become four prices (each plan monthly and yearly), and
+  checkout takes the plan as well as the interval. Moving between plans is a price change in the
+  customer portal.
+- **The entitlement.** `hasArtistPlan(artistId)` is one yes-or-no check, called from 16 places. It
+  becomes a tier (`none | basic | fans`, names to settle): the domain, white label, fonts and
+  colors, tracked links and analytics check for any paid tier; the fan list form and emails check
+  for the $5 tier. `artist_plan_subscriptions` stores which tier from the subscription's price.
+- **Moving from $5 down to $2** is cancelling the fan list: the form disappears and no one new
+  joins, emails stop, and the artist can still export and remove fans. Moving back up reopens the
+  same list, with nobody lost.
+- **Manage Plan** shows both plans and the current one; Fan List says it needs the $5 plan.
 
 ## The fan side: open, not decided
 
 Brandon wants more time on the fan list: he thinks it's valuable, but email is the expensive part
-(2026-12-29). Nothing here is decided.
+(2026-12-29). Nothing here is decided beyond it being the $5 plan.
 
-- **A release email to confirmed fans.** Included in the plan, or later. Cost depends on the
-  sender: Resend bills marketing email by contact, so a large list costs the same however rarely
-  it's mailed; Amazon SES lists $0.10 per 1,000 emails with no minimum. Either way it raises the
-  costs on the bar, and the CAN-SPAM postal address question still needs an answer.
+- **What emails to fans are.** A release email to confirmed fans, the artist writing their own,
+  or both. Cost depends on the sender: Resend bills marketing email by contact, so a large list
+  costs the same however rarely it's mailed; Amazon SES lists $0.10 per 1,000 emails with no
+  minimum. The CAN-SPAM postal address question still needs an answer.
 - **Which release brought each fan in.** A suggestion, not his decision. The data is already
   there: each sign-up stores `source` and `release_id` (`fan-list-signup.ts`), so the Fan List
   page could show it with no new collection and no email cost.
-- **Positioning against Linkfire.** He asked what else would make the plan worth paying for and
-  position Unstream as a Linkfire alternative. Open; tracked links are the closest piece today.
 
 ## Rules that are decided
 
 - **History is kept, only hidden.** The free plan's 30 days is a read limit on
   `/api/analytics/stats`, not a delete. Upgrading shows the whole history at once; cancelling
   hides it again. Brandon (2026-12-04): few artists get views yet, so no advance notice is needed.
-- **The fan list only collects for artists on the plan.** Unstream never gathers addresses it then
+- **The fan list only collects for artists on the $5 plan.** Unstream never gathers addresses it then
   charges to see (Feature.fm's model). A fan joins by typing their address into that artist's
   form, next to a line saying the artist will see it, and confirms by email (double opt-in, like
   the newsletter). Fans who saved the artist are never added or revealed.
-- **A list survives cancelling.** After cancelling, the form disappears and no one new joins, but
-  the artist can still export who joined. Unsubscribes are honoured whatever the plan state.
+- **A list survives cancelling, and moving down to $2.** Either way the form disappears and no one
+  new joins, but the artist can still export who joined. Unsubscribes are honoured whatever the plan state.
 - **One-click unsubscribe** from every email, per artist.
 - **Link tracking counts, never people.** A tracked link is the artist's page address with
   `?l=<code>`. It counts visits and store clicks per link, by day, in `artist_analytics`, like every
@@ -273,11 +275,11 @@ the site already sits behind: 100 hostnames are included and each one after that
 
 ## Before launch (Brandon's)
 
-1. Create the product and its prices in Stripe (test, then live): the five monthly amounts,
-   plus a yearly one if he decides on it. This waits on the code change in "Pricing".
+1. Create the product and its prices in Stripe (test, then live): the $2 and $5 plans, monthly and
+   yearly. This waits on the two-plan code change in "What's built and what isn't".
 2. Add the platform webhook endpoint `/api/artist-plan/webhook` in Stripe with the four events
    above, and set `STRIPE_ARTIST_PLAN_WEBHOOK_SECRET`.
-3. Turn on Stripe's customer portal (cancel at period end, switch between the amounts).
+3. Turn on Stripe's customer portal (cancel at period end, switch between the plans and intervals).
 4. Apply the migration (merging runs `supabase-migrate.yml`).
 5. Reword the privacy policy and the For Artists line "Unstream doesn't track who your listeners
    are": both stay true for saves, but not for a fan who joins a list.
