@@ -43,7 +43,9 @@ async function overDailyCap(userId: string): Promise<boolean> {
     const key = `email-change:${userId}`;
     const count = await redis.incr(key);
     // Every time, not only on the first: if that one call failed, the count would never expire and
-    // the account would be locked out for good. NX leaves an expiry that is already set alone.
+    // the account would be locked out for good. NX leaves an expiry that is already set alone. The
+    // option needs Redis 7; Upstash and @upstash/redis (1.27.1+) both carry it, and the deletion
+    // cap in me-account.ts has run this same call since #910.
     await redis.expire(key, DAY_SECONDS, 'NX');
     return count > MAX_REQUESTS_PER_DAY;
   } catch (error) {
