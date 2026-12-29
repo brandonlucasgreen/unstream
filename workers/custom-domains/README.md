@@ -23,7 +23,7 @@ Spec: `docs/specs/artist-plan-spec.md`, "Custom domains".
 
    On every page it serves, links to the artist's page and releases are pointed at the domain and
    other site links at unstream.stream. When the artist hides Unstream branding (resolve answers
-   `branding: false`), the site's header, footer, `og:site_name` and Unstream's name in titles come
+   `branding: false`), the site's header, footer, Verified badge, `og:site_name` and Unstream's name in titles come
    out too.
 3. A domain that isn't live, or whose artist left the plan, redirects to unstream.stream.
 

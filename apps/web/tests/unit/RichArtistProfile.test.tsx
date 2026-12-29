@@ -573,6 +573,7 @@ describe('RichArtistProfile on the artist\'s own domain', () => {
   it('drops the site\'s own tools and advert when the artist hides branding, and keeps Share', () => {
     onDomain(false);
     expect(screen.queryByText(/Get yours/)).toBeNull();
+    expect(screen.queryByText('Verified')).toBeNull();
     expect(screen.queryByRole('button', { name: /^Save/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /^Embed/ })).toBeNull();
     expect(screen.getByRole('button', { name: 'Share Kid Lightbulbs' })).toBeTruthy();
@@ -582,6 +583,7 @@ describe('RichArtistProfile on the artist\'s own domain', () => {
   it('keeps them while branding is on', () => {
     onDomain(true);
     expect(screen.getByText(/Get yours/)).toBeTruthy();
+    expect(screen.getByText('Verified')).toBeTruthy();
     expect(screen.getByRole('button', { name: /^Save/ })).toBeTruthy();
   });
 

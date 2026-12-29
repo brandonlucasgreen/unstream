@@ -52,8 +52,8 @@ export function RichArtistProfile({ payload, slug, justClaimed, onSave, onUnsave
   const [bannerDismissed, setBannerDismissed] = useState(false);
   const [shareCopied, setShareCopied] = useState(false);
   const shareUrl = artistPageUrl(slug);
-  // Off on the artist's own domain when they hide Unstream's branding: no header, and none of the
-  // site's own tools or adverts either.
+  // Off on the artist's own domain when they hide Unstream's branding: no header, none of the site's
+  // own tools or adverts, and no Verified badge, which only means something on Unstream.
   const branding = showSiteBranding();
 
   const handleLinkClick = useCallback((platform: string) => {
@@ -131,7 +131,7 @@ export function RichArtistProfile({ payload, slug, justClaimed, onSave, onUnsave
             <h1 className="font-display text-2xl font-bold text-text-primary">
               {artist.name}
             </h1>
-            {artist.matchConfidence === 'claimed' && (
+            {branding && artist.matchConfidence === 'claimed' && (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-accent-primary/15 text-link">
                 <svg width="12" height="12" fill="currentColor" viewBox="0 0 20 20">
                   <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />

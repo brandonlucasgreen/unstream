@@ -751,7 +751,7 @@ export default async function handler(request: Request, context: Context) {
       ${photoCredit ? `<p style="margin:-8px 0 16px;font-size:12px;color:var(--muted)">${escapeHtml(photoCredit)}</p>` : ''}
       <div style="display:flex;align-items:center;justify-content:center;gap:8px">
         <h1 style="font-size:28px;font-weight:700">${artistName}</h1>
-        <span style="display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;font-size:13px;font-weight:500;background:color-mix(in srgb, var(--accent) 15%, transparent);color:var(--accent)">
+        <span class="verified-badge" style="display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;font-size:13px;font-weight:500;background:color-mix(in srgb, var(--accent) 15%, transparent);color:var(--accent)">
           <svg width="12" height="12" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"/></svg>
           Verified
         </span>
