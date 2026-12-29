@@ -120,3 +120,13 @@ describe('Ampwall uses its published brand mark (UNS-232)', () => {
     expect(container.querySelector('svg')?.getAttribute('fill')).toBe('#1E1E24');
   });
 });
+
+describe('Faircamp uses the mark from its own site', () => {
+  it('renders an svg in the registry colour, not the ⛺️ emoji fallback', () => {
+    const { container } = render(
+      <PlatformIcon sourceId="faircamp" color={sources.faircamp.color} emoji={sources.faircamp.icon} />,
+    );
+    expect(container.querySelector('svg')?.getAttribute('fill')).toBe('#22c55e');
+    expect(container.textContent).toBe('');
+  });
+});
