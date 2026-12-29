@@ -14,6 +14,7 @@ import { createClient } from '@supabase/supabase-js';
 import { config } from 'dotenv';
 import { resolve } from 'path';
 import { redeleteRestoredAccounts } from '../api/functions/account-deletion';
+import { deletedAccountIds } from '../api/functions/deleted-accounts';
 import { promoteBucketsFromEnv } from '../api/functions/autopost-media';
 
 config({ path: resolve(import.meta.dirname ?? '.', '../.env') });
@@ -36,6 +37,10 @@ const url = process.env.SUPABASE_URL!;
 const client = createClient(url, process.env.SUPABASE_SERVICE_KEY!, { auth: { persistSession: false } });
 
 console.log(`Database: ${new URL(url).hostname}`);
+const listed = (await deletedAccountIds()).length;
+console.log(`On the list of accounts deleted in the last 35 days: ${listed}`);
+// Nobody deleting an account and Upstash having lost the list look the same from here.
+if (listed === 0) console.warn('The list is empty. Unless nobody has deleted an account, check Resend for goodbye emails.');
 const accounts = await redeleteRestoredAccounts(client, { apply: write });
 for (const { userId, failure } of accounts) console.log(`  ${userId}${failure ? ` FAILED: ${failure}` : ''}`);
 const failed = accounts.filter(a => a.failure).length;

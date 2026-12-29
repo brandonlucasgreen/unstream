@@ -98,6 +98,9 @@ must be production's, from Netlify → Environment variables: `UPSTASH_REDIS_RES
 stops plans, domains and uploads. Run it again without `--write` to check: it should list nothing.
 An id that couldn't be stored is in Sentry, tagged `account-deletion` / `record`.
 
+It also prints how many accounts are on the list. If that's zero and people have deleted accounts,
+Upstash lost it: the "Your Unstream account is deleted" emails in Resend say whose to look for.
+
 ## Scenario A: some rows were lost or damaged (the likely one)
 
 For example, a migration or a script deleted or overwrote data. Production stays up throughout;
