@@ -1,6 +1,6 @@
 import { StrictMode, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Navigate, BrowserRouter, Routes, Route } from 'react-router-dom'
+import { BrowserRouter, Routes, Route } from 'react-router-dom'
 import * as Sentry from '@sentry/react'
 import { initSentry } from './services/sentry'
 import { registerServiceWorker } from './services/registerServiceWorker'
@@ -174,8 +174,6 @@ createRoot(document.getElementById('root')!).render(
                   <Route path="links" element={<TrackedLinksPage />} />
                   <Route path="domain" element={<CustomDomainPage />} />
                   <Route path="appearance" element={<PageAppearancePage />} />
-                  {/* Its address for its first day, 2026-12-29. */}
-                  <Route path="look" element={<Navigate to="../appearance" replace />} />
                 </Route>
               </Route>
               <Route path="/releases/:slug" element={<ReleasesLayout />}>
