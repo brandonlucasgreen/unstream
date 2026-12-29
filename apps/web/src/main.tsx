@@ -74,6 +74,7 @@ const FansLayout = lazyWithRetry(() => loadSettingsLayout().then(m => ({ default
 const RedirectToReleases = lazyWithRetry(() => loadSettingsLayout().then(m => ({ default: () => <m.RedirectToSection to="releases" /> })))
 const RedirectToTips = lazyWithRetry(() => loadSettingsLayout().then(m => ({ default: () => <m.RedirectToSection to="tips" /> })))
 const RedirectToPromote = lazyWithRetry(() => loadSettingsLayout().then(m => ({ default: () => <m.RedirectToSection to="promote" /> })))
+const RedirectToAppearance = lazyWithRetry(() => loadSettingsLayout().then(m => ({ default: () => <m.RedirectToAppearance /> })))
 const ArtistDirectoryPage = lazyWithRetry(() => import('./pages/ArtistDirectoryPage.tsx').then(m => ({ default: m.ArtistDirectoryPage })))
 const KnownArtistsPage = lazyWithRetry(() => import('./pages/KnownArtistsPage.tsx').then(m => ({ default: m.KnownArtistsPage })))
 const RoadmapPage = lazyWithRetry(() => import('./pages/RoadmapPage.tsx').then(m => ({ default: m.RoadmapPage })))
@@ -207,6 +208,8 @@ createRoot(document.getElementById('root')!).render(
               <Route path="/artist-edit/:slug/releases" element={<RedirectToReleases />} />
               <Route path="/artist-edit/:slug/tips" element={<RedirectToTips />} />
               <Route path="/artist-edit/:slug/promote" element={<RedirectToPromote />} />
+              {/* The Look tab's address before the tab was renamed Appearance (2026-12-29). */}
+              <Route path="/artist-edit/:slug/look" element={<RedirectToAppearance />} />
               <Route path="/artists" element={<ArtistDirectoryPage />} />
               <Route path="/known-artists" element={<KnownArtistsPage />} />
               <Route path="/roadmap" element={<RoadmapPage />} />

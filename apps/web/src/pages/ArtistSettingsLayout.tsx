@@ -55,6 +55,18 @@ export function RedirectToSection({ to }: { to: 'releases' | 'tips' | 'promote' 
   return <Navigate to={`/${to}/${encodeURIComponent(slug)}${search}`} replace />;
 }
 
+/**
+ * The Look tab's old address, renamed Appearance on 2026-12-29 but still a tab of Edit Page, so
+ * it goes to `/artist-edit/:slug/appearance` rather than a page of its own. Query kept, like the
+ * old tips address: a link already sent carries whatever it carried.
+ */
+export function RedirectToAppearance() {
+  const { slug } = useParams<{ slug: string }>();
+  const { search } = useLocation();
+  if (!slug) return <Navigate to="/my-artists" replace />;
+  return <Navigate to={`/artist-edit/${encodeURIComponent(slug)}/appearance${search}`} replace />;
+}
+
 /** What a page shows while its data loads — the content area only, under the header. */
 export function TabSkeleton({ label = 'Loading' }: { label?: string }) {
   return (

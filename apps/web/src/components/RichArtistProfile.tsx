@@ -303,6 +303,9 @@ export function RichArtistProfile({ payload, slug, justClaimed, onSave, onUnsave
           }
 
           if (sectionKey === 'subscribe') {
+            // fanList is the verification gate: /api/artist-page only reads the plan (and so
+            // sets fanList) for a claimed page, whose verifiedAt the payload carries. An
+            // unverified page can't arrive with the form.
             return payload.fanList ? <FanListSignup key="subscribe" slug={slug} artistName={artist.name} /> : null;
           }
 
