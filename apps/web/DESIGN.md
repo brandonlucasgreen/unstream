@@ -57,9 +57,13 @@ The three accents together (orange, teal, yellow) are the Unstream mark. They ap
 
 `text-success`, `text-warning`, `text-error` for status text, and the same tokens with opacity for tints: `bg-error/10 border-error/30`. Prefer the `.notice-*` primitives below to assembling these by hand.
 
+### An artist's own colour
+
+An artist on the plan can pick one accent and one heading font for their artist page and release pages. The choice replaces `accent-primary`, `link`, `accent-foreground` and the `<h1>`'s font inside `.artist-style` only (`ArtistStyle.tsx`, `api/shared/page-style.ts`), so Unstream's header and footer never change. Use the tokens on those pages and the choice follows; `page-style-contrast.test.ts` checks every colour in both themes, on every surface.
+
 ### Platform colours
 
-A platform's brand colour comes from the registry (`PLATFORMS[id].color`) at runtime. Never hard-code one in a class. Brand colours assume a white page, and several vanish in one theme (Ampwall and Discogs in dark; Subvert, TikTok and Threads in light), so always pass them through `badgeColors()` / `fitTextColor()` in `src/utils/colors.ts`, which `color-contrast.test.ts` checks for every platform in both themes.
+A platform's brand colour comes from the registry (`PLATFORMS[id].color`) at runtime. Never hard-code one in a class. Brand colours assume a white page, and several vanish in one theme (Ampwall and Discogs in dark; Subvert, TikTok and Threads in light), so always pass them through `badgeColors()` for badge text, `fitTextColor()` for text on a custom tint, and `iconColor()` for a mark drawn on its own — which keeps the brand colour where it clears the 3:1 graphic minimum on the row and falls back to white (dark) or black (light) where it doesn't. `color-contrast.test.ts` checks all three for every platform in both themes.
 
 ## Typography
 
@@ -194,6 +198,7 @@ These render without the SPA's CSS and carry their own hand-kept copy of the tok
 |---|---|
 | `api/shared/site-chrome.ts` | Header and footer for the release page (`--sc-*`) |
 | `api/edge/release-page.ts`, `api/edge/artist-page-static.ts`, `api/edge/u-handle.ts`, `api/edge/noscript-search.ts` | Edge-rendered pages (`--bg`, `--accent`, ...). Their `--muted: #999` predates the `#8a8a8a` text-muted token. |
+| `api/shared/page-style.ts` | The accents an artist can pick, which override the tokens (`page-style-contrast.test.ts` reads the surfaces from `index.css`) |
 | `apps/web/index.html` | The no-JS fallback (`--ns-*`) |
 | `apps/web/public/widget.js` | The embeddable widget's shadow-root styles |
 | `scripts/social-card-render.ts`, `api/shared/social-card.ts` | Social post images |

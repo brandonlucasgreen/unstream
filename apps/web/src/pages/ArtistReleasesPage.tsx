@@ -5,6 +5,8 @@ import { useAuth } from '../contexts/AuthContext';
 import { TabSkeleton } from './ArtistSettingsLayout';
 import { useReportArtistName } from '../hooks/useReportArtistName';
 import { PlatformIcon } from '../components/PlatformIcon';
+import { iconColor } from '../utils/colors';
+import { usePrefersLightTheme } from '../hooks/usePrefersLightTheme';
 import { PLATFORMS } from '../../../../api/shared/platform-registry';
 import { formatReleaseDate, releaseTypeLabel } from '../../../../api/shared/release-display';
 import { LICENSE_CHOICES, licenseInfo } from '../../../../api/shared/license';
@@ -515,6 +517,7 @@ function CatalogNowPanel({
 }
 
 function PlatformBadges({ items }: { items: { platform: string; url: string }[] }) {
+  const theme = usePrefersLightTheme() ? 'light' : 'dark';
   if (items.length === 0) return null;
   return (
     <div className="flex items-center gap-2 mt-1.5">
@@ -528,7 +531,7 @@ function PlatformBadges({ items }: { items: { platform: string; url: string }[] 
         >
           <PlatformIcon
             sourceId={s.platform as SourceId}
-            color={PLATFORMS[s.platform]?.color ?? '#888'}
+            color={iconColor(PLATFORMS[s.platform]?.color ?? '#888', theme)}
             emoji={PLATFORMS[s.platform]?.icon ?? '🔗'}
             className="w-4 h-4"
           />

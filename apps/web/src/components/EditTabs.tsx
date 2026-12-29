@@ -5,8 +5,9 @@ import { getArtistNav } from '../services/artistNav';
 import type { ArtistSettingsContext } from '../pages/ArtistSettingsLayout';
 
 // The tabs along the top of /artist-edit/:slug: the profile itself, then tracked links and the
-// custom domain (Brandon, 2026-12-06), both about the page's address rather than its billing. Each
-// tab is its own route under /artist-edit/:slug, like Promote's (PromoteTabs.tsx).
+// custom domain (Brandon, 2026-12-06), both about the page's address rather than its billing, and
+// the page's look (2026-12-29). Each tab is its own route under /artist-edit/:slug, like Promote's
+// (PromoteTabs.tsx).
 //
 // **The profile stays at /artist-edit/:slug itself**: the My Artists card, the artist menu and the
 // claim wizard link there. The tabs show only while the artist plan is open to this account (the
@@ -21,6 +22,7 @@ const TABS: { label: string; path: string }[] = [
   { label: 'Profile', path: '' },
   { label: 'Tracked links', path: 'links' },
   { label: 'Custom domain', path: 'domain' },
+  { label: 'Look', path: 'look' },
 ];
 
 export function EditTabs({ slug }: { slug: string }) {
@@ -29,18 +31,19 @@ export function EditTabs({ slug }: { slug: string }) {
   const match = useMatch('/artist-edit/:slug/*');
   const current = match?.params['*']?.replace(/\/+$/, '') ?? '';
   // The baseline is an inset shadow for the same reason as PromoteTabs: a 1px overhang made the
-  // strip scroll vertically on iOS.
+  // strip scroll vertically on iOS. The spacing is tighter than theirs on a phone, so that all four
+  // fit at 375px: with theirs, the last tab sat out of sight with nothing to say it was there.
   return (
     <nav
       aria-label="Edit page"
-      className="flex gap-1 overflow-x-auto overflow-y-hidden shadow-[inset_0_-1px_0_var(--color-border)]"
+      className="flex gap-2 sm:gap-1 overflow-x-auto overflow-y-hidden shadow-[inset_0_-1px_0_var(--color-border)]"
     >
       {TABS.map(tab => (
         <Link
           key={tab.label}
           to={tab.path ? `${base}/${tab.path}` : base}
           aria-current={tab.path === current ? 'page' : undefined}
-          className={`inline-flex items-center min-h-11 px-2 sm:px-3 border-b-2 text-sm whitespace-nowrap transition-colors ${
+          className={`inline-flex items-center min-h-11 px-0 sm:px-3 border-b-2 text-sm whitespace-nowrap transition-colors ${
             tab.path === current
               ? 'border-accent-primary text-text-primary font-medium'
               : 'border-transparent text-text-muted hover:text-text-primary'

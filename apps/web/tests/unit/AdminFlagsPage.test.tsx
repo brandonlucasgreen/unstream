@@ -63,7 +63,7 @@ describe('AdminFlagsPage', () => {
     expect(screen.getAllByRole('switch')).toHaveLength(2);
     expect(switchFor('Artist plan').getAttribute('aria-checked')).toBe('false');
     expect(switchFor('MusicBrainz index').getAttribute('aria-checked')).toBe('false');
-    expect(screen.getByText(/artists can buy the \$8 plan/)).not.toBeNull();
+    expect(screen.getByText(/artists can buy the \$2 plan/)).not.toBeNull();
     expect(screen.getByText(/search reads MusicBrainz from our own copy/)).not.toBeNull();
 
     expect(mockFetch.mock.calls[0][0]).toBe('/api/admin/flags');

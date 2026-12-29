@@ -9,11 +9,13 @@ import { LoadErrorCard } from '../components/LoadErrorCard';
 import { RichArtistProfile } from '../components/RichArtistProfile';
 import { UnclaimedQuietCard } from '../components/UnclaimedQuietCard';
 import { AdminCatalogButton } from '../components/AdminCatalogButton';
+import { ArtistStyle } from '../components/ArtistStyle';
 import { FanListSignup } from '../components/FanListSignup';
 import { analytics } from '../services/analytics';
 import { useAuth } from '../contexts/AuthContext';
 import type { ArtistPagePayload } from '../types/artist-page';
 import { pageTitle } from '../data/seo';
+import { PAGE_STYLE_CLASS } from '../../../../api/shared/page-style';
 import { customDomainSlug, showSiteBranding } from '../customDomain';
 
 // Opens only when a signed-out visitor presses Save; this page is in the entry chunk.
@@ -159,7 +161,8 @@ export function ArtistPage() {
   return (
     <div className="min-h-screen">
       {branding && <Header />}
-      <main className="px-4 pb-16">
+      {payload?.style && <ArtistStyle style={payload.style} />}
+      <main className={`${PAGE_STYLE_CLASS} px-4 pb-16`}>
         <div className="max-w-4xl mx-auto">
           {isLoading ? (
             <LoadingProfile />

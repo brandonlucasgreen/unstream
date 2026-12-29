@@ -5,6 +5,8 @@ import { Header } from '../components/Header';
 import { SkeletonScreen } from '../components/Skeleton';
 import { FormSkeleton } from '../components/LoadingSkeletons';
 import { PlatformIcon } from '../components/PlatformIcon';
+import { iconColor } from '../utils/colors';
+import { usePrefersLightTheme } from '../hooks/usePrefersLightTheme';
 import { AdminGate } from '../components/AdminGate';
 import { apiRequest } from '../services/api';
 import { PLATFORMS } from '../../../../api/shared/platform-registry';
@@ -141,6 +143,7 @@ function AdminReleaseReviewContent() {
 }
 
 function ReleaseSummary({ item }: { item: ReleaseReviewItem }) {
+  const theme = usePrefersLightTheme() ? 'light' : 'dark';
   const date = formatReleaseDate(item.releaseDate, item.datePrecision);
   const type = releaseTypeLabel(item.releaseType, item.platforms);
   const meta = [type, date].filter(Boolean).join(' · ');
@@ -176,7 +179,7 @@ function ReleaseSummary({ item }: { item: ReleaseReviewItem }) {
               <PlatformIcon
                 key={p}
                 sourceId={p as SourceId}
-                color={PLATFORMS[p]?.color ?? '#888'}
+                color={iconColor(PLATFORMS[p]?.color ?? '#888', theme)}
                 emoji={PLATFORMS[p]?.icon ?? '🔗'}
                 className="w-3.5 h-3.5"
               />

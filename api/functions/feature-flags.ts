@@ -33,7 +33,7 @@ import { getRedis, reportRedisFailure } from './redis';
  * once the index refresh has loaded the table (.github/workflows/mb-index-refresh.yml).
  *
  * `artistPlan` gates the paid artist plan end to end (docs/specs/artist-plan-spec.md): buying it,
- * the plan page, the fan list and tracked links, and the free plan's 30-day analytics limit. Off,
+ * the plan page, tracked links, the custom domain and the look, and the free plan's 30-day analytics limit. Off,
  * only the admin account sees any of it (`artistPlanOpenTo`), so no artist's analytics change.
  *
  * `mcpServer` opens the MCP endpoint (api/functions/mcp.ts, unstream.stream/mcp) to everyone.

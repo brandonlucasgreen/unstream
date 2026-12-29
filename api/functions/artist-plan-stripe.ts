@@ -6,8 +6,8 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { isLiveMode, stripeRequest } from './stripe';
-import { artistPlanPrices } from './artist-plan-db';
-import { isArtistPlanActiveStatus, type ArtistPlanInterval } from '../shared/artist-plan';
+import { artistPlanPrices, type ArtistPlanPrices } from './artist-plan-db';
+import { isArtistPlanActiveStatus, type ArtistPlanInterval, type SoldPlanTier } from '../shared/artist-plan';
 
 /** The fields of a Stripe Subscription this code reads. */
 export interface StripeSubscription {
@@ -34,12 +34,18 @@ export async function fetchSubscription(id: string): Promise<StripeSubscription>
   return stripeRequest<StripeSubscription>('GET', `/v1/subscriptions/${encodeURIComponent(id)}`);
 }
 
+/** Which plan a Stripe price belongs to, or null for a price that isn't one of ours. */
+function tierForPrice(prices: ArtistPlanPrices, priceId: string): SoldPlanTier | null {
+  const tiers = Object.keys(prices) as SoldPlanTier[];
+  return tiers.find(tier => prices[tier].month === priceId || prices[tier].year === priceId) ?? null;
+}
+
 /**
  * Write this subscription onto its artist's row. Returns what it did, for the webhook's answer.
  *
  * Only a subscription Unstream started counts: our kind in the metadata (only the platform account
- * can write metadata on its own subscriptions, unlike on Connect), one of the plan's two prices,
- * and the row's own customer. A newer subscription that is on the plan is never replaced by an
+ * can write metadata on its own subscriptions, unlike on Connect), one of the plans' prices, and
+ * the row's own customer. A newer subscription that is on the plan is never replaced by an
  * older one that ended, so a late `deleted` for a plan the artist re-bought changes nothing.
  */
 export async function recordSubscription(client: SupabaseClient, sub: StripeSubscription): Promise<string> {
@@ -51,7 +57,10 @@ export async function recordSubscription(client: SupabaseClient, sub: StripeSubs
   const item = sub.items?.data?.[0];
   const prices = artistPlanPrices();
   const priceId = item?.price?.id;
-  if (!prices || !priceId || (priceId !== prices.month && priceId !== prices.year)) return 'not a plan price';
+  // The tier comes from what is being paid, never the metadata, which keeps saying what was bought
+  // first if the subscription later moves to another price.
+  const tier = prices && priceId ? tierForPrice(prices, priceId) : null;
+  if (!tier) return 'not a plan price';
 
   const { data: found, error: readError } = await client
     .from('artist_plan_subscriptions')
@@ -76,6 +85,7 @@ export async function recordSubscription(client: SupabaseClient, sub: StripeSubs
     .update({
       stripe_subscription_id: sub.id,
       status: sub.status,
+      tier,
       billing_interval: interval === 'month' || interval === 'year' ? (interval as ArtistPlanInterval) : null,
       current_period_end: periodEnd ? new Date(periodEnd * 1000).toISOString() : null,
       cancel_at_period_end: !!sub.cancel_at_period_end,

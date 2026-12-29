@@ -1,8 +1,10 @@
 // Client for the artist plan (docs/specs/artist-plan-spec.md): the plan and its billing
-// (/api/artist-plan), the fan list (/api/artist-fans), tracked links (/api/tracked-links) and the
-// custom domain (/api/custom-domain). Every call is the signed-in owner's; the server decides
+// (/api/artist-plan), the fan list (/api/artist-fans), tracked links (/api/tracked-links), the
+// custom domain (/api/custom-domain) and the look of the artist's pages (/api/page-style). Every call is the signed-in owner's; the server decides
 // whether the plan is open to them (the `artistPlan` flag, the admin always).
 
+import type { SoldPlanTier } from '../../../../api/shared/artist-plan';
+import type { PageStyle } from '../../../../api/shared/page-style';
 import { ApiError, apiRequest, type ApiRequestOptions } from './api';
 
 export type PlanInterval = 'month' | 'year';
@@ -14,7 +16,12 @@ export interface ArtistPlanState {
   available: boolean;
   artistName: string;
   livemode?: boolean;
+  /** A subscription is paying for the plan. */
   active?: boolean;
+  /** The admin's own artist: every feature is on whether or not a subscription is. */
+  free?: boolean;
+  /** Whether this artist's plan includes the fan list: the later $5 plan, or free. */
+  fans?: boolean;
   /** True when someone else on this page started the plan, so only they can manage billing. */
   foreignSubscription?: boolean;
   plan?: {
@@ -23,12 +30,13 @@ export interface ArtistPlanState {
     currentPeriodEnd: string | null;
     cancelAtPeriodEnd: boolean;
   } | null;
-  prices?: { monthCents: number; yearCents: number };
+  prices?: Record<SoldPlanTier, { monthCents: number; yearCents: number }>;
 }
 
 export interface FanListState {
   /** Only on a read, not after a change. */
   artistName?: string;
+  /** On a plan that includes the fan list, so the artist page shows the sign-up form. */
   onPlan: boolean;
   confirmed: number;
   pending: number;
@@ -98,8 +106,8 @@ export function getArtistPlan(token: string, slug: string): Promise<ArtistPlanSt
 }
 
 /** A Stripe Checkout address to send the artist to. */
-export async function startPlanCheckout(token: string, slug: string, interval: PlanInterval): Promise<string> {
-  const { url } = await call<{ url: string }>(token, '/api/artist-plan', { method: 'POST', body: { slug, action: 'checkout', interval } });
+export async function startPlanCheckout(token: string, slug: string, tier: SoldPlanTier, interval: PlanInterval): Promise<string> {
+  const { url } = await call<{ url: string }>(token, '/api/artist-plan', { method: 'POST', body: { slug, action: 'checkout', tier, interval } });
   return url;
 }
 
@@ -144,6 +152,21 @@ export async function archiveTrackedLink(token: string, slug: string, id: string
   return links;
 }
 
+export interface PageStyleState {
+  artistName: string;
+  onPlan: boolean;
+  /** What they picked, on the plan or not. */
+  style: PageStyle;
+}
+
+export function getPageStyle(token: string, slug: string): Promise<PageStyleState> {
+  return call(token, `/api/page-style?${q(slug)}`);
+}
+
+export function savePageStyle(token: string, slug: string, style: PageStyle): Promise<{ style: PageStyle }> {
+  return call(token, '/api/page-style', { method: 'PUT', body: { slug, ...style } });
+}
+
 export function getCustomDomain(token: string, slug: string): Promise<CustomDomainState> {
   return call(token, `/api/custom-domain?${q(slug)}`);
 }
@@ -160,7 +183,7 @@ export function disconnectCustomDomain(token: string, slug: string): Promise<Cus
   return call(token, '/api/custom-domain', { method: 'DELETE', body: { slug } });
 }
 
-/** "$8" or "$80", from cents. */
+/** "$2" or "$20", from cents. */
 export function formatPlanPrice(cents: number): string {
   return `$${(cents / 100).toFixed(cents % 100 === 0 ? 0 : 2)}`;
 }

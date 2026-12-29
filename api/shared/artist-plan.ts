@@ -2,9 +2,19 @@
 // functions and the web app so a price or a limit can't say one thing on the page and another on
 // the server.
 
-/** What the plan costs, in US cents. Display only: what Stripe charges is the price object's. */
-export const ARTIST_PLAN_MONTHLY_CENTS = 800;
-export const ARTIST_PLAN_YEARLY_CENTS = 8000;
+/**
+ * What each plan on sale costs, in US cents. Display only: what Stripe charges is the price
+ * object's. The $5 plan (`fans`, a later milestone) is one more entry here.
+ */
+export const ARTIST_PLAN_CENTS = {
+  basic: { monthCents: 200, yearCents: 2000 },
+};
+
+/** A plan an artist can buy today. */
+export type SoldPlanTier = keyof typeof ARTIST_PLAN_CENTS;
+
+/** What an artist is on. `fans` is the later $5 plan, the only one with the fan list. */
+export type ArtistPlanTier = 'none' | 'basic' | 'fans';
 
 export type ArtistPlanInterval = 'month' | 'year';
 
@@ -47,4 +57,19 @@ export function trackedLinkCodeFromLabel(label: string): string {
     .replace(/^-+|-+$/g, '')
     .slice(0, 32)
     .replace(/-+$/g, '');
+}
+
+/**
+ * Whether this artist belongs to the admin account, whose artists have everything in the plan for
+ * free (Brandon, 2026-12-29). Asked of the database, not of a sign-in, because the public pages need
+ * the answer too. `adminEmail` is the caller's ADMIN_EMAIL setting; unset, nobody is the admin.
+ * Throws when the read fails.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the functions' client or the edge's, which Node's types can't name
+export async function isAdminsArtist(client: any, artistId: string, adminEmail: string | undefined, signal?: AbortSignal): Promise<boolean> {
+  if (!adminEmail) return false;
+  const read = client.rpc('artist_owned_by_email', { p_artist_id: artistId, p_email: adminEmail });
+  const { data, error } = await (signal ? read.abortSignal(signal) : read);
+  if (error) throw new Error(`artist_owned_by_email failed: ${error.message}`);
+  return data === true;
 }

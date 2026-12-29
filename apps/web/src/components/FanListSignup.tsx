@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { joinFanList } from '../services/artistPlan';
 
-// The fan-list form on an artist page, shown only when the artist is on the artist plan
+// The fan-list form on an artist page, shown only when the artist's plan includes it, the later $5 plan
 // (`fanList` in /api/artist-page). A fan joins by typing their address here, next to a line saying
 // the artist will see it, and confirms from an email (docs/specs/artist-plan-spec.md, "Rules that
 // are decided"). The server answers the same whatever the address, so the page does too.
