@@ -149,18 +149,31 @@ export async function deleteAccount(
   }
 }
 
+export interface RestoredAccount {
+  userId: string;
+  /** Why it couldn't be deleted again. */
+  failure?: string;
+}
+
 /**
  * After a backup is restored: the deleted accounts it brought back, deleted again when `apply` is
- * set. Run by scripts/redelete-accounts.ts. Safe to repeat.
+ * set. One that fails doesn't stop the rest. Run by scripts/redelete-accounts.ts. Safe to repeat.
  */
-export async function redeleteRestoredAccounts(client: SupabaseClient, { apply }: { apply: boolean }): Promise<string[]> {
-  const restored: string[] = [];
+export async function redeleteRestoredAccounts(client: SupabaseClient, { apply }: { apply: boolean }): Promise<RestoredAccount[]> {
+  const restored: RestoredAccount[] = [];
   for (const userId of await deletedAccountIds()) {
     const { data, error } = await client.auth.admin.getUserById(userId);
     if (error && (error.status === 404 || error.code === 'user_not_found')) continue;
     if (error || !data.user) throw new Error(`looking up ${userId} failed: ${error?.message ?? 'no user returned'}`);
-    if (apply) await deleteAccount(client, { userId, email: data.user.email ?? '' }, { again: true });
-    restored.push(userId);
+    let failure: string | undefined;
+    if (apply) {
+      try {
+        await deleteAccount(client, { userId, email: data.user.email ?? '' }, { again: true });
+      } catch (caught) {
+        failure = caught instanceof Error ? caught.message : String(caught);
+      }
+    }
+    restored.push({ userId, failure });
   }
   return restored;
 }

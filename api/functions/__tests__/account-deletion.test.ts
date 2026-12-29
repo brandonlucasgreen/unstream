@@ -394,10 +394,10 @@ describe('after a backup is restored', () => {
     await insert('artist_profiles', { artist_id: artist, user_id: FAN, email: EMAIL, verified_at: new Date() });
     await db.query("INSERT INTO api_keys (key_hash, key_prefix, owner_email) VALUES ('h', 'p', $1)", [EMAIL]);
 
-    expect(await redeleteRestoredAccounts(client(), { apply: false })).toEqual([FAN]);
+    expect(await redeleteRestoredAccounts(client(), { apply: false })).toEqual([{ userId: FAN }]);
     expect(await userExists()).toBe(true);
 
-    expect(await redeleteRestoredAccounts(client(), { apply: true })).toEqual([FAN]);
+    expect(await redeleteRestoredAccounts(client(), { apply: true })).toEqual([{ userId: FAN }]);
     expect(await userExists()).toBe(false);
     expect(await count('artist_profiles')).toBe(0);
     expect(await count('api_keys')).toBe(0);
@@ -405,6 +405,17 @@ describe('after a backup is restored', () => {
     expect(mocks.sendEmail).not.toHaveBeenCalled();
 
     expect(await redeleteRestoredAccounts(client(), { apply: true })).toEqual([]);
+  });
+
+  it('one that fails is reported, and the rest are still deleted', async () => {
+    await givePlan(await claimArtist('Night Bus'));
+    mocks.kept.set(`deleted-account:${FAN}`, 1).set(`deleted-account:${OTHER}`, 1);
+    outside.failOn = /stripe/;
+    const [fan, other] = await redeleteRestoredAccounts(client(), { apply: true });
+    expect(fan).toEqual({ userId: FAN, failure: expect.any(String) });
+    expect(other).toEqual({ userId: OTHER });
+    expect(await userExists()).toBe(true);
+    expect(await count('auth.users', 'id = $1', [OTHER])).toBe(0);
   });
 
   it('an account whose deletion stopped is not on the list', async () => {
