@@ -9,7 +9,6 @@ import { LoadErrorCard } from '../components/LoadErrorCard';
 import { RichArtistProfile } from '../components/RichArtistProfile';
 import { UnclaimedQuietCard } from '../components/UnclaimedQuietCard';
 import { AdminCatalogButton } from '../components/AdminCatalogButton';
-import { ArtistStyle } from '../components/ArtistStyle';
 import { analytics } from '../services/analytics';
 import { useAuth } from '../contexts/AuthContext';
 import type { ArtistPagePayload } from '../types/artist-page';
@@ -160,10 +159,11 @@ export function ArtistPage() {
   const branding = showSiteBranding();
 
   return (
-    <div className="min-h-screen">
+    <div className="min-h-screen flex flex-col">
       {branding && <Header />}
-      {payload?.style && <ArtistStyle style={payload.style} />}
-      <main className={`${PAGE_STYLE_CLASS} px-4 pb-16`}>
+      {/* On the artist's own domain the Worker styles this class with their colors, and it fills the
+          page so a background reaches the footer. */}
+      <main className={`${PAGE_STYLE_CLASS} flex-1 px-4 pb-16`}>
         <div className="max-w-4xl mx-auto">
           {isLoading ? (
             <LoadingProfile />

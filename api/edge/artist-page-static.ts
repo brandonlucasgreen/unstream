@@ -11,7 +11,7 @@ import {
   type PageSectionKey,
 } from "../shared/page-sections.ts";
 import { leadingOfferSummary, orderedSourcePlatforms, formatReleaseDate, releaseTypeLabel } from "../shared/release-display.ts";
-import { PAGE_STYLE_CLASS, pageStyleCss, readPageStyle } from "../shared/page-style.ts";
+import { PAGE_STYLE_CLASS } from "../shared/page-style.ts";
 import { openLicenseTag, releaseLicense } from "../shared/license.ts";
 import { isSocialCrawler, isIndexingCrawler } from "../shared/crawler-detection.ts";
 import { cachedCrawlerRender, rememberCrawlerRender } from "../shared/crawler-render-cache.ts";
@@ -680,17 +680,6 @@ export default async function handler(request: Request, context: Context) {
       // Tip state is cached with the rest of the page (a day, purged by the artist-${slug} tag);
       // checkout re-checks eligibility on every request, so a stale link can't take a payment.
       const tipGoals = await readTipGoals(supabase, artist.id, profile.user_id);
-      // The artist's own accent color, as the SPA draws it. Decoration: a failed read
-      // shows the default — kept for the few minutes the isolate remembers this render, but never
-      // held by the CDN for the day the header below otherwise asks for (styleFailed pins
-      // no-store, the way release-page does), so a Supabase blip can't settle on the URL.
-      let styleFailed = false;
-      const style = await readPageStyle(supabase, artist.id)
-        .catch(err => {
-          styleFailed = true;
-          console.error('[artist-page-static] page style read failed:', String(err));
-          return null;
-        });
       const tipSectionHtml = tipGoals ? renderTipSection(slug, artist.name, tipGoals) : '';
 
       // UNS-221: the claimed page renders its sections in the artist's saved order
@@ -727,7 +716,7 @@ export default async function handler(request: Request, context: Context) {
   <link rel="canonical" href="${pageUrl}">
   <script type="application/ld+json">${JSON.stringify(jsonLd).replace(/</g, '\\u003c')}</script>
   <link href="https://api.fonts.coollabs.io/css2?family=Darker+Grotesque:wght@300..900&family=Stack+Sans+Headline:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <style>${CSS}${style ? pageStyleCss(style) : ''}</style>
+  <style>${CSS}</style>
 </head>
 <body>
   <header class="site-header">
@@ -799,10 +788,7 @@ export default async function handler(request: Request, context: Context) {
       const renderHeaders: Record<string, string> = {
         'Content-Type': 'text/html; charset=utf-8',
         'Cache-Control': 'public, max-age=0, must-revalidate',
-        // A render that drew the default look because the read failed isn't one a day-long cache
-        // entry should hold. The CDN cache is inert while this function isn't opted in; this keeps
-        // it honest for the day it is (see CDN_CACHE_CONTROL above).
-        'CDN-Cache-Control': styleFailed ? 'no-store' : CDN_CACHE_CONTROL,
+        'CDN-Cache-Control': CDN_CACHE_CONTROL,
         'Cache-Tag': `artist-${slug}`,
       };
       rememberCrawlerRender(url.pathname, html, renderHeaders);

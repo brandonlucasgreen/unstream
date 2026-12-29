@@ -407,7 +407,7 @@
   .bandcamp-friday-label {
     font-size: 12px;
     font-weight: 700;
-    color: #1da0c3;
+    color: var(--bandcamp-friday, #1da0c3);
   }
 
   /* #1da0c3 reads at ~2.7:1 on the light theme's white cards, so the Friday
@@ -415,7 +415,7 @@
      chip's color is set inline against its own composited background. */
   @media (prefers-color-scheme: light) {
     .bandcamp-friday-label {
-      color: #0e7490;
+      color: var(--bandcamp-friday, #0e7490);
     }
   }
 }

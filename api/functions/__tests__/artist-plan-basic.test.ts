@@ -197,9 +197,38 @@ describe('what the $2 plan does include', () => {
     await buy('month');
     expect((await connect()).body).toMatchObject({ onPlan: true, domain: { hostname: 'www.theband.com', live: true } });
     mocks.db!.tables.artist_custom_domains[0].artists = { slug: 'the-band' };
-    expect((await resolve()).body).toEqual({ slug: 'the-band', branding: true });
+    expect((await resolve()).body).toEqual({ slug: 'the-band', branding: true, css: '', surface: null });
     expect((await call('custom-domain', 'PUT', { slug: 'the-band', hideBranding: true })).status).toBe(200);
-    expect((await resolve()).body).toEqual({ slug: 'the-band', branding: false });
+    expect((await resolve()).body).toMatchObject({ slug: 'the-band', branding: false });
+  });
+
+  it('page colors, which reach the domain and nothing else', async () => {
+    const look = { accentColor: 'teal', backgroundColor: 'yellow' };
+    await buy('month');
+    expect((await call('page-style', 'PUT', { slug: 'the-band', ...look })).body).toEqual({ style: look });
+    expect((await call('page-style', 'GET', { slug: 'the-band' })).body).toEqual({ artistName: 'The Band', style: look, onPlan: true, domain: null });
+
+    await connect();
+    mocks.db!.tables.artist_custom_domains[0].artists = { slug: 'the-band' };
+    vi.mocked(purgeCacheTags).mockClear();
+    await call('page-style', 'PUT', { slug: 'the-band', ...look });
+    expect(purgeCacheTags).toHaveBeenCalledWith(['custom-domain-www.theband.com'], 'PageStyle');
+    expect((await call('page-style', 'GET', { slug: 'the-band' })).body.domain).toBe('www.theband.com');
+    const { css, surface } = (await resolve()).body;
+    expect(css).toContain('--color-bg-primary:#ffdf3a');
+    expect(surface).toMatchObject({ theme: 'light', page: '#ffdf3a' });
+
+    // Only what's on the lists, both at once, and only the artist's owner.
+    for (const bad of [{ accentColor: 'red;}' }, { backgroundColor: '#fff' }, { backgroundColor: undefined }]) {
+      expect((await call('page-style', 'PUT', { slug: 'the-band', ...look, ...bad })).status).toBe(400);
+    }
+    expect((await call('page-style', 'PUT', { slug: 'someone-else', ...look })).status).toBe(403);
+  });
+
+  it('page colors not at all while the plan is closed to them', async () => {
+    mocks.flag = false;
+    expect((await call('page-style', 'GET', { slug: 'the-band' })).status).toBe(403);
+    expect((await call('page-style', 'PUT', { slug: 'the-band', accentColor: null, backgroundColor: null })).status).toBe(403);
   });
 
   it('tracked links', async () => {
@@ -244,21 +273,7 @@ describe('what the $2 plan does include', () => {
   it('and none of it without the plan', async () => {
     expect((await connect()).status).toBe(402);
     expect((await call('tracked-links', 'POST', { slug: 'the-band', label: 'Bio' })).status).toBe(402);
-  });
-});
-
-describe('what stays free', () => {
-  it('an accent color, even while the plan is closed to everyone but the admin', async () => {
-    mocks.flag = false;
-    const look = { accentColor: 'teal' };
-    expect(await call('page-style', 'PUT', { slug: 'the-band', ...look })).toEqual({ status: 200, body: { style: look } });
-    expect(purgeCacheTags).toHaveBeenLastCalledWith(['artist-page-the-band', 'artist-the-band', 'artist-releases-the-band'], 'PageStyle');
-    expect((await call('page-style', 'GET', { slug: 'the-band' })).body).toEqual({ artistName: 'The Band', style: look });
-
-    // Only what's on the list, and only the artist's owner.
-    expect((await call('page-style', 'PUT', { slug: 'the-band', accentColor: 'red;}' })).status).toBe(400);
-    expect((await call('page-style', 'PUT', { slug: 'the-band' })).status).toBe(400);
-    expect((await call('page-style', 'PUT', { slug: 'someone-else', ...look })).status).toBe(403);
+    expect((await call('page-style', 'PUT', { slug: 'the-band', accentColor: 'teal', backgroundColor: null })).status).toBe(402);
   });
 });
 

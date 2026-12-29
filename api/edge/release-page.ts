@@ -41,7 +41,7 @@ import {
   relativeDays,
   releaseTypeLabel,
 } from "../shared/release-display.ts";
-import { PAGE_STYLE_CLASS, pageStyleCss, readPageStyle, type PageStyle } from "../shared/page-style.ts";
+import { PAGE_STYLE_CLASS } from "../shared/page-style.ts";
 import { licenseInfo, releaseLicense, type LicenseInfo } from "../shared/license.ts";
 import { escapeHtml } from "../shared/html.ts";
 
@@ -420,7 +420,7 @@ export default async function handler(request: Request, context: Context) {
           <span style="font-size:18px">${platformLogoSvg(source.platform, 18) ?? info?.icon ?? '🔗'}</span>
           <span style="flex:1;font-weight:600">${escapeHtml(name)}</span>
           ${payoutPercent ? `<span style="font-size:12px;color:var(--muted)">${escapeHtml(payoutPercent)} to artist</span>` : ''}
-          ${isBCFriday ? '<span style="font-size:12px;font-weight:700;color:#1da0c3;animation:bc-pulse 2s ease-in-out infinite">Bandcamp Friday!</span>' : ''}
+          ${isBCFriday ? '<span style="font-size:12px;font-weight:700;color:var(--bandcamp-friday,#1da0c3);animation:bc-pulse 2s ease-in-out infinite">Bandcamp Friday!</span>' : ''}
         </div>
         ${offersHtml}${pendingHtml}
         <a class="buy" data-platform="${escapeHtml(source.platform)}" href="${escapeHtml(source.url)}" target="_blank" rel="noopener noreferrer">Buy on ${escapeHtml(name)} &rarr;</a>
@@ -428,17 +428,6 @@ export default async function handler(request: Request, context: Context) {
     }).join('');
 
     const description = `Where to buy ${release.title} by ${artist.name} — formats, prices, and how much reaches the artist.`;
-
-    // The artist's own accent color. Decoration, so a failed read draws
-    // the default look, but it isn't cached: that would hold the wrong look for an hour.
-    let style: PageStyle | null = null;
-    let styleFailed = false;
-    try {
-      style = await readPageStyle(supabase, artist.id);
-    } catch (err) {
-      styleFailed = true;
-      console.error('[release-page] page style read failed:', String(err));
-    }
 
     const html = `<!DOCTYPE html>
 <html lang="en">
@@ -469,7 +458,7 @@ export default async function handler(request: Request, context: Context) {
   <meta name="twitter:card" content="${artworkUrl ? 'summary_large_image' : 'summary'}">
   <link rel="canonical" href="${pageUrl}">
   <link href="https://api.fonts.coollabs.io/css2?family=Darker+Grotesque:wght@300..900&family=Stack+Sans+Headline:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <style>${CSS}${style ? pageStyleCss(style) : ''}</style>
+  <style>${CSS}</style>
 </head>
 <body>
   ${siteHeaderHtml()}
@@ -537,7 +526,7 @@ export default async function handler(request: Request, context: Context) {
         // `CDN-Cache-Control` rather than `Netlify-CDN-Cache-Control`: Netlify honours the
         // standard name, and so do other CDNs. The separate `Cache-Control` above is what the
         // *browser* is told, and it stays short because prices are user-visible.
-        'CDN-Cache-Control': styleFailed ? 'no-store' : 'public, s-maxage=3600, stale-while-revalidate=86400',
+        'CDN-Cache-Control': 'public, s-maxage=3600, stale-while-revalidate=86400',
         // Two tags: the specific page, plus one shared by every release page of this artist.
         // Purging is by exact tag with no wildcards on both platforms, and an artist editing
         // their catalogue needs all of their release pages gone at once — this is the only way

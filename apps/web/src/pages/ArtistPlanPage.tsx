@@ -86,6 +86,7 @@ export function ArtistPlanPage() {
 const FEATURES = [
   { name: 'Your own domain', detail: 'www.yourband.com, for your page and every release.' },
   { name: 'No Unstream branding', detail: 'Take our name off your domain.' },
+  { name: 'Your colors', detail: 'Pick the background and accent on your domain.' },
   { name: 'Tracked links', detail: 'See which links bring visits and store clicks.' },
   { name: 'Full analytics', detail: `All your history, not just the last ${FREE_ANALYTICS_DAYS} days.` },
 ];
@@ -223,6 +224,7 @@ function PlanUsage({ slug, token, fans: hasFans }: { slug: string; token: string
     ...(hasFans ? [{ label: 'Fan list', to: `/fans/${s}`, value: usage?.fans }] : []),
     { label: 'Tracked links', to: `/artist-edit/${s}/links`, value: usage?.links },
     { label: 'Custom domain', to: `/artist-edit/${s}/domain`, value: usage?.domain },
+    { label: 'Page colors', to: `/artist-edit/${s}`, value: 'For your own domain' },
     { label: 'Analytics', to: `/analytics/${s}`, value: 'All your history' },
   ];
 

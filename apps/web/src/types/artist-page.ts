@@ -1,4 +1,3 @@
-import type { PageStyle } from '../../../../api/shared/page-style';
 
 export interface ArtistPagePayload {
   artist: {
@@ -79,8 +78,6 @@ export interface ArtistPagePayload {
   tips?: { enabled: boolean; goals: TipGoal[] };
   /** Whether the artist's fan-list form shows (the later $5 plan only). Older cached responses omit it. */
   fanList?: boolean;
-  /** The artist's own accent color. Older cached responses omit it. */
-  style?: PageStyle | null;
 }
 
 export interface TipGoal {

@@ -49,7 +49,7 @@ describe('Manage Plan', () => {
     expect(document.body.textContent).not.toMatch(/fan list|sign-up/i);
     // Everything that differs from free, and nothing that doesn't.
     expect(screen.getAllByRole('listitem').map(li => li.firstElementChild!.textContent))
-      .toEqual(['Your own domain', 'No Unstream branding', 'Tracked links', 'Full analytics']);
+      .toEqual(['Your own domain', 'No Unstream branding', 'Your colors', 'Tracked links', 'Full analytics']);
 
     fireEvent.click(yearly);
     await waitFor(() => expect(mockFetch.mock.calls.some(c => c[1]?.method === 'POST')).toBe(true));
