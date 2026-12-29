@@ -1,11 +1,14 @@
 // API endpoint: /api/tracked-links — an artist's named tracked links (docs/specs/artist-plan-spec.md)
 //
 //   GET ?slug=                 the live links, with all-time visits and store clicks for each,
-//                              plus whether the artist is on the plan and the artist's name
-//   POST   { slug, label }     a new link (artist plan required; 50 live links at most)
+//                              plus whether the artist is on the plan, the artist's name, and the
+//                              releases a link can go to
+//   POST   { slug, label, releaseId? }
+//                              a new link, to the artist page or one of their releases (artist
+//                              plan required; 50 live links at most)
 //   DELETE { slug, id }        archive a link: it stops counting and leaves the list
 //
-// A tracked link is the artist page's own address with `?l=<code>`. Its counts are artist_analytics
+// A tracked link is the page's own address with `?l=<code>`. Its counts are artist_analytics
 // rows (`link:<code>`, `link_click:<code>`), written by /api/analytics/event, so no visitor is
 // stored anywhere. Reading and archiving stay open after the plan ends; only creating needs it.
 
@@ -31,6 +34,7 @@ interface LinkRow {
   code: string;
   label: string;
   created_at: string;
+  releases: { slug: string; title: string } | null;
 }
 
 async function handleRequest({ method, user, query, body }: SignedInRequest): Promise<EndpointResult> {
@@ -46,8 +50,12 @@ async function handleRequest({ method, user, query, body }: SignedInRequest): Pr
 
   try {
     if (method === 'GET') {
-      const [links, onPlan] = await Promise.all([readLinks(client, artistId, slug), hasArtistPlan(client, artistId)]);
-      return respond(200, { links, onPlan, artistName: owned.artistName });
+      const [links, releases, onPlan] = await Promise.all([
+        readLinks(client, artistId, slug),
+        readReleases(client, artistId),
+        hasArtistPlan(client, artistId),
+      ]);
+      return respond(200, { links, releases, onPlan, artistName: owned.artistName });
     }
     if (method === 'POST') return await createLink(client, artistId, slug, body);
     return await archiveLink(client, artistId, slug, body);
@@ -57,15 +65,27 @@ async function handleRequest({ method, user, query, body }: SignedInRequest): Pr
   }
 }
 
+/** What the "Goes to" menu offers: the releases that have a page, newest first. */
+async function readReleases(client: SupabaseClient, artistId: string) {
+  const { data, error } = await client
+    .from('releases')
+    .select('id, title')
+    .eq('artist_id', artistId)
+    .eq('is_hidden', false)
+    .order('release_date', { ascending: false, nullsFirst: false });
+  if (error) throw new Error(`releases read failed: ${error.message}`);
+  return ((data ?? []) as Array<{ id: string; title: string }>).map(({ id, title }) => ({ id, title }));
+}
+
 async function readLinks(client: SupabaseClient, artistId: string, slug: string) {
   const { data, error } = await client
     .from('tracked_links')
-    .select('id, code, label, created_at')
+    .select('id, code, label, created_at, releases(slug, title)')
     .eq('artist_id', artistId)
     .is('archived_at', null)
     .order('created_at', { ascending: false });
   if (error) throw new Error(`tracked_links read failed: ${error.message}`);
-  const links = (data ?? []) as LinkRow[];
+  const links = (data ?? []) as unknown as LinkRow[];
   if (links.length === 0) return [];
 
   // Every day's row for every link metric, summed here. Paged: a link a year old is 365 rows.
@@ -97,7 +117,8 @@ async function readLinks(client: SupabaseClient, artistId: string, slug: string)
     id: link.id,
     code: link.code,
     label: link.label,
-    url: `${page}?l=${link.code}`,
+    releaseTitle: link.releases?.title ?? null,
+    url: `${page}${link.releases ? `/${encodeURIComponent(link.releases.slug)}` : ''}?l=${link.code}`,
     createdAt: link.created_at,
     visits: visits.get(link.code) ?? 0,
     clicks: clicks.get(link.code) ?? 0,
@@ -109,7 +130,23 @@ async function createLink(client: SupabaseClient, artistId: string, slug: string
   if (!label || label.length > MAX_TRACKED_LINK_LABEL_LENGTH) {
     return respond(400, { error: `Name the link in up to ${MAX_TRACKED_LINK_LABEL_LENGTH} characters` });
   }
+  const releaseId = body.releaseId ?? null;
+  if (releaseId !== null && (typeof releaseId !== 'string' || !UUID_REGEX.test(releaseId))) {
+    return respond(400, { error: 'Pick a release from the list' });
+  }
   if (!(await hasArtistPlan(client, artistId))) return respond(402, { error: 'Tracked links come with the artist plan' });
+
+  if (releaseId) {
+    const { data: release, error: releaseError } = await client
+      .from('releases')
+      .select('id')
+      .eq('id', releaseId)
+      .eq('artist_id', artistId)
+      .eq('is_hidden', false)
+      .maybeSingle();
+    if (releaseError) throw new Error(`releases read failed: ${releaseError.message}`);
+    if (!release) return respond(400, { error: 'Pick a release from the list' });
+  }
 
   const { count, error: countError } = await client
     .from('tracked_links')
@@ -133,7 +170,7 @@ async function createLink(client: SupabaseClient, artistId: string, slug: string
   let code = base;
   for (let n = 2; used.has(code); n++) code = `${base}-${n}`;
 
-  const { error } = await client.from('tracked_links').insert({ artist_id: artistId, code, label });
+  const { error } = await client.from('tracked_links').insert({ artist_id: artistId, code, label, release_id: releaseId });
   if (error) {
     // Two creates at once can pick the same code; the unique index refuses the second.
     if (error.code === '23505') return respond(409, { error: 'That link was just made. Try again' });

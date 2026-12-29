@@ -65,8 +65,9 @@ export function linkSectionForCategory(category: string | undefined): PageSectio
  * Duplicates and unknown keys are dropped; every DEFAULT_SECTION_ORDER key the list omitted is
  * put back, so an edit-page bug can never hide a section the artist has content for — an order
  * edit can only rearrange. They go at the end in default order, except `official`, which goes
- * directly after marketplaces: that is where a page saved before it could be moved shows it. Empty/absent/invalid input → null, which
- * every renderer reads as "no custom order saved".
+ * directly after marketplaces: that is where a page saved before it could be moved shows it.
+ * Input that is not a list → null, which every renderer reads as
+ * "no custom order saved".
  */
 export function normalizeSectionOrder(input: unknown): PageSectionKey[] | null {
   if (!Array.isArray(input)) return null;

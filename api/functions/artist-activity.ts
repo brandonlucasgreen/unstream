@@ -25,7 +25,7 @@ export interface AnalyticsRow {
  *   search appearances are the two added together. Older extension and Mac versions still send
  *   `search` for these, so the split only counts from the releases that send `streaming`.
  * - `view`: the artist's page was viewed.
- * - `click:<platform>`: a fan followed one of the artist's links.
+ * - `click:<platform>`: a fan followed one of the artist's links, or a store button on a release page.
  * - `release_view:<release id>`: one of the artist's release pages was viewed.
  */
 export const STREAMING_METRIC = 'streaming';

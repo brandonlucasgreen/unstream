@@ -11,8 +11,9 @@
 // (see docs/postmortems/UNS-100-bifurcation-retro.md). Nothing on this page hydrates or re-renders
 // client-side. Its only scripts are an inline image-error fallback, the header's signed-in
 // check (api/shared/site-chrome.ts), which picks between two server-rendered headers and renders
-// nothing itself, and the view count for the artist's Analytics page
-// (api/shared/release-view-beacon.ts), which renders nothing at all.
+// nothing itself, the view and store-click counts for the artist's Analytics page
+// (api/shared/release-view-beacon.ts) and the tracked-link counts (api/shared/tracked-link-beacon.ts),
+// which render nothing at all.
 //
 // **Route precedence.** netlify.toml declares this *before* `/a/*`, because `/a/*` also matches
 // `/a/artist/release` and artist-page-static would otherwise answer first. The regex here
@@ -26,6 +27,7 @@ import { isBandcampFriday } from "../shared/bandcamp-friday.ts";
 import { platformLogoSvg } from "../shared/platform-logos.ts";
 import { SITE_CHROME_CSS, siteFooterHtml, siteHeaderHtml } from "../shared/site-chrome.ts";
 import { releaseViewBeaconHtml } from "../shared/release-view-beacon.ts";
+import { trackedLinkBeaconHtml } from "../shared/tracked-link-beacon.ts";
 import { GUESSED_SLUG_CANDIDATE_LIMIT, nameGuessPattern, pickArtistForGuessedSlug } from "../shared/guessed-slug.ts";
 import {
   AVAILABILITY_LABELS,
@@ -285,7 +287,7 @@ export default async function handler(request: Request, context: Context) {
         return new Response(null, {
           status: 301,
           headers: {
-            Location: `/a/${encodeURIComponent(canonical)}/${encodeURIComponent(releaseSlug)}`,
+            Location: `/a/${encodeURIComponent(canonical)}/${encodeURIComponent(releaseSlug)}${url.search}`,
             'Cache-Control': 'public, max-age=3600',
           },
         });
@@ -318,8 +320,9 @@ export default async function handler(request: Request, context: Context) {
         // hand it to the SPA, which has no route for a two-segment /a/ path and renders a
         // blank page. Send them somewhere useful instead. 302 rather than 301 because a
         // suppressed release can come back, and this deliberately doesn't distinguish
-        // "hidden" from "never existed".
-        return Response.redirect(`${url.origin}/a/${encodeURIComponent(artistSlug)}`, 302);
+        // "hidden" from "never existed". The query goes along, here and in the redirect above,
+        // so a tracked link (`?l=`) still counts where it lands.
+        return Response.redirect(`${url.origin}/a/${encodeURIComponent(artistSlug)}${url.search}`, 302);
       }
       release = releaseData;
     } catch {
@@ -420,7 +423,7 @@ export default async function handler(request: Request, context: Context) {
           ${isBCFriday ? '<span style="font-size:12px;font-weight:700;color:#1da0c3;animation:bc-pulse 2s ease-in-out infinite">Bandcamp Friday!</span>' : ''}
         </div>
         ${offersHtml}${pendingHtml}
-        <a class="buy" href="${escapeHtml(source.url)}" target="_blank" rel="noopener noreferrer">Buy on ${escapeHtml(name)} &rarr;</a>
+        <a class="buy" data-platform="${escapeHtml(source.platform)}" href="${escapeHtml(source.url)}" target="_blank" rel="noopener noreferrer">Buy on ${escapeHtml(name)} &rarr;</a>
       </div>`;
     }).join('');
 
@@ -503,6 +506,7 @@ export default async function handler(request: Request, context: Context) {
 
   ${siteFooterHtml()}
   ${releaseViewBeaconHtml(artistSlug, release.id)}
+  ${trackedLinkBeaconHtml(artistSlug)}
 </body>
 </html>`;
 

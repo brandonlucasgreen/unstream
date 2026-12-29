@@ -12,10 +12,11 @@ import {
   getTrackedLinks,
   planErrorText,
   type TrackedLink,
+  type TrackedLinksState,
 } from '../services/artistPlan';
 
 // /artist-edit/:slug/links — tracked links, a tab of Edit Page (Brandon, 2026-12-06), since each
-// one is the page's own address with a name on it. Making a link needs the artist plan; links made
+// one is the page's own address, or a release page's, with a name on it. Making a link needs the artist plan; links made
 // before the plan ended can still be read, copied and archived (docs/specs/artist-plan-spec.md).
 
 export function TrackedLinksPage() {
@@ -26,6 +27,9 @@ export function TrackedLinksPage() {
   const [onPlan, setOnPlan] = useState(false);
   const [links, setLinks] = useState<TrackedLink[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [releases, setReleases] = useState<TrackedLinksState['releases']>([]);
+  // '' is the artist page. Kept after making a link: the next one is often for the same release.
+  const [releaseId, setReleaseId] = useState('');
   const [label, setLabel] = useState('');
   const [saving, setSaving] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
@@ -46,6 +50,7 @@ export function TrackedLinksPage() {
         setArtistName(state.artistName);
         setOnPlan(state.onPlan);
         setLinks(state.links);
+        setReleases(state.releases);
       })
       .catch(err => {
         if (cancelled) return;
@@ -67,7 +72,7 @@ export function TrackedLinksPage() {
     setSaving(true);
     setError(null);
     try {
-      setLinks(await createTrackedLink(token, slug, label.trim()));
+      setLinks(await createTrackedLink(token, slug, label.trim(), releaseId || null));
       setLabel('');
     } catch (err) {
       setError(planErrorText(err, "Couldn't make that link."));
@@ -100,10 +105,21 @@ export function TrackedLinksPage() {
       {onPlan ? (
         <>
           <p className="text-sm text-text-secondary">
-            Your page's address with a name on it, one per place you share it. Each counts visits and store clicks.
+            Name a link for each place you share your page or a release. Each counts visits and store clicks.
             No cookies, and no one is followed around.
           </p>
           <form onSubmit={create} className="space-y-3">
+            {releases.length > 0 && (
+              <div>
+                <label htmlFor="link-target" className="text-sm font-medium text-text-primary mb-1 block">Goes to</label>
+                <select id="link-target" className="field" value={releaseId} onChange={e => setReleaseId(e.target.value)}>
+                  <option value="">Your artist page</option>
+                  <optgroup label="Releases">
+                    {releases.map(r => <option key={r.id} value={r.id}>{r.title}</option>)}
+                  </optgroup>
+                </select>
+              </div>
+            )}
             <div>
               <label htmlFor="link-label" className="text-sm font-medium text-text-primary mb-1 block">Name</label>
               <input
@@ -122,7 +138,7 @@ export function TrackedLinksPage() {
         </>
       ) : (
         <PlanRequired slug={slug}>
-          With the artist plan, you can make named links to your page, one per place you share it, and see what each brings in.
+          With the artist plan, you can make named links to your page and releases, one per place you share them, and see what each brings in.
         </PlanRequired>
       )}
       {links.length > 0 && (
@@ -133,6 +149,7 @@ export function TrackedLinksPage() {
                 <span className="font-medium text-text-primary truncate">{link.label}</span>
                 <span className="text-text-muted shrink-0">{link.visits} visits · {link.clicks} clicks</span>
               </div>
+              {link.releaseTitle && <p className="text-xs text-text-muted">Goes to {link.releaseTitle}</p>}
               <div className="flex flex-wrap items-center gap-2">
                 <code className="text-xs text-text-secondary break-all">{link.url}</code>
                 <button type="button" className="btn btn-secondary btn-sm" onClick={() => copy(link)}>
