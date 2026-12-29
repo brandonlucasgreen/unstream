@@ -56,7 +56,7 @@ beforeEach(() => {
   sent = [];
   answers = {
     'GET /api/me/settings': () => json(200, settings),
-    'GET /api/me/account': () => json(200, { artists: [], plans: [], pending: false }),
+    'GET /api/me/account': () => json(200, { artists: [], plans: [], pending: false, heldUntil: null }),
   };
   vi.stubGlobal('fetch', vi.fn(async (path: string, init: RequestInit = {}) => {
     const call = `${init.method ?? 'GET'} ${path}`;
@@ -110,6 +110,12 @@ describe('asking for the link', () => {
   });
 });
 
+/** Type the word, then press the button. */
+async function confirmDeletion() {
+  fireEvent.change(await screen.findByLabelText('Type "delete" to confirm'), { target: { value: 'Delete' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Delete my account' }));
+}
+
 describe('opening the link', () => {
   const link = `/settings?delete_account=${TOKEN}`;
 
@@ -118,6 +124,24 @@ describe('opening the link', () => {
     expect(await screen.findByRole('button', { name: 'Delete my account' })).toBeTruthy();
     await waitFor(() => expect(where()).toBe('/settings'));
     expect(calls().every(c => c.startsWith('GET '))).toBe(true);
+  });
+
+  it('needs the word "delete" typed before the button works', async () => {
+    open(link);
+    const button = await screen.findByRole('button', { name: 'Delete my account' }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText('Type "delete" to confirm'), { target: { value: 'delet' } });
+    expect(button.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText('Type "delete" to confirm'), { target: { value: 'delete' } });
+    expect(button.disabled).toBe(false);
+  });
+
+  it('offers no button while a recent email change rules it out', async () => {
+    answers['GET /api/me/account'] = () => json(200, { artists: [], plans: [], pending: false, heldUntil: '2027-01-05T12:00:00Z' });
+    open(link);
+    expect((await section()).textContent).toBeTruthy();
+    expect(await screen.findByText('January 5, 2027')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /delete/i })).toBeNull();
   });
 
   it('carries the link through sign-in', () => {
@@ -131,9 +155,9 @@ describe('opening the link', () => {
     answers['POST /api/me/account/confirm'] = () => json(200, { deleted: true });
     auth.signOut.mockImplementation(async () => { auth.session = null; });
     open(link);
-    fireEvent.click(await screen.findByRole('button', { name: 'Delete my account' }));
+    await confirmDeletion();
     expect(await screen.findByRole('heading', { name: 'Your account is deleted' })).toBeTruthy();
-    expect(sent.at(-1)).toEqual({ call: 'POST /api/me/account/confirm', body: { token: TOKEN } });
+    expect(sent.at(-1)).toEqual({ call: 'POST /api/me/account/confirm', body: { token: TOKEN, confirm: 'delete' } });
     expect(auth.signOut).toHaveBeenCalledTimes(1);
     expect(where()).toBe('/account-deleted');
   });
@@ -141,7 +165,7 @@ describe('opening the link', () => {
   it('keeps the button after a failure that can be tried again', async () => {
     answers['POST /api/me/account/confirm'] = () => json(500, { error: "We couldn't cancel your artist plan." });
     open(link);
-    fireEvent.click(await screen.findByRole('button', { name: 'Delete my account' }));
+    await confirmDeletion();
     expect((await screen.findByRole('alert')).textContent).toContain("couldn't cancel your artist plan");
     expect(screen.getByRole('button', { name: 'Delete my account' })).toBeTruthy();
     expect(auth.signOut).not.toHaveBeenCalled();
@@ -150,7 +174,7 @@ describe('opening the link', () => {
   it('goes back to the first step when the link is spent', async () => {
     answers['POST /api/me/account/confirm'] = () => json(410, { error: 'That link has expired.' });
     open(link);
-    fireEvent.click(await screen.findByRole('button', { name: 'Delete my account' }));
+    await confirmDeletion();
     expect((await screen.findByRole('alert')).textContent).toContain('expired');
     expect(screen.getByRole('button', { name: 'Delete account' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Delete my account' })).toBeNull();

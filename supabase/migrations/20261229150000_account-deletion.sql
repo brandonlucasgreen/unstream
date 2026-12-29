@@ -1,7 +1,9 @@
 -- Self-serve account deletion (docs/specs/account-deletion-spec.md).
 --
 -- 1. account_deletion_requests: the pending request behind the emailed link.
--- 2. Three existing tables whose user column didn't do the right thing when its user is deleted.
+-- 2. account_email_changes: when an account last changed address, so a stolen session can't move the
+--    account to its own mailbox and then confirm a deletion from it.
+-- 3. Three existing tables whose user column didn't do the right thing when its user is deleted.
 --
 -- Deleting the auth user is the last step of a deletion, and most tables follow from it by foreign
 -- key. account-deletion-schema.test.ts replays every migration and fails if a public table holds a
@@ -31,7 +33,49 @@ COMMENT ON TABLE public.account_deletion_requests IS
   'Pending account deletions, confirmed by an emailed link. token_hash is SHA-256; the token is never stored. Server-only: RLS is enabled with no policies on purpose.';
 
 -- ---------------------------------------------------------------------------------------------
--- 2a. promote_assets: a file still waited for by a post in Buffer outlives its uploader.
+-- 2. When an account last changed its email address. A deletion is refused for a while after
+--    (emailChangeHold in api/functions/account-deletion.ts).
+--
+-- Written by a trigger rather than by /api/me/email/confirm, because that endpoint isn't the only
+-- way: anyone holding a session can ask Supabase Auth to change the address directly.
+-- ---------------------------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS public.account_email_changes (
+  user_id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+  changed_at timestamptz NOT NULL DEFAULT now()
+);
+
+ALTER TABLE public.account_email_changes ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.account_email_changes FROM PUBLIC, anon, authenticated;
+
+COMMENT ON TABLE public.account_email_changes IS
+  'When each account last changed its email address, written by a trigger on auth.users. No row means never (since 2026-12-29). Server-only: RLS is enabled with no policies on purpose.';
+
+-- SECURITY DEFINER: the auth server's own role makes the change, and it has no rights here.
+CREATE OR REPLACE FUNCTION public.record_account_email_change()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+BEGIN
+  INSERT INTO public.account_email_changes (user_id, changed_at)
+  VALUES (NEW.id, now())
+  ON CONFLICT (user_id) DO UPDATE SET changed_at = EXCLUDED.changed_at;
+  RETURN NULL;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.record_account_email_change() FROM PUBLIC, anon, authenticated;
+
+DROP TRIGGER IF EXISTS record_account_email_change ON auth.users;
+CREATE TRIGGER record_account_email_change
+  AFTER UPDATE OF email ON auth.users
+  FOR EACH ROW
+  WHEN (OLD.email IS DISTINCT FROM NEW.email)
+  EXECUTE FUNCTION public.record_account_email_change();
+
+-- ---------------------------------------------------------------------------------------------
+-- 3a. promote_assets: a file still waited for by a post in Buffer outlives its uploader.
 --
 -- Buffer fetches a post's image on the day it publishes. The rows that say so (the autopost and
 -- campaign posts) go with the artist's claim, so the date is written on the upload instead, and
@@ -49,10 +93,10 @@ ALTER TABLE public.promote_assets
   FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE SET NULL;
 
 -- ---------------------------------------------------------------------------------------------
--- 2b. tip_checkouts.fan_user_id had no foreign key, so a deleted fan's id stayed on it, and the
+-- 3b. tip_checkouts.fan_user_id had no foreign key, so a deleted fan's id stayed on it, and the
 --     tip webhook would then fail to record a payment naming someone who no longer exists.
 --     Like tip_payments: the tip stays, without the person.
--- 2c. verification_requests.user_id: 20260411000000 declares this key, but the table already
+-- 3c. verification_requests.user_id: 20260411000000 declares this key, but the table already
 --     existed by then (baseline), so it was never created. A claim's evidence goes with the account.
 --
 -- Both NOT VALID: new rows and deletions are held to the key from now on, while an old row naming

@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   captureException: vi.fn(),
   incr: vi.fn(),
   expire: vi.fn(),
+  decr: vi.fn(),
 }));
 
 vi.mock('../db', async importOriginal => ({ ...(await importOriginal<typeof import('../db')>()), getClient: () => mocks.client }));
@@ -25,7 +26,7 @@ vi.mock('../middleware', async importOriginal => ({
   authenticateBearer: async () => mocks.user,
 }));
 vi.mock('../ratelimit', () => ({ checkRateLimit: async () => ({ limited: false }), getClientIp: () => '127.0.0.1' }));
-vi.mock('../redis', () => ({ getRedis: () => ({ incr: mocks.incr, expire: mocks.expire }), reportRedisFailure: vi.fn() }));
+vi.mock('../redis', () => ({ getRedis: () => ({ incr: mocks.incr, expire: mocks.expire, decr: mocks.decr }), reportRedisFailure: vi.fn() }));
 vi.mock('../cache', () => ({ cacheDeleteByArtist: vi.fn(async () => {}), cacheDelete: vi.fn(async () => true) }));
 vi.mock('../purge-cache', () => ({
   purgeCacheTags: vi.fn(async (tags: string[]) => { mocks.purged.push(...tags); }),
@@ -141,8 +142,8 @@ const call = async (method: 'GET' | 'POST' | 'DELETE', body?: unknown) => {
   const res = await answered(accountHandler(event(method, body)));
   return { status: res.statusCode, body: JSON.parse(res.body) };
 };
-const confirm = async (token: string) => {
-  const res = await answered(confirmHandler(event('POST', { token })));
+const confirm = async (token: string, word: unknown = 'delete') => {
+  const res = await answered(confirmHandler(event('POST', { token, confirm: word })));
   return { status: res.statusCode, body: JSON.parse(res.body) };
 };
 /** Ask for the link and read the token out of the email, as the person does. */
@@ -170,6 +171,7 @@ beforeEach(async () => {
   mocks.sendEmail.mockReset().mockResolvedValue({ ok: true });
   mocks.captureException.mockReset();
   mocks.incr.mockReset().mockResolvedValue(1);
+  mocks.decr.mockReset().mockResolvedValue(0);
   mocks.expire.mockReset().mockResolvedValue(1);
   Object.assign(outside, { subscriptions: {}, openCheckouts: {}, hostnames: new Set(), calls: [], failOn: null });
   vi.stubGlobal('fetch', vi.fn(fakeFetch));
@@ -228,6 +230,8 @@ describe('asking for a deletion', () => {
     mocks.sendEmail.mockResolvedValue({ ok: false });
     expect((await call('POST', { email: EMAIL })).status).toBe(502);
     expect(await count('account_deletion_requests')).toBe(0);
+    // Nor does it use up one of the day's requests.
+    expect(mocks.decr).toHaveBeenCalledWith(`account-deletion:${FAN}`);
   });
 
   it('names the artists and the paid plans it would take', async () => {
@@ -238,6 +242,7 @@ describe('asking for a deletion', () => {
       artists: [{ name: 'Free Band', slug: 'free-band' }, { name: 'Paid Band', slug: 'paid-band' }],
       plans: ['Paid Band'],
       pending: false,
+      heldUntil: null,
     });
   });
 });
@@ -286,7 +291,71 @@ describe('the link', () => {
   });
 });
 
+// Someone with a stolen session could move the account to their own mailbox, then confirm from it.
+describe('after the email address changes', () => {
+  // As the auth server does it, whoever asked: our endpoint, or a session talking to Supabase.
+  const changeEmail = (email: string) => db.query('UPDATE auth.users SET email = $1 WHERE id = $2', [email, FAN]);
+
+  it('no link is sent for a week, and Settings says until when', async () => {
+    await changeEmail('thief@example.com');
+    mocks.user = { userId: FAN, email: 'thief@example.com' };
+    const asked = await call('POST', { email: 'thief@example.com' });
+    expect(asked.status).toBe(403);
+    expect(asked.body.error).toContain('support@unstream.stream');
+    expect(mocks.sendEmail).not.toHaveBeenCalled();
+    const days = (new Date((await call('GET')).body.heldUntil).getTime() - Date.now()) / 86_400_000;
+    expect(days).toBeGreaterThan(6.9);
+    expect(days).toBeLessThanOrEqual(7);
+
+    await db.exec("UPDATE account_email_changes SET changed_at = now() - interval '8 days'");
+    expect((await call('GET')).body.heldUntil).toBeNull();
+    expect((await confirm(await requestToken())).status).toBe(200);
+  });
+
+  it('a link already sent stops working, even if the address is changed back', async () => {
+    const token = await requestToken();
+    await changeEmail('thief@example.com');
+    await changeEmail(EMAIL);
+    expect((await confirm(token)).status).toBe(403);
+    expect(await userExists()).toBe(true);
+  });
+
+  it('nothing is deleted when the last change could not be read', async () => {
+    const token = await requestToken();
+    await db.exec('ALTER TABLE account_email_changes RENAME TO unreadable');
+    try {
+      expect((await confirm(token)).status).toBe(500);
+    } finally {
+      await db.exec('ALTER TABLE unreadable RENAME TO account_email_changes');
+    }
+    expect(await userExists()).toBe(true);
+  });
+
+  it('other changes to the user start no wait', async () => {
+    await db.query('UPDATE auth.users SET last_sign_in_at = now(), email = email WHERE id = $1', [FAN]);
+    expect(await count('account_email_changes')).toBe(0);
+  });
+});
+
 describe('deleting the account', () => {
+  it('takes the word "delete" as well as the link', async () => {
+    const token = await requestToken();
+    for (const word of [undefined, '', 'yes', true]) {
+      const res = await answered(confirmHandler(event('POST', { token, confirm: word })));
+      expect(res.statusCode).toBe(422);
+    }
+    expect(await userExists()).toBe(true);
+    expect((await confirm(token, ' Delete ')).status).toBe(200);
+  });
+
+  it('says it worked even when the goodbye email fails', async () => {
+    const token = await requestToken();
+    mocks.sendEmail.mockRejectedValue(new Error('connection dropped'));
+    expect((await confirm(token)).status).toBe(200);
+    expect(await userExists()).toBe(false);
+    expect(mocks.captureException).toHaveBeenCalled();
+  });
+
   it('works for a fan with no artists, and leaves nothing of theirs', async () => {
     const artist = await claimArtist('Someone Else', { userId: OTHER });
     await insert('usernames', { user_id: FAN, username: 'fan' });

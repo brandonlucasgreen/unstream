@@ -1,4 +1,4 @@
-// API endpoint: POST /api/me/account/confirm — { token }: delete the signed-in account for good
+// API endpoint: POST /api/me/account/confirm — { token, confirm: 'delete' }: delete the signed-in account for good
 // (docs/specs/account-deletion-spec.md).
 //
 // Called by the "Delete my account" button on /settings, which the emailed link opens. Opening the
@@ -9,7 +9,9 @@
 
 import { timingSafeEqual } from 'crypto';
 import { Sentry, withSentry } from '../lib/sentry';
-import { deleteAccount, DeletionError, SUPPORT_ADDRESS, type DeletionStep } from './account-deletion';
+import {
+  deleteAccount, DeletionError, EMAIL_CHANGE_REFUSED, emailChangeHold, SUPPORT_ADDRESS, type DeletionStep,
+} from './account-deletion';
 import { isAdminAccount } from './artist-plan-db';
 import { getClient } from './db';
 import { endpoint, type EndpointResult, type SignedInRequest } from './http/endpoint';
@@ -42,6 +44,11 @@ async function handleRequest({ user, body }: SignedInRequest): Promise<EndpointR
   const token = typeof body.token === 'string' ? body.token.trim().toLowerCase() : '';
   if (!TOKEN_PATTERN.test(token)) return json(400, { error: `That link is incomplete. ${START_AGAIN}` });
 
+  // The word the person types beside the button. Asked for here too, so no other caller can skip it.
+  if (typeof body.confirm !== 'string' || body.confirm.trim().toLowerCase() !== 'delete') {
+    return json(422, { error: 'Type "delete" to confirm.' });
+  }
+
   const client = getClient();
   if (!client) return json(500, { error: 'Database not configured' });
 
@@ -68,6 +75,9 @@ async function handleRequest({ user, body }: SignedInRequest): Promise<EndpointR
   if (!matches || pending.email !== user.email.toLowerCase()) {
     return json(403, { error: `That link isn't valid for this account. Use the link in the newest email. ${START_AGAIN}` });
   }
+
+  // Again here, and not only when the link was asked for.
+  if (await emailChangeHold(client, user.userId)) return json(403, { error: EMAIL_CHANGE_REFUSED });
 
   try {
     await deleteAccount(client, user);

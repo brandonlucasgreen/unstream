@@ -10,7 +10,7 @@
 import { randomBytes } from 'crypto';
 import { withSentry } from '../lib/sentry';
 import { sendTransactionalEmail } from '../lib/resend';
-import { deletionSummary, SUPPORT_ADDRESS } from './account-deletion';
+import { deletionSummary, EMAIL_CHANGE_REFUSED, emailChangeHold, SUPPORT_ADDRESS } from './account-deletion';
 import { isAdminAccount } from './artist-plan-db';
 import { getClient } from './db';
 import { endpoint, type EndpointResult, type SignedInRequest } from './http/endpoint';
@@ -30,12 +30,14 @@ export function deletionLink(token: string): string {
   return `${SITE}/settings?delete_account=${token}`;
 }
 
+const capKey = (userId: string) => `account-deletion:${userId}`;
+
 /** Fails open, like the rate limiter in front of it. */
 async function overDailyCap(userId: string): Promise<boolean> {
   const redis = getRedis();
   if (!redis) return false;
   try {
-    const key = `account-deletion:${userId}`;
+    const key = capKey(userId);
     const count = await redis.incr(key);
     // Every time, not only on the first: if that one call failed, the count would never run out. NX
     // leaves an end that is already set where it is.
@@ -44,6 +46,15 @@ async function overDailyCap(userId: string): Promise<boolean> {
   } catch (error) {
     reportRedisFailure('me-account daily cap', error);
     return false;
+  }
+}
+
+/** A request whose email never went out doesn't count, or an outage would use up someone's day. */
+async function giveBackRequest(userId: string): Promise<void> {
+  try {
+    await getRedis()?.decr(capKey(userId));
+  } catch (error) {
+    reportRedisFailure('me-account daily cap', error);
   }
 }
 
@@ -57,13 +68,19 @@ async function handleRequest({ method, user, body }: SignedInRequest): Promise<E
   const requests = () => client.from('account_deletion_requests');
 
   if (method === 'GET') {
-    const [summary, pending] = await Promise.all([
+    const [summary, pending, heldUntil] = await Promise.all([
       deletionSummary(client, user.userId),
       requests().select('expires_at').eq('user_id', user.userId).maybeSingle(),
+      emailChangeHold(client, user.userId),
     ]);
     if (pending.error) throw new Error(`account_deletion_requests read failed: ${pending.error.message}`);
     const expiresAt = (pending.data as { expires_at: string } | null)?.expires_at;
-    return json(200, { ...summary, pending: !!expiresAt && new Date(expiresAt) > new Date() });
+    return json(200, {
+      ...summary,
+      pending: !!expiresAt && new Date(expiresAt) > new Date(),
+      // Set while a recent email change rules a deletion out.
+      heldUntil: heldUntil?.toISOString() ?? null,
+    });
   }
 
   if (method === 'DELETE') {
@@ -78,6 +95,8 @@ async function handleRequest({ method, user, body }: SignedInRequest): Promise<E
   if (!user.email || typed !== user.email.toLowerCase()) {
     return json(400, { error: "That isn't this account's email address. Check it and try again." });
   }
+
+  if (await emailChangeHold(client, user.userId)) return json(403, { error: EMAIL_CHANGE_REFUSED });
 
   if (await overDailyCap(user.userId)) {
     return json(429, { error: "You've asked for this several times today. Use the newest email, or try again tomorrow." });
@@ -122,6 +141,7 @@ async function handleRequest({ method, user, body }: SignedInRequest): Promise<E
   // No email, no pending request: otherwise Settings would say to check an inbox nothing went to.
   if (!sent.ok) {
     await requests().delete().eq('user_id', user.userId);
+    await giveBackRequest(user.userId);
     return json(502, { error: "We couldn't send the confirmation email. Please try again in a moment." });
   }
   return json(202, { pending: true });

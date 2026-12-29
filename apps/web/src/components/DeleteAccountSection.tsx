@@ -20,6 +20,8 @@ interface DeletionSummary {
   /** Names of the artists whose paid plan would be cancelled. */
   plans: string[];
   pending: boolean;
+  /** Set while a recent email change rules a deletion out. */
+  heldUntil: string | null;
 }
 
 /** Answers that mean this link will never work; anything else is worth trying again. */
@@ -29,7 +31,7 @@ const listNames = new Intl.ListFormat('en', { type: 'conjunction' });
 
 /**
  * The danger zone at the bottom of /settings (docs/specs/account-deletion-spec.md): ask for a link,
- * open it from the email, press one last button. Only that button deletes anything, never the page
+ * open it from the email, type "delete", press one last button. Only that button deletes anything, never the page
  * load the link causes, because mail scanners open links.
  *
  * It loads its own data and still works without it, so an account whose settings won't load can be
@@ -40,6 +42,7 @@ export function DeleteAccountSection({ accessToken, email, token, onTokenDone, o
   const [pending, setPending] = useState(false);
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState('');
+  const [word, setWord] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const sectionRef = useRef<HTMLElement>(null);
@@ -115,15 +118,18 @@ export function DeleteAccountSection({ accessToken, email, token, onTokenDone, o
     onTokenDone();
   }
 
-  async function deleteAccount() {
+  async function deleteAccount(event: React.FormEvent) {
+    event.preventDefault();
     const deleted = await send('/api/me/account/confirm', {
       method: 'POST',
-      body: { token },
+      body: { token, confirm: word.trim().toLowerCase() },
       failureMessage: "We couldn't delete your account. Please try again in a few minutes.",
     });
     if (deleted) onDeleted();
   }
 
+  const wordMatches = word.trim().toLowerCase() === 'delete';
+  const heldUntil = summary?.heldUntil ?? null;
   const emailMatches = typed.trim().toLowerCase() === email.toLowerCase() && email !== '';
 
   return (
@@ -142,20 +148,42 @@ export function DeleteAccountSection({ accessToken, email, token, onTokenDone, o
 
       {error && <p role="alert" className="notice notice-error">{error}</p>}
 
-      {confirming ? (
-        <div className="space-y-3">
+      {heldUntil ? (
+        <p className="notice notice-info">
+          This account's email address changed recently, so it can't be deleted until{' '}
+          <strong>{new Date(heldUntil).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}</strong>.
+          This protects you if someone else got into your account. If you can't wait, email{' '}
+          <a href="mailto:support@unstream.stream" className="text-link hover:underline">support@unstream.stream</a>.
+        </p>
+      ) : confirming ? (
+        <form onSubmit={deleteAccount} className="space-y-3">
           <p className="text-sm text-text-primary">
             This deletes the account for <strong className="break-words">{email}</strong> right away. It can't be undone.
           </p>
+          <div>
+            <label htmlFor="delete-account-word" className="text-sm font-medium text-text-primary mb-1 block">
+              Type "delete" to confirm
+            </label>
+            <input
+              id="delete-account-word"
+              type="text"
+              value={word}
+              onChange={e => setWord(e.target.value)}
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              className="field"
+            />
+          </div>
           <div className="flex flex-wrap items-center gap-3">
-            <button type="button" onClick={deleteAccount} disabled={busy} className="btn btn-danger min-h-11">
+            <button type="submit" disabled={busy || !wordMatches} className="btn btn-danger min-h-11">
               {busy ? 'Working…' : 'Delete my account'}
             </button>
             <button type="button" onClick={cancelRequest} disabled={busy} className="btn btn-secondary min-h-11">
               Keep my account
             </button>
           </div>
-        </div>
+        </form>
       ) : pending ? (
         <div className="space-y-3">
           <p role="status" className="notice notice-info">

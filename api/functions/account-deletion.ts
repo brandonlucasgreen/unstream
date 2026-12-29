@@ -12,6 +12,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { sendTransactionalEmail } from '../lib/resend';
+import { Sentry } from '../lib/sentry';
 import { isArtistPlanActiveStatus } from '../shared/artist-plan';
 import type { ArtistPlanRow } from './artist-plan-db';
 import { purgeCacheTags } from './purge-cache';
@@ -19,6 +20,30 @@ import { clearClaims, disconnectServices, ReleaseError, type ClaimedArtist, type
 import { isLiveMode } from './stripe';
 
 export const SUPPORT_ADDRESS = 'support@unstream.stream';
+
+/** How long after an email change the account can't be deleted. */
+const EMAIL_CHANGE_HOLD_DAYS = 7;
+
+/**
+ * Until when this account can't be deleted because its email address just changed, or null.
+ *
+ * The emailed link only proves something about the mailbox, and someone with a stolen session can
+ * move the account to a mailbox of their own first. The old address is told when that happens; the
+ * hold gives its owner time to answer. Someone in a hurry can write to support. Throws on a failed
+ * read: not knowing must never let a deletion through.
+ */
+export async function emailChangeHold(client: SupabaseClient, userId: string): Promise<Date | null> {
+  const { data, error } = await client
+    .from('account_email_changes').select('changed_at').eq('user_id', userId).maybeSingle();
+  if (error) throw new Error(`account_email_changes read failed: ${error.message}`);
+  if (!data) return null;
+  const until = new Date(new Date((data as { changed_at: string }).changed_at).getTime() + EMAIL_CHANGE_HOLD_DAYS * 86_400_000);
+  return until > new Date() ? until : null;
+}
+
+export const EMAIL_CHANGE_REFUSED =
+  `This account's email address changed in the last ${EMAIL_CHANGE_HOLD_DAYS} days, so it can't be deleted yet. ` +
+  `This protects you if someone else got into your account. If you can't wait, email ${SUPPORT_ADDRESS}.`;
 
 export type DeletionStep = ReleaseStep | 'read' | 'records' | 'user';
 
@@ -104,7 +129,12 @@ export async function deleteAccount(client: SupabaseClient, user: { userId: stri
   // Only now that the list behind it is gone, or the next visitor would put the old page back.
   if (handle) await purgeCacheTags([`user-share-${handle}`], 'AccountDeletion');
 
-  await sendGoodbye(user.email);
+  // The account is gone, so nothing past this point may report a failed deletion.
+  try {
+    await sendGoodbye(user.email);
+  } catch (error) {
+    Sentry.captureException(error, { tags: { subsystem: 'account-deletion', step: 'goodbye' } });
+  }
 }
 
 /** Rows that name the account but aren't tied to it by a foreign key. */
