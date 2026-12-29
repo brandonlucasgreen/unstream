@@ -138,6 +138,11 @@ export function PrivacyPolicyPage() {
                   For artists: your claimed profile — bio, photo, links, featured release — and
                   anything you wrote in a manual verification request.
                 </li>
+                <li>
+                  For artists who connect Buffer: the access it gives us, encrypted, and which
+                  organization and channels you chose. If you remove Unstream in Buffer, that
+                  access stops working and we delete it the next time we try to use it.
+                </li>
                 <li>For API users: your email, a label for each key, and a hash of the key itself.</li>
               </ul>
             </Section>
@@ -273,6 +278,7 @@ export function PrivacyPolicyPage() {
                 <li><strong>GoatCounter</strong> — cookie-free website analytics.</li>
                 <li><strong>Sentry</strong> — error reports, configured not to send IP addresses, cookies or request headers, and with the query string stripped from the page address.</li>
                 <li><strong>Buttondown</strong> — Brandon's newsletter, [lightbulbs on], which carries Unstream's updates. Only if you subscribe, through a signup form, the checkbox when you claim a profile, or the one-time invitation in your account settings.</li>
+                <li><strong>Buffer</strong> — posts to an artist's social channels. Only if you're an artist and connect your Buffer account. We send it the posts you set up, and read your list of channels and the status of posts on the ones you chose.</li>
                 <li><strong>Ko-fi</strong> and <strong>Apple</strong> — support and in-app purchases. We never see your payment details.</li>
                 <li><strong>Stripe</strong> — tips to artists. You pay the artist through their own Stripe account; Stripe handles your card details and we never see them. We keep a record that a tip happened, its amount and, if you were signed in or saved the tip to your account afterwards, your account. Stripe asks for your email address at checkout; we pass it back to Stripe so the artist's receipt reaches you, and we don't keep it.</li>
               </ul>
