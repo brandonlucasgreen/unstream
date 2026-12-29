@@ -94,18 +94,18 @@ describe('saveBufferConnection', () => {
     });
   }
 
-  // A grant replaces the whole connection: the organization the previous Buffer account kept must
-  // not survive a reconnect to a different one, or anything reading it later would see the old grant.
-  it('empties the organization and channels the replaced connection kept', async () => {
+  // organization_id and selected_channel_ids were curator posts'. Naming either here would make
+  // every connection fail once a migration drops them.
+  it('stores the encrypted grant and nothing of the columns curator posts left behind', async () => {
     stubUpsert();
     await saveBufferConnection('user-1', { accessToken: 'a', refreshToken: 'r', expiresAt: new Date(Date.now() + hour), scope: 'basic offline_access' });
     expect(upsertPayload).toMatchObject({
       user_id: 'user-1',
       access_token_encrypted: 'enc(a)',
       refresh_token_encrypted: 'enc(r)',
-      organization_id: null,
-      selected_channel_ids: [],
     });
+    expect(upsertPayload).not.toHaveProperty('organization_id');
+    expect(upsertPayload).not.toHaveProperty('selected_channel_ids');
   });
 });
 
