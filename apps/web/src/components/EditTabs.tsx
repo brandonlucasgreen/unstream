@@ -17,11 +17,10 @@ import type { ArtistSettingsContext } from '../pages/ArtistSettingsLayout';
 // /artist-edit/:slug/releases, /tips and /promote are old addresses that redirect (main.tsx); a new
 // tab can't take one of those paths.
 
-/** `short` is the label on a phone, where the full ones don't fit. */
-const TABS: { label: string; short?: string; path: string }[] = [
+const TABS: { label: string; path: string }[] = [
   { label: 'Profile', path: '' },
   { label: 'Tracked links', path: 'links' },
-  { label: 'Custom domain', short: 'Domain', path: 'domain' },
+  { label: 'Custom domain', path: 'domain' },
 ];
 
 export function EditTabs({ slug }: { slug: string }) {
@@ -30,12 +29,12 @@ export function EditTabs({ slug }: { slug: string }) {
   const match = useMatch('/artist-edit/:slug/*');
   const current = match?.params['*']?.replace(/\/+$/, '') ?? '';
   // The baseline is an inset shadow for the same reason as PromoteTabs: a 1px overhang made the
-  // strip scroll vertically on iOS. The spacing is tighter than theirs on a phone, so that all of
-  // them fit at 375px: a tab scrolled out of sight has nothing to say it's there.
+  // strip scroll vertically on iOS. No side padding on a phone, so all of them fit at 360px: a tab
+  // scrolled out of sight has nothing to say it's there.
   return (
     <nav
       aria-label="Edit page"
-      className="flex gap-2 sm:gap-1 overflow-x-auto overflow-y-hidden shadow-[inset_0_-1px_0_var(--color-border)]"
+      className="flex gap-5 sm:gap-1 overflow-x-auto overflow-y-hidden shadow-[inset_0_-1px_0_var(--color-border)]"
     >
       {TABS.map(tab => (
         <Link
@@ -48,12 +47,7 @@ export function EditTabs({ slug }: { slug: string }) {
               : 'border-transparent text-text-muted hover:text-text-primary'
           }`}
         >
-          {tab.short ? (
-            <>
-              <span className="sm:hidden">{tab.short}</span>
-              <span className="max-sm:hidden">{tab.label}</span>
-            </>
-          ) : tab.label}
+          {tab.label}
         </Link>
       ))}
     </nav>
