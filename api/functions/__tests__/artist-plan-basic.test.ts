@@ -113,7 +113,9 @@ beforeEach(() => {
   mocks.stripe.mockReset();
   mocks.db = createFakeDb();
   // rpc().range() isn't in the fake; all that matters here is how far back analytics asks to read.
-  (mocks.db.client as { rpc: unknown }).rpc = (_name: string, args: { p_since: string }) => {
+  const fakeRpc = (mocks.db.client as { rpc: (name: string, args: unknown) => unknown }).rpc;
+  (mocks.db.client as { rpc: unknown }).rpc = (name: string, args: { p_since: string }) => {
+    if (name !== 'get_artist_analytics') return fakeRpc(name, args);
     mocks.analyticsSince = args.p_since;
     return { range: () => Promise.resolve({ data: [], error: null }) };
   };
@@ -261,5 +263,38 @@ describe('the entitlement', () => {
     on({});
     vi.stubEnv('STRIPE_SECRET_KEY', '');
     expect(await artistPlanTier(client(), ARTIST)).toBe('none');
+  });
+});
+
+describe("the admin's own artists", () => {
+  const asAdmin = () => {
+    mocks.flag = false;
+    vi.stubEnv('ADMIN_EMAIL', 'Artist@Example.com');
+    mocks.db!.tables.artist_plan_subscriptions = [];
+    mocks.db!.rpc.artist_owned_by_email = args =>
+      args.p_artist_id === ARTIST && args.p_email === 'Artist@Example.com';
+  };
+
+  it('have every feature, the fan list included, with nothing paid, the flag off and no Stripe', async () => {
+    asAdmin();
+    vi.stubEnv('STRIPE_SECRET_KEY', '');
+    expect([await hasArtistPlan(client(), ARTIST), await hasFanList(client(), ARTIST)]).toEqual([true, true]);
+    expect((await call('page-style', 'PUT', { slug: 'the-band', accentColor: 'teal', headingFont: 'syne' })).status).toBe(200);
+    expect((await call('tracked-links', 'POST', { slug: 'the-band', label: 'Bio' })).status).toBe(200);
+  });
+
+  it('keep them on a $2 subscription, and read as free rather than paid without one', async () => {
+    asAdmin();
+    expect((await call('artist-plan', 'GET', { slug: 'the-band' })).body)
+      .toMatchObject({ free: true, active: false, fans: true, plan: null });
+    mocks.db!.tables.artist_plan_subscriptions = [{ artist_id: ARTIST, livemode: false, status: 'active', tier: 'basic', user_id: 'user-1' }];
+    expect(await hasFanList(client(), ARTIST)).toBe(true);
+  });
+
+  it("give nobody else anything: not another account's artist, and not when ADMIN_EMAIL is unset", async () => {
+    asAdmin();
+    expect(await hasArtistPlan(client(), '22222222-2222-4222-8222-222222222222')).toBe(false);
+    vi.stubEnv('ADMIN_EMAIL', '');
+    expect(await hasArtistPlan(client(), ARTIST)).toBe(false);
   });
 });

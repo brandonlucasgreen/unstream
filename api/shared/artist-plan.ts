@@ -58,3 +58,18 @@ export function trackedLinkCodeFromLabel(label: string): string {
     .slice(0, 32)
     .replace(/-+$/g, '');
 }
+
+/**
+ * Whether this artist belongs to the admin account, whose artists have everything in the plan for
+ * free (Brandon, 2026-12-29). Asked of the database, not of a sign-in, because the public pages need
+ * the answer too. `adminEmail` is the caller's ADMIN_EMAIL setting; unset, nobody is the admin.
+ * Throws when the read fails.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the functions' client or the edge's, which Node's types can't name
+export async function isAdminsArtist(client: any, artistId: string, adminEmail: string | undefined, signal?: AbortSignal): Promise<boolean> {
+  if (!adminEmail) return false;
+  const read = client.rpc('artist_owned_by_email', { p_artist_id: artistId, p_email: adminEmail });
+  const { data, error } = await (signal ? read.abortSignal(signal) : read);
+  if (error) throw new Error(`artist_owned_by_email failed: ${error.message}`);
+  return data === true;
+}

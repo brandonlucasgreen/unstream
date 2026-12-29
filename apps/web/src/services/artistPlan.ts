@@ -16,8 +16,11 @@ export interface ArtistPlanState {
   available: boolean;
   artistName: string;
   livemode?: boolean;
+  /** A subscription is paying for the plan. */
   active?: boolean;
-  /** Whether this artist's plan includes the fan list: the later $5 plan only. */
+  /** The admin's own artist: every feature is on whether or not a subscription is. */
+  free?: boolean;
+  /** Whether this artist's plan includes the fan list: the later $5 plan, or free. */
   fans?: boolean;
   /** True when someone else on this page started the plan, so only they can manage billing. */
   foreignSubscription?: boolean;

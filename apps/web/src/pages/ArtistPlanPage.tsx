@@ -79,7 +79,7 @@ export function ArtistPlanPage() {
         </p>
       )}
       <PlanSection slug={slug} token={token} plan={plan} />
-      {plan.active && <PlanUsage slug={slug} token={token} fans={plan.fans === true} />}
+      {(plan.active || plan.free) && <PlanUsage slug={slug} token={token} fans={plan.fans === true} />}
     </div>
   );
 }
@@ -123,6 +123,13 @@ function PlanSection({ slug, token, plan }: { slug: string; token: string; plan:
         Your page, support links, tips and release alerts stay free either way.
       </p>
 
+      {plan.free && (
+        <p className="notice notice-info">
+          Free on your own artists: every feature is on, the fan list included. Buying the plan here still works, and
+          charges you like anyone else.
+        </p>
+      )}
+
       {!plan.available ? (
         <p className="text-sm text-text-muted">Billing isn't set up yet. Check back soon.</p>
       ) : plan.active ? (
@@ -144,11 +151,12 @@ function PlanSection({ slug, token, plan }: { slug: string; token: string; plan:
         </div>
       ) : prices ? (
         <div className="flex flex-wrap gap-3">
-          <button type="button" className="btn btn-primary" disabled={busy !== null} onClick={() => go('month')}>
-            {busy === 'month' ? 'Opening Stripe…' : `${formatPlanPrice(prices.monthCents)} a month`}
-          </button>
-          <button type="button" className="btn btn-secondary" disabled={busy !== null} onClick={() => go('year')}>
+          {/* Yearly is the one to pick by default: Stripe's fees take 5% of $20, but 18% of $2. */}
+          <button type="button" className="btn btn-primary" disabled={busy !== null} onClick={() => go('year')}>
             {busy === 'year' ? 'Opening Stripe…' : `${formatPlanPrice(prices.yearCents)} a year`}
+          </button>
+          <button type="button" className="btn btn-secondary" disabled={busy !== null} onClick={() => go('month')}>
+            {busy === 'month' ? 'Opening Stripe…' : `${formatPlanPrice(prices.monthCents)} a month`}
           </button>
         </div>
       ) : null}

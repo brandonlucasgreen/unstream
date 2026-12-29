@@ -9,13 +9,13 @@
 //                            applied to it). The `artistPlan` flag, with the admin always admitted,
 //                            like curatorPosts. Off, nothing changes for anyone else.
 //   artistPlanTier(artistId) which plan this artist is on right now: a paid subscription in this
-//                            Stripe mode. Only an account the gate admits can start one. Ask it
-//                            through hasArtistPlan (any paid plan) or hasFanList (`fans` only).
+//                            Stripe mode, or everything for free on the admin's own artists. Ask it
+//                            through hasArtistPlan (any plan) or hasFanList (`fans` only).
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getFeatureFlag } from './feature-flags';
 import { isLiveMode, stripeMode } from './stripe';
-import { isArtistPlanActiveStatus, type ArtistPlanInterval, type ArtistPlanTier, type SoldPlanTier } from '../shared/artist-plan';
+import { isAdminsArtist, isArtistPlanActiveStatus, type ArtistPlanInterval, type ArtistPlanTier, type SoldPlanTier } from '../shared/artist-plan';
 
 export interface ArtistPlanRow {
   artist_id: string;
@@ -37,9 +37,13 @@ export interface ArtistPlanRow {
  * once the `artistPlan` flag is on. Fails closed with the flag store.
  */
 export async function artistPlanOpenTo(email: string | null | undefined): Promise<boolean> {
+  return isAdminAccount(email) || getFeatureFlag('artistPlan');
+}
+
+/** The admin account (ADMIN_EMAIL), whose own artists have every plan feature for free. */
+export function isAdminAccount(email: string | null | undefined): boolean {
   const admin = process.env.ADMIN_EMAIL;
-  if (admin && email && email.toLowerCase() === admin.toLowerCase()) return true;
-  return getFeatureFlag('artistPlan');
+  return !!admin && !!email && email.toLowerCase() === admin.toLowerCase();
 }
 
 export type ArtistPlanPrices = Record<SoldPlanTier, Record<ArtistPlanInterval, string>>;
@@ -69,18 +73,22 @@ export function planTierOf(row: Pick<ArtistPlanRow, 'status' | 'tier'> | null): 
   return row.tier === 'fans' ? 'fans' : 'basic';
 }
 
-/** The plan this artist is on right now, in this Stripe mode. 'none' without Stripe configured. */
+/**
+ * The plan this artist is on right now: what's paid for in this Stripe mode (nothing without Stripe
+ * configured), or all of it for free on the admin's own artists, paid or not.
+ */
 export async function artistPlanTier(client: SupabaseClient, artistId: string): Promise<ArtistPlanTier> {
-  if (!stripeMode()) return 'none';
-  return planTierOf(await getArtistPlan(client, artistId));
+  const paid = stripeMode() ? planTierOf(await getArtistPlan(client, artistId)) : 'none';
+  if (paid === 'fans') return paid;
+  return (await isAdminsArtist(client, artistId, process.env.ADMIN_EMAIL)) ? 'fans' : paid;
 }
 
-/** On any paid plan: custom domain, white label, tracked links, all-time analytics, the look. */
+/** On any plan: custom domain, white label, tracked links, all-time analytics, the look. */
 export async function hasArtistPlan(client: SupabaseClient, artistId: string): Promise<boolean> {
   return (await artistPlanTier(client, artistId)) !== 'none';
 }
 
-/** Fans can sign up to this artist's list: the later $5 plan only, never the $2 one. */
+/** Fans can sign up to this artist's list: the later $5 plan (or the admin's artists), never the $2 one. */
 export async function hasFanList(client: SupabaseClient, artistId: string): Promise<boolean> {
   return (await artistPlanTier(client, artistId)) === 'fans';
 }

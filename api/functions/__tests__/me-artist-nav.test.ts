@@ -18,7 +18,10 @@ vi.mock('../ratelimit', () => ({
   checkRateLimit: async () => ({ limited: false }),
   getClientIp: () => '203.0.113.7',
 }));
-vi.mock('../artist-plan-db', () => ({ artistPlanOpenTo: mocks.artistPlanOpenTo }));
+vi.mock('../artist-plan-db', () => ({
+  artistPlanOpenTo: mocks.artistPlanOpenTo,
+  isAdminAccount: (email: string) => email === 'admin@example.com',
+}));
 vi.mock('../../lib/sentry', () => ({ withSentry: (h: unknown) => h, Sentry: { captureException: vi.fn() } }));
 
 import { handler } from '../me-artist-nav';
@@ -69,5 +72,14 @@ describe('me-artist-nav', () => {
     mocks.artistPlanOpenTo.mockResolvedValue(true);
     expect((await get()).body).toMatchObject({ tips: true, plan: true, fans: false });
     expect(mocks.artistPlanOpenTo).toHaveBeenCalledWith('artist@example.com');
+  });
+
+  it('shows the admin the fan list, which is free on their own artists', async () => {
+    db.tables.artist_profiles = [
+      { user_id: 'u1', verified_at: '2026-01-01', artists: { name: 'Kid Lightbulbs', slug: 'kid-lightbulbs' } },
+    ];
+    mocks.artistPlanOpenTo.mockResolvedValue(true);
+    mocks.resolveAccountRequest.mockResolvedValue({ key: 'user:admin', user: { userId: 'u1', email: 'admin@example.com' } });
+    expect((await get()).body).toMatchObject({ plan: true, fans: true });
   });
 });

@@ -14,7 +14,7 @@ import { withSentry, Sentry } from '../lib/sentry';
 import { getClient } from './db';
 import { endpoint, type EndpointResult, type SignedInRequest } from './http/endpoint';
 import { stripeMode } from './stripe';
-import { artistPlanOpenTo } from './artist-plan-db';
+import { artistPlanOpenTo, isAdminAccount } from './artist-plan-db';
 
 async function handleRequest({ user }: SignedInRequest): Promise<EndpointResult> {
   const client = getClient();
@@ -44,8 +44,9 @@ async function handleRequest({ user }: SignedInRequest): Promise<EndpointResult>
         tips: !!stripeMode(),
         // The artist plan's page (/plan/:slug), behind the `artistPlan` flag.
         plan: await artistPlanOpenTo(user.email),
-        // Fan list, which comes with the later $5 plan. Nobody can buy it yet, so nobody sees it.
-        fans: false,
+        // Fan list, which comes with the later $5 plan. Nobody can buy it yet, so only the admin,
+        // whose artists have every plan feature for free, sees it.
+        fans: isAdminAccount(user.email),
       },
     };
   } catch (err) {

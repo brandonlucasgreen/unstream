@@ -7,7 +7,7 @@
 // artist can pick it (apps/web/tests/unit/page-style-contrast.test.ts).
 
 import type { StripeMode } from './artist-page-tips.ts';
-import { isArtistPlanActiveStatus } from './artist-plan.ts';
+import { isAdminsArtist, isArtistPlanActiveStatus } from './artist-plan.ts';
 
 /**
  * Each color as text and as a button fill, in the dark and the light theme. In both themes one
@@ -113,8 +113,7 @@ export function headingFontHref(font: HeadingFont): string {
  * Throws when a read fails, so the caller can draw the default without caching it as the answer.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the edge's client comes from a URL import that Node's types can't name
-export async function readPageStyle(supabase: any, artistId: string, mode: StripeMode | null): Promise<PageStyle | null> {
-  if (!mode) return null;
+export async function readPageStyle(supabase: any, artistId: string, mode: StripeMode | null, adminEmail: string | undefined): Promise<PageStyle | null> {
   const signal = AbortSignal.timeout(2000);
   const { data: row, error } = await supabase
     .from('artist_page_style')
@@ -126,13 +125,17 @@ export async function readPageStyle(supabase: any, artistId: string, mode: Strip
   const style = pageStyleFromRow(row);
   if (!style.accentColor && !style.headingFont) return null;
 
-  const { data: plan, error: planError } = await supabase
-    .from('artist_plan_subscriptions')
-    .select('status')
-    .eq('artist_id', artistId)
-    .eq('livemode', mode === 'live')
-    .abortSignal(signal)
-    .maybeSingle();
-  if (planError) throw new Error(`artist_plan_subscriptions read failed: ${planError.message}`);
-  return isArtistPlanActiveStatus(plan?.status) ? style : null;
+  // Without a Stripe key nobody has paid, but the admin's artists still have it.
+  if (mode) {
+    const { data: plan, error: planError } = await supabase
+      .from('artist_plan_subscriptions')
+      .select('status')
+      .eq('artist_id', artistId)
+      .eq('livemode', mode === 'live')
+      .abortSignal(signal)
+      .maybeSingle();
+    if (planError) throw new Error(`artist_plan_subscriptions read failed: ${planError.message}`);
+    if (isArtistPlanActiveStatus(plan?.status)) return style;
+  }
+  return (await isAdminsArtist(supabase, artistId, adminEmail, signal)) ? style : null;
 }

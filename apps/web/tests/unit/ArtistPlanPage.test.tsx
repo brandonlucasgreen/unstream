@@ -42,14 +42,16 @@ afterEach(cleanup);
 describe('Manage Plan', () => {
   it('sells the plan at $2 a month or $20 a year, without the fan list', async () => {
     show();
-    const monthly = await screen.findByRole('button', { name: '$2 a month' });
-    expect(screen.getByRole('button', { name: '$20 a year' })).not.toBeNull();
+    // Yearly is the default: the primary button, and the first one.
+    const yearly = await screen.findByRole('button', { name: '$20 a year' });
+    expect(yearly.className).toContain('btn-primary');
+    expect(screen.getAllByRole('button').map(b => b.textContent)).toEqual(['$20 a year', '$2 a month']);
     expect(document.body.textContent).not.toMatch(/fan list|sign-up/i);
 
-    fireEvent.click(monthly);
+    fireEvent.click(yearly);
     await waitFor(() => expect(mockFetch.mock.calls.some(c => c[1]?.method === 'POST')).toBe(true));
     const post = mockFetch.mock.calls.find(c => c[1]?.method === 'POST')!;
-    expect(JSON.parse(post[1].body)).toEqual({ slug: 'the-band', action: 'checkout', tier: 'basic', interval: 'month' });
+    expect(JSON.parse(post[1].body)).toEqual({ slug: 'the-band', action: 'checkout', tier: 'basic', interval: 'year' });
   });
 
   it("leaves the fan list out of a $2 artist's usage, and doesn't ask for it", async () => {
@@ -58,6 +60,14 @@ describe('Manage Plan', () => {
     expect(await screen.findByText('Not connected')).not.toBeNull();
     expect(document.body.textContent).not.toMatch(/fan list/i);
     expect(mockFetch.mock.calls.some(c => String(c[0]).startsWith('/api/artist-fans'))).toBe(false);
+  });
+
+  it("shows the admin every feature as free, with checkout still there to try", async () => {
+    Object.assign(plan, { free: true, fans: true });
+    show();
+    expect(await screen.findByText('3 fans')).not.toBeNull();
+    expect(screen.getByText(/Free on your own artists/)).not.toBeNull();
+    expect(screen.getByRole('button', { name: '$20 a year' })).not.toBeNull();
   });
 
   it('shows it once a plan includes one', async () => {

@@ -432,7 +432,7 @@ export default async function handler(request: Request, context: Context) {
     let style: PageStyle | null = null;
     let styleFailed = false;
     try {
-      style = await readPageStyle(supabase, artist.id, stripeModeFromKey(edgeEnv("STRIPE_SECRET_KEY")));
+      style = await readPageStyle(supabase, artist.id, stripeModeFromKey(edgeEnv("STRIPE_SECRET_KEY")), edgeEnv("ADMIN_EMAIL"));
     } catch (err) {
       styleFailed = true;
       console.error('[release-page] page style read failed:', String(err));

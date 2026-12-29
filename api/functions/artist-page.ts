@@ -253,8 +253,8 @@ export async function artistPage(slug: string | undefined, timer: SearchTimer = 
     bandcampFriday: bcFriday,
     // Tip links to /tip/{slug} when true. Goals only while taking tips.
     tips: { enabled: tipsEnabled, goals },
-    // The fan list form (docs/specs/artist-plan-spec.md): only on the later $5 plan, so false for
-    // every artist until that exists. The webhook purges this page's cache when that changes.
+    // The fan list form (docs/specs/artist-plan-spec.md): only on the later $5 plan, so until
+    // that exists, only on the admin's own artists. The webhook purges this page's cache when that changes.
     fanList,
     // The artist's own accent color and heading font while they're on the plan, else null.
     style,

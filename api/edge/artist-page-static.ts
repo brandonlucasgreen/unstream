@@ -674,7 +674,7 @@ export default async function handler(request: Request, context: Context) {
       const tipGoals = await readTipGoals(supabase, artist.id, profile.user_id);
       // The artist's own accent and heading font, as the SPA draws them. Decoration: a failed read
       // shows the default, for the few minutes this render is remembered.
-      const style = await readPageStyle(supabase, artist.id, stripeModeFromKey(edgeEnv("STRIPE_SECRET_KEY")))
+      const style = await readPageStyle(supabase, artist.id, stripeModeFromKey(edgeEnv("STRIPE_SECRET_KEY")), edgeEnv("ADMIN_EMAIL"))
         .catch(err => {
           console.error('[artist-page-static] page style read failed:', String(err));
           return null;

@@ -28,6 +28,10 @@ export const reads: any[] = [];
 export function setAnswers(a: Record<string, any>) { answers = a; reads.length = 0; }
 export function createClient() {
   return {
+    rpc: (name: string, args: any) => {
+      reads.push({ table: name, filters: args });
+      return { abortSignal: () => Promise.resolve(answers[name] ?? { data: false, error: null }) };
+    },
     from(table: string) {
       const read = { table, filters: {} as Record<string, unknown> };
       reads.push(read);
@@ -50,6 +54,7 @@ export function createClient() {
   process.env.SUPABASE_URL = 'https://stub.supabase.co';
   process.env.SUPABASE_SERVICE_KEY = 'stub';
   process.env.STRIPE_SECRET_KEY = 'sk_test_stub';
+  process.env.ADMIN_EMAIL = 'admin@example.com';
   ({ setAnswers, reads } = await import(join(stubDir, 'supabase.ts')));
   ({ default: releasePage } = await import(join(stubDir, 'release-page.ts')));
   ({ default: artistPage } = await import(join(stubDir, 'artist-page-static.ts')));
@@ -101,6 +106,12 @@ describe.each([['release page', release], ['artist page for crawlers', artist]] 
     expect(html).toContain('The Band');
     expect(html).not.toContain('.artist-style{');
     expect(html).not.toContain('family=Syne');
+  });
+
+  it("draws it for free on the admin's own artist", async () => {
+    const html = await (await render({ artist_page_style: look, artist_owned_by_email: row(true) })).text();
+    expect(html).toContain('.artist-style{--color-accent-primary:#45d1c5');
+    expect(reads.find(r => r.table === 'artist_owned_by_email')!.filters).toEqual({ p_artist_id: 'artist-1', p_email: 'admin@example.com' });
   });
 
   it('draws the default, and never checks the plan, for an artist who picked nothing', async () => {

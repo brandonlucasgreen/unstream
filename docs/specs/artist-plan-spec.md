@@ -73,8 +73,11 @@ $0.10 a month per custom hostname after the first 100.
 - **No fan list import in v1** ("Skip import for v1 yes", typed 2026-12-29).
 - **Pay what you want is dropped** for fixed plans.
 
-**Proposed, not confirmed:** showing yearly as the default choice at checkout, since card fees
-take 18% of a $2 monthly payment and 5% of a $20 yearly one.
+- **Yearly is the default at checkout** (2026-12-29): the first and primary button. Card fees take
+  18% of a $2 monthly payment and 5% of a $20 yearly one.
+- **Every plan feature is free on the admin's own artists** (2026-12-29), the fan list included, so
+  he can try it all in production. It follows the artist, not the sign-in, so his public pages show
+  it too.
 
 **Ideas for later, outside this build:** a public page of Unstream's costs against plan revenue,
 and cutting prices once costs are covered. His first idea this morning was a price that falls as
@@ -126,7 +129,7 @@ and the domain, tracked links and all-time analytics all work. Tests cover each 
   `basic` for now. The subscription's metadata gains `unstream_tier`.
 - Manage Plan (`apps/web/src/pages/ArtistPlanPage.tsx`): the prices and the feature list for the
   $2 plan. Remove the fan list from its copy ("The artist plan adds a fan list ...") and from the
-  usage panel while `fans` is false. Yearly first, if he confirms the proposal above.
+  usage panel while `fans` is false. Yearly first.
 - The plan's name in copy: "Artist plan" stays for now; the $5 plan will need names for both.
 
 **Done when:** a test-mode checkout at $2 and at $20 each produces an active `basic` row, the

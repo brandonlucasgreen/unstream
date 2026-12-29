@@ -14,7 +14,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { getClient, resolveOwnedArtist } from './db';
 import { endpoint, type EndpointResult, type SignedInRequest } from './http/endpoint';
 import { isLiveMode, stripeRequest, type StripeCheckoutSession } from './stripe';
-import { artistPlanOpenTo, artistPlanPrices, getArtistPlan, planTierOf, type ArtistPlanRow } from './artist-plan-db';
+import { artistPlanOpenTo, artistPlanPrices, getArtistPlan, isAdminAccount, planTierOf, type ArtistPlanRow } from './artist-plan-db';
 import { PLAN_KIND, recordSubscription, type StripeSubscription } from './artist-plan-stripe';
 import { respond, siteUrl } from './tips-http';
 import { ARTIST_PLAN_CENTS, isArtistPlanActiveStatus } from '../shared/artist-plan';
@@ -38,7 +38,7 @@ async function handleRequest({ method, user, query, body }: SignedInRequest): Pr
   }
 
   try {
-    if (method === 'GET') return respond(200, await readPlan(client, artistId, owned.artistName!, user.userId));
+    if (method === 'GET') return respond(200, await readPlan(client, artistId, owned.artistName!, user.userId, isAdminAccount(user.email)));
     switch (body.action) {
       case 'checkout':
         return await startCheckout(client, artistId, owned.artistName!, slug, user.userId, user.email, body.tier, body.interval);
@@ -76,19 +76,24 @@ async function catchUp(client: SupabaseClient, row: ArtistPlanRow): Promise<Arti
   }
 }
 
-async function readPlan(client: SupabaseClient, artistId: string, artistName: string, userId: string) {
+async function readPlan(client: SupabaseClient, artistId: string, artistName: string, userId: string, free: boolean) {
   const stored = await getArtistPlan(client, artistId);
   const row = stored ? await catchUp(client, stored) : null;
-  const tier = planTierOf(row);
-  const active = tier !== 'none';
+  const paid = planTierOf(row);
+  const active = paid !== 'none';
+  // The caller owns the page, so an admin caller is what artistPlanTier would find.
+  const tier = free ? 'fans' : paid;
   return {
     open: true,
     available: !!artistPlanPrices(),
     artistName,
     livemode: isLiveMode(),
+    // A subscription is paying for the plan. `free` is the admin's own artists, with everything on
+    // whether or not one is, so checkout can still be tried there.
     active,
+    free,
     tier,
-    // Whether the plan includes the fan list: the later $5 plan only.
+    // Whether the plan includes the fan list: the later $5 plan, or free.
     fans: tier === 'fans',
     // Started by someone who no longer owns the page: they manage it, not this account.
     foreignSubscription: !!row && active && row.user_id !== userId,
