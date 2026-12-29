@@ -9,7 +9,7 @@
 // What's worth locking is the set of things that would be quietly wrong rather than broken: a
 // fabricated date on a year-only release, a price quoted from a sold-out format, and a heading
 // with nothing under it.
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { render, screen, cleanup } from '@testing-library/react';
 import { ReleasesSection } from 'src/components/ReleasesSection';
 import type { ArtistPagePayload } from 'src/types/artist-page';
@@ -40,7 +40,7 @@ function show(releases: Release[], total = releases.length) {
   );
 }
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('ReleasesSection', () => {
   it('links each release to its buying guide', () => {
@@ -124,9 +124,10 @@ describe('ReleasesSection', () => {
     expect(screen.getByText('Available on Bandcamp, Discogs')).toBeTruthy();
   });
 
-  // Ampwall's #1E1E24 knob drawn on the dark row was invisible (2026-12-29). jsdom has no
-  // matchMedia, so this renders the site's default theme — dark — where the mark has to be white.
+  // Ampwall's #1E1E24 knob drawn on the dark row was invisible (2026-12-29). jsdom answers that the
+  // visitor prefers light (since 31), so the dark theme, where the mark has to be white, is asked for.
   it('draws a mark that vanishes into the dark row in white', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
     const { container } = show([release({ sources: [{ platform: 'ampwall', offers: [] }] })]);
     expect(container.querySelector('svg[fill="#ffffff"]')).not.toBeNull();
   });
@@ -189,7 +190,7 @@ describe('ReleasesSection', () => {
 });
 
 describe('release type label', () => {
-  afterEach(cleanup);
+  afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
   it('shows Digital for a Mirlo release whose kind Mirlo never told us', () => {
     // Mirlo leaves `type` null on the overwhelming majority of releases (204 of 209 measured
