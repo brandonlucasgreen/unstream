@@ -159,14 +159,19 @@ export default defineConfig({
     // Sentry plugin for source map upload (only if DSN is configured and in production)
     // The plugin uploads whatever maps the build wrote; it doesn't turn them on. Until
     // `build.sourcemap` below was set it uploaded bundles with debug IDs and no maps,
-    // so every web stack trace in Sentry was minified. The maps are deleted once
-    // uploaded: Sentry needs them, visitors don't.
+    // so every web stack trace in Sentry was minified. `delete` removes the maps from the build
+    // output — Sentry needs them, visitors don't — and it replaces the deprecated
+    // `filesToDeleteAfterUpload`, which only ran after a successful upload: `delete` applies
+    // whether or not anything was uploaded, so a skipped upload can't leave maps in the deploy.
+    // A failed upload throws (the plugin's default; no errorHandler is set), so the build fails
+    // and nothing deploys either way — `delete` changes only whether the maps survive on disk for
+    // a later manual upload, never what visitors can fetch.
     ...(uploadSourceMaps ? [sentryVitePlugin({
       org: env.SENTRY_ORG,
       project: env.SENTRY_PROJECT || 'unstream-web',
       authToken: env.SENTRY_AUTH_TOKEN,
       release: { name: release },
-      sourcemaps: { filesToDeleteAfterUpload: ['./dist/**/*.map'] },
+      sourcemaps: { delete: true },
     })] : []),
     {
       name: 'api-server',
