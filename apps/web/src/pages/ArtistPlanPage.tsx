@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import * as Sentry from '@sentry/react';
+import { FREE_ANALYTICS_DAYS } from '../../../../api/shared/artist-plan';
 import { useAuth } from '../contexts/AuthContext';
 import { TabSkeleton } from './ArtistSettingsLayout';
 import { useReportArtistName } from '../hooks/useReportArtistName';
@@ -21,7 +22,7 @@ import {
 // /plan/:slug — Manage Plan, inside ArtistSettingsLayout (docs/specs/artist-plan-spec.md): billing
 // for this one artist, and while the plan is on, a line on what each of its features is doing.
 // The features live where they're used (Brandon, 2026-12-06): tracked links and the custom
-// domain are tabs of Edit Page. The fan list is its own page (/fans/:slug) and comes with the later $5 plan, so it shows here only when `fans` is true.
+// domain are tabs of Edit Page, and all-time analytics is on /analytics/:slug. The fan list is its own page (/fans/:slug) and comes with the later $5 plan, so it shows here only when `fans` is true.
 //
 // **One plan per artist.** The subscription belongs to the artist page, not the account: someone
 // who manages two artists pays for each, from each artist's own Manage Plan. Stripe's checkout and
@@ -81,6 +82,14 @@ export function ArtistPlanPage() {
   );
 }
 
+/** What the $2 plan adds over the free page. Only the differences: keep each to one short line. */
+const FEATURES = [
+  { name: 'Your own domain', detail: 'www.yourband.com, for your page and every release.' },
+  { name: 'No Unstream branding', detail: 'Take our name off your domain.' },
+  { name: 'Tracked links', detail: 'See which links bring visits and store clicks.' },
+  { name: 'Full analytics', detail: `All your history, not just the last ${FREE_ANALYTICS_DAYS} days.` },
+];
+
 function PlanSection({ slug, token, plan }: { slug: string; token: string; plan: ArtistPlanState }) {
   const [busy, setBusy] = useState<PlanInterval | 'portal' | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -105,24 +114,21 @@ function PlanSection({ slug, token, plan }: { slug: string; token: string; plan:
 
   return (
     <section className="panel space-y-4" aria-labelledby="plan-heading">
-      <h2 id="plan-heading" className="card-title">Billing</h2>
-      <p className="text-sm text-text-secondary">
-        The artist plan covers {plan.artistName} only: each artist you manage has a plan of their own. It adds:
-      </p>
-      <ul className="list-disc pl-5 space-y-1 text-sm text-text-secondary">
-        <li>A custom domain for your page and each release, like www.yourband.com</li>
-        <li>The choice to leave Unstream's branding off that domain</li>
-        <li>Tracked links that count visits and store clicks</li>
-      </ul>
-      <p className="text-sm text-text-secondary">
-        Your page and its accent color, support links, tips, release alerts and analytics stay free either way.
-      </p>
+      <h2 id="plan-heading" className="card-title">Artist plan</h2>
+      {/* Once it's bought, the features are listed below with what each is doing. */}
+      {!plan.active && (
+        <ul className="space-y-3">
+          {FEATURES.map(({ name, detail }) => (
+            <li key={name}>
+              <p className="font-medium text-text-primary">{name}</p>
+              <p className="text-sm text-text-secondary">{detail}</p>
+            </li>
+          ))}
+        </ul>
+      )}
 
       {plan.free && (
-        <p className="notice notice-info">
-          Free on your own artists: every feature is on, the fan list included. Buying the plan here still works, and
-          charges you like anyone else.
-        </p>
+        <p className="notice notice-info">Free on your own artists, fan list included. Checkout still charges you.</p>
       )}
 
       {!plan.available ? (
@@ -145,14 +151,17 @@ function PlanSection({ slug, token, plan }: { slug: string; token: string; plan:
           )}
         </div>
       ) : prices ? (
-        <div className="flex flex-wrap gap-3">
-          {/* Yearly is the one to pick by default: Stripe's fees take 5% of $20, but 18% of $2. */}
-          <button type="button" className="btn btn-primary" disabled={busy !== null} onClick={() => go('year')}>
-            {busy === 'year' ? 'Opening Stripe…' : `${formatPlanPrice(prices.yearCents)} a year`}
-          </button>
-          <button type="button" className="btn btn-secondary" disabled={busy !== null} onClick={() => go('month')}>
-            {busy === 'month' ? 'Opening Stripe…' : `${formatPlanPrice(prices.monthCents)} a month`}
-          </button>
+        <div className="space-y-2">
+          <div className="flex flex-wrap gap-3">
+            {/* Yearly is the one to pick by default: Stripe's fees take 5% of $20, but 18% of $2. */}
+            <button type="button" className="btn btn-primary" disabled={busy !== null} onClick={() => go('year')}>
+              {busy === 'year' ? 'Opening Stripe…' : `${formatPlanPrice(prices.yearCents)} a year`}
+            </button>
+            <button type="button" className="btn btn-secondary" disabled={busy !== null} onClick={() => go('month')}>
+              {busy === 'month' ? 'Opening Stripe…' : `${formatPlanPrice(prices.monthCents)} a month`}
+            </button>
+          </div>
+          <p className="text-xs text-text-muted">For {plan.artistName} only. Cancel anytime.</p>
         </div>
       ) : null}
 
@@ -214,11 +223,12 @@ function PlanUsage({ slug, token, fans: hasFans }: { slug: string; token: string
     ...(hasFans ? [{ label: 'Fan list', to: `/fans/${s}`, value: usage?.fans }] : []),
     { label: 'Tracked links', to: `/artist-edit/${s}/links`, value: usage?.links },
     { label: 'Custom domain', to: `/artist-edit/${s}/domain`, value: usage?.domain },
+    { label: 'Analytics', to: `/analytics/${s}`, value: 'All your history' },
   ];
 
   return (
     <section className="panel space-y-4" aria-labelledby="usage-heading">
-      <h2 id="usage-heading" className="card-title">What the plan is doing</h2>
+      <h2 id="usage-heading" className="card-title">What's included</h2>
       <ul className="divide-y divide-border text-sm">
         {rows.map(row => (
           <li key={row.label} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-2">

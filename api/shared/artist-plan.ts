@@ -29,6 +29,9 @@ export function isArtistPlanActiveStatus(status: string | null | undefined): boo
   return !!status && ARTIST_PLAN_ACTIVE_STATUSES.includes(status);
 }
 
+/** How far back the free plan's analytics reach. History is kept; this is a read limit. */
+export const FREE_ANALYTICS_DAYS = 30;
+
 /** Live (not archived) tracked links an artist can have at once. */
 export const MAX_TRACKED_LINKS = 50;
 

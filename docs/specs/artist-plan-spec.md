@@ -5,9 +5,9 @@ status: In progress
 
 **Written:** 2026-12-04 · **Repriced:** 2026-12-29
 **Decided by Brandon (2026-12-29):** two plans, built one at a time. **Now: the $2 plan**, $2 a
-month or $20 a year: custom domain with release URLs, white label on that domain and
-tracked links. The accent color and all-time analytics were in it until the same evening, when he made
-them free. **Later milestone: the $5 plan**, everything in $2
+month or $20 a year: custom domain with release URLs, white label on that domain, tracked
+links and all-time analytics. The accent color was in it until the same evening, when he made it
+free. **Later milestone: the $5 plan**, everything in $2
 plus the fan list and emails to fans. The free page keeps everything it has today.
 **Superseded:** $8 a month or $80 a year (2026-12-04), then pay what you want, $1 to $5 a month
 (2026-12-29 morning, which he found "complicated and prone to abuse").
@@ -44,7 +44,7 @@ Carrd's offering" ($19 a year for 10 pages and custom domains).
 |---|---|---|---|
 | Price | Free | $2 a month or $20 a year | $5 a month or $50 a year (proposed) |
 | Artist page, support links, release pages, release scanning, alerts, tips, Promote | Yes | Yes | Yes |
-| Analytics, including clicks by store and views per release, all time | Yes | Yes | Yes |
+| Analytics, including clicks by store and views per release | Last 30 days | All time | All time |
 | Custom domain (`www.yourband.com`), each release at its own URL on it | No | Yes | Yes |
 | White label: no Unstream branding when the page is opened on the custom domain | No | Yes | Yes |
 | Accent color on the artist's pages | Yes | Yes | Yes |
@@ -106,8 +106,8 @@ closes that.
   subscription's price: the $2 prices give `basic`. There is no `fans` price yet.
 - Replace the boolean with `artistPlanTier(client, artistId): 'none' | 'basic' | 'fans'`, and two
   plain helpers on top: `hasArtistPlan` (any paid tier) and `hasFanList` (`fans` only).
-- Custom domain, its resolve and sweep, white label, and tracked links
-  keep using `hasArtistPlan`.
+- Custom domain, its resolve and sweep, white label, tracked links, and analytics
+  history keep using `hasArtistPlan`.
 - `readFanListOpen`, `fan-list-signup.ts` and `fan-list-confirm.ts` switch to `hasFanList`, so the
   form never shows and no sign-up is accepted until the $5 plan exists. `artist-fans.ts` keeps
   export and removal open to the owner whatever the tier (a list survives moving down).
@@ -116,7 +116,7 @@ closes that.
 
 **Done when:** with the flag on and a $2 test subscription, the artist page shows no sign-up form,
 `/api/fan-list/signup` answers 409 for that artist, the menu shows Manage plan but not Fan list,
-and the domain and tracked links work. Tests cover each check.
+and the domain, tracked links and all-time analytics all work. Tests cover each check.
 
 ### Step 2. Billing for the $2 plan (built 2026-12-29; Stripe test-mode checkout still to try)
 
@@ -156,7 +156,7 @@ looked.
 
 ### Step 4. What's already built for the $2 plan (rechecked 2026-12-29, not yet with live Stripe or Cloudflare)
 
-Custom domains with release URLs, the white-label switch and tracked links are
+Custom domains with release URLs, the white-label switch, tracked links and all-time analytics are
 built and wait only on Steps 1 and 2 (see "What PR 840 built"). Check each once more with a $2
 test subscription. `artist-plan-basic.test.ts` takes one $2 subscription through every gate; the real
 test-mode subscription and a real domain are launch step 3.
@@ -168,7 +168,7 @@ test-mode subscription and a real domain are launch step 3.
    Netlify. The platform webhook and `STRIPE_ARTIST_PLAN_WEBHOOK_SECRET` are as before. The
    customer portal switches between the two intervals and cancels at period end.
 2. **Cloudflare for SaaS:** unchanged (step 6 of "Before launch" below).
-3. **Test as himself** at $2 and $20: domain, white label, tracked links,
+3. **Test as himself** at $2 and $20: domain, white label, tracked links, all-time analytics,
    and no fan list form.
 4. **For Artists page:** add the $2 plan and its price. The line "Unstream doesn't track who your
    listeners are" stays true while the fan list is closed; its rewording moves to Milestone 2.
@@ -211,8 +211,9 @@ is the expensive part):
 
 ## Rules that are decided
 
-- **Analytics are free, all of them** (Brandon, 2026-12-29). The free plan's 30-day window lasted
-  from 2026-12-04 to then.
+- **History is kept, only hidden.** The free plan's 30 days is a read limit on
+  `/api/analytics/stats`, not a delete. Upgrading shows the whole history at once; cancelling
+  hides it again. Brandon (2026-12-04): few artists get views yet, so no advance notice is needed.
 - **The fan list only collects for artists on the $5 plan** (Milestone 2; closed until then). Unstream never gathers addresses it then
   charges to see (Feature.fm's model). A fan joins by typing their address into that artist's
   form, next to a line saying the artist will see it, and confirms by email (double opt-in, like
@@ -288,9 +289,10 @@ Each feature sits where it's used, not on the billing page:
 - Without the plan, each says what it would do and links to Manage Plan, and still shows what's
   already there (fans who joined, links made earlier).
 
-### 2. The analytics window (removed 2026-12-29)
+### 2. The analytics window (this PR)
 
-Free analytics were cut to 30 days. All of it is free now.
+`analytics-stats` clamps `90d` and `all` to 30 days without the plan, and says so
+(`historyLimited: true`), so the page can offer the plan instead of showing a short total.
 
 ### 3. Tracked links (this PR)
 

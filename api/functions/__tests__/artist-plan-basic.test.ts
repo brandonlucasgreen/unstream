@@ -209,6 +209,14 @@ describe('what the $2 plan does include', () => {
     expect(mocks.db!.tables.tracked_links[0]).toMatchObject({ artist_id: ARTIST, code: 'instagram-bio' });
   });
 
+  it('analytics back to the start', async () => {
+    await call('analytics-stats', 'GET', { slug: 'the-band', period: 'all' });
+    expect(mocks.analyticsSince).not.toBe('1970-01-01');
+    await buy('month');
+    await call('analytics-stats', 'GET', { slug: 'the-band', period: 'all' });
+    expect(mocks.analyticsSince).toBe('1970-01-01');
+  });
+
   it('and none of it without the plan', async () => {
     expect((await connect()).status).toBe(402);
     expect((await call('tracked-links', 'POST', { slug: 'the-band', label: 'Bio' })).status).toBe(402);
@@ -216,15 +224,8 @@ describe('what the $2 plan does include', () => {
 });
 
 describe('what stays free', () => {
-  // A free artist with the plan closed to everyone but the admin.
-  beforeEach(() => { mocks.flag = false; });
-
-  it('analytics back to the start', async () => {
-    expect((await call('analytics-stats', 'GET', { slug: 'the-band', period: 'all' })).body).toMatchObject({ period: 'all' });
-    expect(mocks.analyticsSince).toBe('1970-01-01');
-  });
-
-  it('their own accent color', async () => {
+  it('an accent color, even while the plan is closed to everyone but the admin', async () => {
+    mocks.flag = false;
     const look = { accentColor: 'teal' };
     expect(await call('page-style', 'PUT', { slug: 'the-band', ...look })).toEqual({ status: 200, body: { style: look } });
     expect(purgeCacheTags).toHaveBeenLastCalledWith(['artist-page-the-band', 'artist-the-band', 'artist-releases-the-band'], 'PageStyle');
