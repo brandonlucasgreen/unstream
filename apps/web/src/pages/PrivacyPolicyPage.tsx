@@ -141,7 +141,9 @@ export function PrivacyPolicyPage() {
                 <li>
                   For artists who connect Buffer: the access it gives us, encrypted, and which
                   organization and channels you chose. If you remove Unstream in Buffer, that
-                  access stops working and we delete it the next time we try to use it.
+                  access stops working and we delete it the next time we try to use it. If you
+                  disconnect Buffer on Unstream, we delete that access straight away and keep your
+                  posting choices in case you reconnect.
                 </li>
                 <li>For API users: your email, a label for each key, and a hash of the key itself.</li>
               </ul>
