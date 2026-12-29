@@ -4,9 +4,8 @@ import { useAuth } from '../contexts/AuthContext';
 import { getArtistNav } from '../services/artistNav';
 import type { ArtistSettingsContext } from '../pages/ArtistSettingsLayout';
 
-// The tabs along the top of /artist-edit/:slug: the profile itself, then its appearance (second
-// on purpose: Brandon, 2026-12-29), then tracked links and the custom domain (Brandon, 2026-12-06),
-// both about the page's address rather than its billing. Each tab is its own route under
+// The tabs along the top of /artist-edit/:slug: the profile itself, then tracked links and the
+// custom domain (Brandon, 2026-12-06), both about the page's address rather than its billing. Each tab is its own route under
 // /artist-edit/:slug, like Promote's (PromoteTabs.tsx).
 //
 // **The profile stays at /artist-edit/:slug itself**: the My Artists card, the artist menu and the
@@ -18,10 +17,9 @@ import type { ArtistSettingsContext } from '../pages/ArtistSettingsLayout';
 // /artist-edit/:slug/releases, /tips and /promote are old addresses that redirect (main.tsx); a new
 // tab can't take one of those paths.
 
-/** `short` is the label on a phone, where four full ones don't fit. */
+/** `short` is the label on a phone, where the full ones don't fit. */
 const TABS: { label: string; short?: string; path: string }[] = [
   { label: 'Profile', path: '' },
-  { label: 'Appearance', path: 'appearance' },
   { label: 'Tracked links', path: 'links' },
   { label: 'Custom domain', short: 'Domain', path: 'domain' },
 ];
@@ -32,8 +30,8 @@ export function EditTabs({ slug }: { slug: string }) {
   const match = useMatch('/artist-edit/:slug/*');
   const current = match?.params['*']?.replace(/\/+$/, '') ?? '';
   // The baseline is an inset shadow for the same reason as PromoteTabs: a 1px overhang made the
-  // strip scroll vertically on iOS. The spacing is tighter than theirs on a phone, so that all four
-  // fit at 375px: with theirs, the last tab sat out of sight with nothing to say it was there.
+  // strip scroll vertically on iOS. The spacing is tighter than theirs on a phone, so that all of
+  // them fit at 375px: a tab scrolled out of sight has nothing to say it's there.
   return (
     <nav
       aria-label="Edit page"

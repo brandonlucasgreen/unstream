@@ -3,7 +3,7 @@
 // this can be checked once, here, before an artist sees it (docs/specs/artist-plan-spec.md, Step 3).
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { ACCENT_COLORS, ACCENT_INK, HEADING_FONTS, headingFontHref, pageStyleCss, pageStyleFromRow, type AccentColor, type HeadingFont } from '../../../../api/shared/page-style';
+import { ACCENT_COLORS, ACCENT_INK, logoDisplayWidth, pageStyleCss, pageStyleFromRow, type AccentColor } from '../../../../api/shared/page-style';
 import { compositeOver, contrastRatio, fitTextColor, withAlpha } from 'src/utils/colors';
 
 const AA_TEXT = 4.5;
@@ -61,36 +61,38 @@ describe.each(['dark', 'light'] as const)('accent colors in the %s theme', theme
   });
 });
 
-describe('the lists', () => {
-  it('use keys the database takes (the CHECK in 20261229130000_artist-page-style.sql)', () => {
-    for (const key of [...colors, ...Object.keys(HEADING_FONTS)]) expect(key).toMatch(/^[a-z-]{1,32}$/);
+describe('the list', () => {
+  it('uses keys the database takes (the CHECK in 20261229130000_artist-page-style.sql)', () => {
+    for (const key of colors) expect(key).toMatch(/^[a-z-]{1,32}$/);
   });
 });
 
 describe('the CSS a choice becomes', () => {
   it('is nothing at all for the default look', () => {
-    expect(pageStyleCss({ accentColor: null, headingFont: null })).toBe('');
+    expect(pageStyleCss({ accentColor: null })).toBe('');
   });
 
   it('only ever styles the artist part of the page', () => {
-    const all = pageStyleCss({ accentColor: 'teal', headingFont: 'syne' });
+    const all = pageStyleCss({ accentColor: 'teal' });
     const selectors = [...all.replace(/@media[^{]*\{/g, '').matchAll(/([^{}]+)\{/g)].flatMap(m => m[1].split(','));
     expect(selectors.length).toBeGreaterThan(0);
     for (const selector of selectors) expect(selector).toMatch(/^\.artist-style/);
   });
 
-  it('reads a key that is not on the lists as the default', () => {
-    expect(pageStyleFromRow({ accent_color: 'constructor', heading_font: 'comic-sans' })).toEqual({ accentColor: null, headingFont: null });
-    expect(pageStyleFromRow(null)).toEqual({ accentColor: null, headingFont: null });
+});
+
+describe('a stored row', () => {
+  const none = { accentColor: null, logo: null };
+  it('reads a color that is not on the list as the default', () => {
+    expect(pageStyleFromRow({ accent_color: 'constructor' })).toEqual(none);
+    expect(pageStyleFromRow(null)).toEqual(none);
   });
 
-  it('loads each font by itself, from the host the CSP allows', () => {
-    const csp = readFileSync(new URL('../../../../netlify.toml', import.meta.url), 'utf8').match(/Content-Security-Policy = "([^"]+)"/)![1];
-    for (const font of Object.keys(HEADING_FONTS) as HeadingFont[]) {
-      const url = new URL(headingFontHref(font));
-      expect(csp.match(/style-src ([^;]+)/)![1]).toContain(url.host);
-      // The font host answers by the first family alone, so a second one would go missing.
-      expect(url.searchParams.getAll('family')).toHaveLength(1);
-    }
+  it('gives a logo only when it is whole, and served over https', () => {
+    const row = { logo_url: 'https://assets.example/logo.png', logo_width: 600, logo_height: 200 };
+    expect(pageStyleFromRow(row).logo).toEqual({ url: row.logo_url, width: 600, height: 200 });
+    expect([[600, 200], [400, 400], [90, 30]].map(([width, height]) => logoDisplayWidth({ url: '', width, height }))).toEqual([320, 112, 90]);
+    expect(pageStyleFromRow({ ...row, logo_width: null }).logo).toBeNull();
+    expect(pageStyleFromRow({ ...row, logo_url: 'javascript:alert(1)' }).logo).toBeNull();
   });
 });

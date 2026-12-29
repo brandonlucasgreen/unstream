@@ -127,7 +127,7 @@ describe('GET /api/artist-page', () => {
       link_dividers: null,
     };
 
-    it('groups links into sections with official last (faircamp + newsletter recategorized)', async () => {
+    it('groups links into sections with official after marketplaces (faircamp + newsletter recategorized)', async () => {
       mocks.getArtistProfileBySlug.mockResolvedValue({
         failed: false,
         bundle: { artist: claimedRow, profile: claimedProfile, links: sectionLinks },
@@ -137,8 +137,8 @@ describe('GET /api/artist-page', () => {
       expect(body.linkGroups.map((g: { section: string }) => g.section)).toEqual([
         'patronage',
         'marketplaces',
-        'social',
         'official',
+        'social',
       ]);
       const official = body.linkGroups.find((g: { section: string }) => g.section === 'official');
       expect(official.links.map((l: { platform: string }) => l.platform)).toEqual(['faircamp', 'newsletter']);
@@ -170,7 +170,7 @@ describe('GET /api/artist-page', () => {
       });
 
       const body = JSON.parse((await call('funkadelic')).body);
-      expect(body.sectionOrder).toEqual(['bio', 'featured', 'social', 'marketplaces', 'patronage', 'releases', 'subscribe']);
+      expect(body.sectionOrder).toEqual(['bio', 'featured', 'social', 'marketplaces', 'official', 'patronage', 'releases', 'subscribe']);
     });
 
     it('sectionOrder defaults when nothing is stored, and legacy fields stay consistent', async () => {
@@ -180,7 +180,7 @@ describe('GET /api/artist-page', () => {
       });
 
       const body = JSON.parse((await call('funkadelic')).body);
-      expect(body.sectionOrder).toEqual(['bio', 'featured', 'patronage', 'marketplaces', 'social', 'releases', 'subscribe']);
+      expect(body.sectionOrder).toEqual(['bio', 'featured', 'patronage', 'marketplaces', 'official', 'social', 'releases', 'subscribe']);
       // Legacy flat fields carry every link exactly once between them: socials only in
       // `socialLinks`, everything else in `links`. A client renders both lists, so a social
       // link in `links` shows twice on the page (it did, from UNS-221 until this was pinned).

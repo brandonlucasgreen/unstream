@@ -79,7 +79,7 @@ export interface ArtistPagePayload {
   tips?: { enabled: boolean; goals: TipGoal[] };
   /** Whether the artist's fan-list form shows (the later $5 plan only). Older cached responses omit it. */
   fanList?: boolean;
-  /** The artist's own accent color and heading font, while they're on the plan. Older cached responses omit it. */
+  /** The artist's own accent color and logo, while they're on the plan. Older cached responses omit it. */
   style?: PageStyle | null;
 }
 

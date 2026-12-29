@@ -256,7 +256,7 @@ export async function artistPage(slug: string | undefined, timer: SearchTimer = 
     // The fan list form (docs/specs/artist-plan-spec.md): only on the later $5 plan, so until
     // that exists, only on the admin's own artists. The webhook purges this page's cache when that changes.
     fanList,
-    // The artist's own accent color and heading font while they're on the plan, else null.
+    // The artist's own accent color and logo while they're on the plan, else null.
     style,
   };
 

@@ -1,8 +1,10 @@
-// API endpoint: /api/page-style — the artist's own look for their pages: one accent color and one
-// heading font (docs/specs/artist-plan-spec.md, "Step 3. Custom fonts and colors")
+// API endpoint: /api/page-style — the artist's own look for their pages: one accent color, and a
+// logo in place of their name (docs/specs/artist-plan-spec.md, "Step 3")
 //
-//   GET ?slug=                                what they picked, and whether they're on the plan
-//   PUT { slug, accentColor, headingFont }    save both; null is Unstream's default (plan required)
+//   GET ?slug=                        what they picked, and whether they're on the plan
+//   PUT { slug, accentColor, logo }   save (plan required). accentColor null is Unstream's default.
+//                                     logo is a new image as base64, null to remove it, or left out
+//                                     to keep the one there
 //
 // Reading stays open after the plan ends: the choice is kept, and the pages use it again if the
 // artist comes back. The pages check the plan themselves when they draw it.
@@ -11,10 +13,11 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { getClient, resolveOwnedArtist } from './db';
 import { endpoint, type EndpointResult, type SignedInRequest } from './http/endpoint';
 import { artistPlanOpenTo, hasArtistPlan } from './artist-plan-db';
+import { deleteLogoFile, storeLogo, type StoredLogo } from './page-logo';
 import { getPageStyle } from './page-style-db';
 import { purgeCacheTags } from './purge-cache';
 import { respond } from './tips-http';
-import { isAccentColor, isHeadingFont } from '../shared/page-style';
+import { isAccentColor } from '../shared/page-style';
 import { Sentry, withSentry } from '../lib/sentry';
 
 async function handleRequest({ method, user, query, body }: SignedInRequest): Promise<EndpointResult> {
@@ -39,22 +42,48 @@ async function handleRequest({ method, user, query, body }: SignedInRequest): Pr
 }
 
 async function save(client: SupabaseClient, artistId: string, slug: string, body: Record<string, unknown>) {
-  const { accentColor, headingFont } = body;
+  const { accentColor, logo } = body;
   if (accentColor !== null && !isAccentColor(accentColor)) return respond(400, { error: 'Pick a color from the list' });
-  if (headingFont !== null && !isHeadingFont(headingFont)) return respond(400, { error: 'Pick a font from the list' });
-  if (!(await hasArtistPlan(client, artistId))) return respond(402, { error: 'Your own colors and fonts come with the artist plan' });
+  if (logo !== undefined && logo !== null && typeof logo !== 'string') return respond(400, { error: 'Send the logo as base64' });
+  if (!(await hasArtistPlan(client, artistId))) return respond(402, { error: 'Your own logo and color come with the artist plan' });
 
-  const { error } = await client.from('artist_page_style').upsert({
+  const choice: Record<string, unknown> = {
     artist_id: artistId,
     accent_color: accentColor,
-    heading_font: headingFont,
     updated_at: new Date().toISOString(),
-  }, { onConflict: 'artist_id' });
+  };
+  let replacedKey: string | null = null;
+  let stored: StoredLogo | null = null;
+  if (logo !== undefined) {
+    const { data, error } = await client.from('artist_page_style').select('logo_key').eq('artist_id', artistId).maybeSingle();
+    if (error) throw new Error(`artist_page_style read failed: ${error.message}`);
+    replacedKey = data?.logo_key ?? null;
+    if (logo !== null) {
+      const result = await storeLogo(artistId, logo);
+      if ('error' in result) return respond(result.status, { error: result.error });
+      stored = result;
+    }
+    Object.assign(choice, {
+      logo_url: stored?.url ?? null,
+      logo_key: stored?.key ?? null,
+      logo_width: stored?.width ?? null,
+      logo_height: stored?.height ?? null,
+    });
+  }
+
+  const { error } = await client.from('artist_page_style').upsert(choice, { onConflict: 'artist_id' });
   if (error) throw new Error(`artist_page_style upsert failed: ${error.message}`);
 
   // The artist page's data, its crawler render, and every release page.
   await purgeCacheTags([`artist-page-${slug}`, `artist-${slug}`, `artist-releases-${slug}`], 'PageStyle');
-  return respond(200, { style: { accentColor, headingFont } });
+
+  // After the purge, so no cached page is left pointing at it. The same file uploaded again has the
+  // same key and stays. The save is already done, so a failure here is ours to look into.
+  if (replacedKey && replacedKey !== stored?.key) {
+    await deleteLogoFile(replacedKey).catch(err =>
+      Sentry.captureException(err, { extra: { context: 'page-style.delete-logo', key: replacedKey } }));
+  }
+  return respond(200, { style: await getPageStyle(client, artistId) });
 }
 
 export const handler = withSentry(endpoint({

@@ -40,7 +40,7 @@ import {
   releaseTypeLabel,
 } from "../shared/release-display.ts";
 import { stripeModeFromKey } from "../shared/artist-page-tips.ts";
-import { PAGE_STYLE_CLASS, headingFontHref, pageStyleCss, readPageStyle, type PageStyle } from "../shared/page-style.ts";
+import { PAGE_STYLE_CLASS, pageStyleCss, readPageStyle, type PageStyle } from "../shared/page-style.ts";
 import { licenseInfo, releaseLicense, type LicenseInfo } from "../shared/license.ts";
 import { escapeHtml } from "../shared/html.ts";
 
@@ -427,7 +427,7 @@ export default async function handler(request: Request, context: Context) {
 
     const description = `Where to buy ${release.title} by ${artist.name} — formats, prices, and how much reaches the artist.`;
 
-    // The artist's own accent and heading font (the artist plan). Decoration, so a failed read draws
+    // The artist's own accent color (the artist plan). Decoration, so a failed read draws
     // the default look, but it isn't cached: that would hold the wrong look for an hour.
     let style: PageStyle | null = null;
     let styleFailed = false;
@@ -467,7 +467,6 @@ export default async function handler(request: Request, context: Context) {
   <meta name="twitter:card" content="${artworkUrl ? 'summary_large_image' : 'summary'}">
   <link rel="canonical" href="${pageUrl}">
   <link href="https://api.fonts.coollabs.io/css2?family=Darker+Grotesque:wght@300..900&family=Stack+Sans+Headline:wght@400;500;600;700&display=swap" rel="stylesheet">
-  ${style?.headingFont ? `<link href="${escapeHtml(headingFontHref(style.headingFont))}" rel="stylesheet">` : ''}
   <style>${CSS}${style ? pageStyleCss(style) : ''}</style>
 </head>
 <body>

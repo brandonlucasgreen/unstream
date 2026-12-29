@@ -11,6 +11,10 @@ import { AVATAR_PLATFORMS } from '../components/ClaimPageUtils';
 import { getArtistNav } from '../services/artistNav';
 import { DEFAULT_SECTION_ORDER, normalizeSectionOrder, type PageSectionKey } from '../../../../api/shared/page-sections';
 import { MAX_CREDIT_LENGTH } from '../../../../api/shared/image-credit';
+import type { PageStyle } from '../../../../api/shared/page-style';
+import { AccentColorField, LogoField } from '../components/PageStyleFields';
+import { PlanRequired } from '../components/PlanRequired';
+import { ArtistPlanApiError, getPageStyle, planErrorText, savePageStyle, type PageStyleState } from '../services/artistPlan';
 import type { SourceId } from '../types';
 import { ApiError, apiRequest } from '../services/api';
 import { describePendingRename, getPendingRename, withdrawPendingRename, type PendingRename } from '../services/artistRename';
@@ -39,8 +43,7 @@ const SECTION_LABELS: Record<PageSectionKey, string> = {
   social: 'Social — Follow links',
   releases: 'Releases',
   subscribe: 'Email sign-up — fans join your list',
-  // Never in the artist's order (it always follows Marketplaces); here for the type's sake.
-  official: 'Official pages',
+  official: 'Official — your website, Wikipedia, Faircamp, newsletter',
 };
 
 // All platforms available for adding (sourced from the shared catalog).
@@ -220,13 +223,31 @@ export function ArtistEditPage() {
   // The sign-up form is a section only for an account whose plan can include a fan list; anyone else
   // would be arranging something their page never shows.
   const [fanListOpen, setFanListOpen] = useState(false);
+  // The logo and accent color, which come with the artist plan. Null until loaded, and for an
+  // account the plan isn't open to, which sees nothing of them.
+  const [pageStyle, setPageStyle] = useState<PageStyleState | null>(null);
+  const [pageStyleError, setPageStyleError] = useState<string | null>(null);
+  // Only what changed since the last save; a logo here is a data: URL.
+  const [styleEdits, setStyleEdits] = useState<Partial<PageStyle>>({});
   const userId = session?.user?.id;
   useEffect(() => {
     if (!userId || !accessToken) return;
     let cancelled = false;
-    getArtistNav(userId, accessToken).then(nav => { if (!cancelled) setFanListOpen(nav?.fans === true); });
+    getArtistNav(userId, accessToken).then(async nav => {
+      if (cancelled) return;
+      setFanListOpen(nav?.fans === true);
+      if (!nav?.plan || !slug) return;
+      try {
+        const loaded = await getPageStyle(accessToken, slug);
+        if (!cancelled) setPageStyle(loaded);
+      } catch (e) {
+        if (cancelled) return;
+        if (!(e instanceof ArtistPlanApiError)) Sentry.captureException(e, { extra: { context: 'artistEdit.loadPageStyle' } });
+        setPageStyleError('Couldn’t load your logo and accent color. Try refreshing.');
+      }
+    });
     return () => { cancelled = true; };
-  }, [userId, accessToken]);
+  }, [userId, accessToken, slug]);
 
   async function handleWithdrawRename() {
     if (!accessToken || !slug) return;
@@ -490,6 +511,24 @@ export function ArtistEditPage() {
         set('nameWarningConfirmed', false);
       }
       if (form.newSlug !== form.currentSlug) set('newSlug', form.currentSlug);
+
+      if (pageStyle?.onPlan && Object.keys(styleEdits).length > 0) {
+        const { accentColor, logo } = { ...pageStyle.style, ...styleEdits };
+        try {
+          const saved = await savePageStyle(session.access_token, form.currentSlug, {
+            accentColor,
+            logo: styleEdits.logo === undefined ? undefined : logo && logo.url.slice(logo.url.indexOf(',') + 1),
+          });
+          setPageStyle({ ...pageStyle, style: saved.style });
+          setStyleEdits({});
+        } catch (e) {
+          if (!(e instanceof ArtistPlanApiError)) Sentry.captureException(e, { extra: { context: 'artistEdit.savePageStyle' } });
+          set('error', `Everything was saved except your logo and accent color. ${planErrorText(e, 'Please try again.')}`);
+          set('saving', false);
+          return;
+        }
+      }
+
       set('success', pending
         ? `Saved. Changing ${describePendingRename(pending)} needs our approval first; we’ll email you when it’s done.`
         : 'Changes saved!');
@@ -531,6 +570,7 @@ export function ArtistEditPage() {
   if (form.loading) return <TabSkeleton label="Loading artist profile" />;
 
   const usedPlatforms = new Set(form.links.map(l => l.platform));
+  const look: PageStyle | null = pageStyle?.onPlan ? { ...pageStyle.style, ...styleEdits } : null;
 
   // Case-insensitive: the point of typing the name is deliberation, not spelling.
   const removeConfirmed =
@@ -599,6 +639,21 @@ export function ArtistEditPage() {
           );
         })()}
       </section>
+
+      {pageStyleError && <p className="text-sm text-error">{pageStyleError}</p>}
+      {pageStyle && !pageStyle.onPlan && (
+        <PlanRequired slug={form.currentSlug}>
+          With the artist plan, you can show your logo in place of your name and pick an accent color.
+          {(pageStyle.style.logo || pageStyle.style.accentColor) && ' What you chose before is saved, and comes back with the plan.'}
+        </PlanRequired>
+      )}
+      {look && (
+        <LogoField
+          logo={look.logo}
+          artistName={form.originalName}
+          onChange={logo => setStyleEdits(edits => ({ ...edits, logo }))}
+        />
+      )}
 
       {/* Profile Photo */}
       <section className="space-y-3">
@@ -690,11 +745,19 @@ export function ArtistEditPage() {
         )}
       </section>
 
+      {look && (
+        <AccentColorField
+          color={look.accentColor}
+          artistName={form.originalName}
+          onChange={accentColor => setStyleEdits(edits => ({ ...edits, accentColor }))}
+        />
+      )}
+
       {/* Page section order (UNS-221) */}
       <section className="space-y-3">
         <h2 className="text-sm font-medium">Page Sections</h2>
         <p className="text-xs text-text-muted">
-          Choose the order of the sections on your artist page. Official pages (your website, Wikipedia, Faircamp, Newsletter) always follow Marketplaces.
+          Choose the order of the sections on your artist page.
         </p>
 
         <SortableList
@@ -993,7 +1056,7 @@ export function ArtistEditPage() {
         <h2 className="text-sm font-semibold text-error">Danger zone</h2>
         <p className="text-xs text-text-muted">
           Removing {form.originalName} takes this artist off your account. Your bio, profile
-          photo, page style, fan list, tracked links, uploaded images and post schedule are
+          photo, logo, accent color, fan list, tracked links, uploaded images and post schedule are
           deleted, and unstream.stream/a/{form.currentSlug} goes back to being an unclaimed page
           built from search results. A paid plan is cancelled now, with no automatic refund, and a
           custom domain stops working. Export your fan list first if you want to keep it.

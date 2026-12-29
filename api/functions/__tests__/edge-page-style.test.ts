@@ -1,5 +1,5 @@
-// The artist's own accent color and heading font on the two edge-rendered pages: the release page
-// everyone gets and the artist page crawlers get (docs/specs/artist-plan-spec.md, "Step 3").
+// The artist's own accent color on the two edge-rendered pages: the release page
+// everyone gets and the artist page crawlers get, and their logo on the latter (docs/specs/artist-plan-spec.md, "Step 3").
 //
 // Loads the real edge functions the way release-page-unavailable.test.ts does: their Deno-only URL
 // imports rewritten to local stubs in a temp directory.
@@ -64,7 +64,7 @@ beforeEach(() => { vi.spyOn(console, 'error').mockImplementation(() => {}); });
 afterAll(() => { process.env = originalProcessEnv; });
 
 const row = (data: unknown): Answer => ({ data, error: null });
-const look = row({ accent_color: 'teal', heading_font: 'syne' });
+const look = row({ accent_color: 'teal', logo_url: 'https://assets.example/logo.png?a=1&b=2', logo_key: 'logo/a.png', logo_width: 600, logo_height: 200 });
 const base = {
   artists: row({ id: 'artist-1', slug: 'the-band', name: 'The Band', image_url: null, match_confidence: 'claimed' }),
   artist_profiles: row({ verified_at: '2026-06-01T00:00:00Z', user_id: null, bio: null }),
@@ -90,10 +90,9 @@ async function artist(answers: Record<string, Answer>) {
 }
 
 describe.each([['release page', release], ['artist page for crawlers', artist]] as const)('the %s', (_name, render) => {
-  it("draws the artist's color and font while they're on the plan", async () => {
+  it("draws the artist's color while they're on the plan", async () => {
     const html = await (await render({ artist_page_style: look, artist_plan_subscriptions: row({ status: 'active' }) })).text();
     expect(html).toContain('.artist-style{--color-accent-primary:#45d1c5');
-    expect(html).toContain('family=Syne:wght@700&amp;display=swap');
     // On the artist's part of the page, which starts after Unstream's header.
     expect(html).toContain('<div class="page-content artist-style">');
     expect(html.indexOf('</header>')).toBeLessThan(html.indexOf('page-content artist-style'));
@@ -105,7 +104,7 @@ describe.each([['release page', release], ['artist page for crawlers', artist]] 
     const html = await (await render({ artist_page_style: look, artist_plan_subscriptions: row({ status: 'canceled' }) })).text();
     expect(html).toContain('The Band');
     expect(html).not.toContain('.artist-style{');
-    expect(html).not.toContain('family=Syne');
+    expect(html).not.toContain('logo.png');
   });
 
   it("draws it for free on the admin's own artist", async () => {
@@ -125,6 +124,14 @@ describe.each([['release page', release], ['artist page for crawlers', artist]] 
     expect(response.status).toBe(200);
     expect(await response.text()).not.toContain('.artist-style{');
   });
+});
+
+it("puts the logo in the crawler page's heading, still named after the artist", async () => {
+  const onPlan = { artist_page_style: look, artist_plan_subscriptions: row({ status: 'active' }) };
+  const html = await (await artist(onPlan)).text();
+  expect(html).toMatch(/<h1[^>]*><img src="https:\/\/assets\.example\/logo\.png\?a=1&amp;b=2" alt="The Band" width="600" height="200"[^>]*><\/h1>/);
+  // The release page's heading is the release; the artist stays a link in text.
+  expect(await (await release(onPlan)).text()).not.toContain('logo.png');
 });
 
 it('a release page whose style read failed is not cached for an hour', async () => {

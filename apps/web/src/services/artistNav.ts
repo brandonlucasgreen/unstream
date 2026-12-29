@@ -16,7 +16,7 @@ export interface ArtistNav {
   tips: boolean;
   /**
    * Whether the artist plan is open to this account (the `artistPlan` flag, the admin always):
-   * Manage plan in the menu, and Edit page's tabs for tracked links, the domain and the look.
+   * Manage plan in the menu, and Edit page's logo, color, and tabs for tracked links and the domain.
    */
   plan?: boolean;
   /** Whether Fan list shows. False until the later $5 plan, the only one with a fan list. */

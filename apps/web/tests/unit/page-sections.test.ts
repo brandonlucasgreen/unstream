@@ -20,7 +20,7 @@ describe('normalizeSectionOrder', () => {
   it('accepts a full reorder and preserves it', () => {
     expect(
       normalizeSectionOrder(['bio', 'featured', 'social', 'marketplaces', 'patronage']),
-    ).toEqual(['bio', 'featured', 'social', 'marketplaces', 'patronage', 'releases', 'subscribe']);
+    ).toEqual(['bio', 'featured', 'social', 'marketplaces', 'official', 'patronage', 'releases', 'subscribe']);
   });
 
   it('drops duplicates and unknown keys, re-appends omissions in default order', () => {
@@ -29,6 +29,7 @@ describe('normalizeSectionOrder', () => {
       'featured',
       'patronage',
       'marketplaces',
+      'official',
       'social',
       'releases',
       'subscribe',
@@ -41,10 +42,23 @@ describe('normalizeSectionOrder', () => {
       'bio',
       'patronage',
       'marketplaces',
+      'official',
       'social',
       'releases',
       'subscribe',
     ]);
+  });
+});
+
+describe('official', () => {
+  it('stays right after marketplaces on a page saved before it could be moved', () => {
+    expect(normalizeSectionOrder(['marketplaces', 'bio', 'featured', 'patronage', 'social', 'releases', 'subscribe']))
+      .toEqual(['marketplaces', 'official', 'bio', 'featured', 'patronage', 'social', 'releases', 'subscribe']);
+  });
+
+  it('goes wherever the artist put it', () => {
+    const order = ['official', 'bio', 'social', 'marketplaces', 'featured', 'patronage', 'releases', 'subscribe'];
+    expect(normalizeSectionOrder(order)).toEqual(order);
   });
 });
 
@@ -62,6 +76,7 @@ describe('resolveSectionOrder', () => {
       'featured',
       'patronage',
       'marketplaces',
+      'official',
       'releases',
       'subscribe',
     ]);
@@ -108,7 +123,7 @@ describe('groupLinksIntoSections', () => {
       (l: { platform: string }) => cat(l.platform),
       [],
     );
-    expect(groups.map(g => g.key)).toEqual(['patronage', 'marketplaces', 'social', 'official']);
+    expect(groups.map(g => g.key)).toEqual(['patronage', 'marketplaces', 'official', 'social']);
     expect(groups.find(g => g.key === 'official')?.items).toHaveLength(2);
   });
 

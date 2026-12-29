@@ -4,7 +4,7 @@
 // whether the plan is open to them (the `artistPlan` flag, the admin always).
 
 import type { SoldPlanTier } from '../../../../api/shared/artist-plan';
-import type { PageStyle } from '../../../../api/shared/page-style';
+import type { AccentColor, PageStyle } from '../../../../api/shared/page-style';
 import { ApiError, apiRequest, type ApiRequestOptions } from './api';
 
 export type PlanInterval = 'month' | 'year';
@@ -163,8 +163,13 @@ export function getPageStyle(token: string, slug: string): Promise<PageStyleStat
   return call(token, `/api/page-style?${q(slug)}`);
 }
 
-export function savePageStyle(token: string, slug: string, style: PageStyle): Promise<{ style: PageStyle }> {
-  return call(token, '/api/page-style', { method: 'PUT', body: { slug, ...style } });
+/** `logo` is a new image as base64, null to remove it, or left out to keep the one there. */
+export function savePageStyle(
+  token: string,
+  slug: string,
+  change: { accentColor: AccentColor | null; logo?: string | null },
+): Promise<{ style: PageStyle }> {
+  return call(token, '/api/page-style', { method: 'PUT', body: { slug, ...change } });
 }
 
 export function getCustomDomain(token: string, slug: string): Promise<CustomDomainState> {

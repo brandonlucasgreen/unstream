@@ -5,7 +5,7 @@ status: In progress
 
 **Written:** 2026-12-04 · **Repriced:** 2026-12-29
 **Decided by Brandon (2026-12-29):** two plans, built one at a time. **Now: the $2 plan**, $2 a
-month or $20 a year: custom domain with release URLs, white label on that domain, custom fonts and
+month or $20 a year: custom domain with release URLs, white label on that domain, a custom logo and
 colors, tracked links and all-time analytics. **Later milestone: the $5 plan**, everything in $2
 plus the fan list and emails to fans. The free page keeps everything it has today.
 **Superseded:** $8 a month or $80 a year (2026-12-04), then pay what you want, $1 to $5 a month
@@ -46,7 +46,7 @@ Carrd's offering" ($19 a year for 10 pages and custom domains).
 | Analytics, including clicks by store and views per release | Last 30 days | All time | All time |
 | Custom domain (`www.yourband.com`), each release at its own URL on it | No | Yes | Yes |
 | White label: no Unstream branding when the page is opened on the custom domain | No | Yes | Yes |
-| Custom fonts and colors on the artist's pages | No | Yes | Yes |
+| Custom logo and color on the artist's pages | No | Yes | Yes |
 | Tracked links: named links that count visits and store clicks | No | Yes | Yes |
 | Fan list: a sign-up form on the artist page, export as CSV | No | No | Yes |
 | Emails to fans on the list | No | No | Yes |
@@ -105,8 +105,8 @@ closes that.
   subscription's price: the $2 prices give `basic`. There is no `fans` price yet.
 - Replace the boolean with `artistPlanTier(client, artistId): 'none' | 'basic' | 'fans'`, and two
   plain helpers on top: `hasArtistPlan` (any paid tier) and `hasFanList` (`fans` only).
-- Custom domain, its resolve and sweep, white label, tracked links, analytics history, and fonts
-  and colors keep using `hasArtistPlan`.
+- Custom domain, its resolve and sweep, white label, tracked links, analytics history, and logo
+  and color keep using `hasArtistPlan`.
 - `readFanListOpen`, `fan-list-signup.ts` and `fan-list-confirm.ts` switch to `hasFanList`, so the
   form never shows and no sign-up is accepted until the $5 plan exists. `artist-fans.ts` keeps
   export and removal open to the owner whatever the tier (a list survives moving down).
@@ -136,42 +136,27 @@ and the domain, tracked links and all-time analytics all work. Tests cover each 
 portal switches between them and cancels at period end, and Manage Plan shows $2/$20 with no fan
 list mention. `npm run verify` passes.
 
-### Step 3. Custom fonts and colors (built 2026-12-29)
+### Step 3. Custom logo and color (built 2026-12-29)
 
-**A default to start from; Brandon can change any of it** after seeing renders (DESIGN.md rule 9:
-taste decisions are made from renders, in both themes). As built: 33 colors and 36 fonts, all in
-`api/shared/page-style.ts` (it launched with eight and five; Brandon asked for "way more" the same day). The font is on the artist's name and the
-release's title only, since the other headings are small labels. The choice is in
-`artist_page_style`, saved through `/api/page-style`.
+It launched as heading fonts and colors on an Appearance tab. Brandon removed the fonts and the tab
+the same day: a font only ever changed the artist's name. A logo in its place does that job better.
 
-- **Where the artist sets them:** an **Appearance** tab on Edit Page (`/artist-edit/:slug/appearance`),
-  second after Profile in `EditTabs.tsx`, shown on the same terms. Without the
-  plan it says what it does and links to Manage Plan.
-- **What they pick:** one accent color from a fixed set of about eight swatches, and one heading
-  font from a short list of about five, plus "Unstream default" for each. No free color picker and
-  no uploaded fonts in v1: a fixed set can be checked for contrast once, and fonts load from the
-  host the CSP already allows (`api.fonts.coollabs.io` and `cdn.fonts.coollabs.io` in
-  `netlify.toml`), so the CSP doesn't change. Body text stays Stack Sans.
-- **Readable in both themes:** each swatch is stored with a dark-theme and a light-theme value,
-  and a test in the spirit of `color-contrast.test.ts` checks every swatch for AA in both themes
-  (4.5:1 for text, 3:1 for buttons and outlines), and the text on it through `fitTextColor()`.
-  The accent replaces Unstream's orange (`accent-primary`, `text-link`) on that artist's pages only;
-  backgrounds and body text keep the tokens.
-- **Where they show:** the artist page and that artist's release pages, on unstream.stream and on
-  the custom domain alike, so the artist sees the result without a domain. Unstream's own header,
-  footer and every other page keep Unstream's look.
-- **Storage:** a new migration adding `accent_color` and `heading_font` to the artist's row (or a
-  small `artist_page_style` table), each null for the default and checked against the allowed
-  keys, not free text. Saved through an owner-only endpoint, plan required, with its `mcp:`
-  declaration per `api/lib/tools/CLAUDE.md`.
-- **The edge renderers** (`api/edge/artist-page-static.ts`, `api/edge/release-page.ts`) keep their
-  own copy of the tokens (DESIGN.md, "token copies"), so they read the same two values and apply
-  them too. When the plan ends, the style falls back to the default without deleting the choice.
-
-**Done when:** an artist on the plan picks a swatch and a font, sees them on their artist page and
-a release page on unstream.stream and on their custom domain, in both themes; the contrast test
-passes for every swatch; the edge-rendered pages match; screenshots at 375px and desktop width in
-both themes are on the PR.
+- **Where the artist sets them:** on Edit Page's profile (`PageStyleFields.tsx`), saved with the
+  page's own Save button. Without the plan it says what it does and links to Manage Plan. The old
+  `/artist-edit/:slug/appearance` and `/look` addresses redirect there.
+- **Logo:** takes the place of the artist's name at the top of their artist page, for visitors and
+  crawlers alike, with the name as its alt text. Release pages keep the name in text. The browser
+  trims empty margins and sends a PNG of at most 1,000 x 400 px; the server takes PNG and JPEG only
+  (no SVG, which can carry script). The editor shows it on dark and on light, since a one-color logo
+  can vanish on one of them. Stored in Promote's uploads bucket, and deleted when it's replaced,
+  removed, or the claim or account goes.
+- **Accent color:** one of 33 swatches or "Unstream default", on the artist page and release pages.
+  No free color picker, so every swatch is checked for contrast once
+  (`page-style-contrast.test.ts`, AA in both themes). It replaces Unstream's orange on that artist's
+  part of the page only; Unstream's own header, footer and every other page keep Unstream's look.
+- **Storage:** `artist_page_style`, saved through `/api/page-style` (owner only, plan required). Its
+  `heading_font` column is unused and can be dropped by a later migration.
+- **When the plan ends** the pages go back to the default, and the choice is kept.
 
 ### Step 4. What's already built for the $2 plan (rechecked 2026-12-29, not yet with live Stripe or Cloudflare)
 
@@ -188,7 +173,7 @@ test-mode subscription and a real domain are launch step 3.
    customer portal switches between the two intervals and cancels at period end.
 2. **Cloudflare for SaaS:** unchanged (step 6 of "Before launch" below).
 3. **Test as himself** at $2 and $20: domain, white label, tracked links, all-time analytics,
-   fonts and colors, and no fan list form.
+   logo and color, and no fan list form.
 4. **For Artists page:** add the $2 plan and its price. The line "Unstream doesn't track who your
    listeners are" stays true while the fan list is closed; its rewording moves to Milestone 2.
 5. **The flag:** turn on `artistPlan` at `/admin/flags` last.

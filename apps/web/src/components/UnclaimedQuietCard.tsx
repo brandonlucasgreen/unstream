@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { ArtistPagePayload } from '../types/artist-page';
 import { analytics } from '../services/analytics';
-import { resolveSectionOrder, type PageSectionKey } from '../../../../api/shared/page-sections';
+import { resolveSectionOrder } from '../../../../api/shared/page-sections';
 import { SectionPillGroups, FollowLinks } from './ArtistLinkSections';
 import { SECTION_HEADINGS, resolveLinkGroups } from './ArtistLinkSectionsUtils';
 import { ReleasesSection } from './ReleasesSection';
@@ -22,9 +22,7 @@ export function UnclaimedQuietCard({ payload, slug, justClaimed, onSave, onUnsav
   const groupBySection = resolveLinkGroups(payload);
   // Link sections in the default order a claimed page starts from (an unclaimed artist has no
   // saved order, bio or featured release): Patronage, Marketplaces, Official, Follow.
-  // `official` isn't in the order; it renders directly after marketplaces, as on a claimed page.
-  const linkSections = resolveSectionOrder(null).flatMap((key): PageSectionKey[] =>
-    key === 'marketplaces' ? ['marketplaces', 'official'] : [key]);
+  const linkSections = resolveSectionOrder(null);
   const imageUrl = artist.imageUrl;
   const locationText = getLocationText(artist);
   const [bannerDismissed, setBannerDismissed] = useState(false);

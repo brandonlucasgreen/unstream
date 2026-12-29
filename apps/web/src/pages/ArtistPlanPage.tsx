@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import * as Sentry from '@sentry/react';
-import { ACCENT_COLORS, HEADING_FONTS, type PageStyle } from '../../../../api/shared/page-style';
+import { ACCENT_COLORS, type PageStyle } from '../../../../api/shared/page-style';
 import { useAuth } from '../contexts/AuthContext';
 import { TabSkeleton } from './ArtistSettingsLayout';
 import { useReportArtistName } from '../hooks/useReportArtistName';
@@ -115,7 +115,7 @@ function PlanSection({ slug, token, plan }: { slug: string; token: string; plan:
       <ul className="list-disc pl-5 space-y-1 text-sm text-text-secondary">
         <li>A custom domain for your page and each release, like www.yourband.com</li>
         <li>The choice to leave Unstream's branding off that domain</li>
-        <li>Your own accent color and heading font</li>
+        <li>Your logo in place of your name, and your own accent color</li>
         <li>Tracked links that count visits and store clicks</li>
         <li>Your analytics back to the start, not just the last 30 days</li>
       </ul>
@@ -176,9 +176,9 @@ interface Usage {
   domain: string;
 }
 
-/** "Gold, Playfair Display", or that nothing's been picked. */
-function describeLook({ accentColor, headingFont }: PageStyle): string {
-  const picked = [accentColor && ACCENT_COLORS[accentColor].name, headingFont && HEADING_FONTS[headingFont].name].filter(Boolean);
+/** "Your logo, Gold", or that nothing's been picked. */
+function describeLook({ accentColor, logo }: PageStyle): string {
+  const picked = [logo && 'Your logo', accentColor && ACCENT_COLORS[accentColor].name].filter(Boolean);
   return picked.length > 0 ? picked.join(', ') : 'Unstream default';
 }
 
@@ -227,7 +227,7 @@ function PlanUsage({ slug, token, fans: hasFans }: { slug: string; token: string
     ...(hasFans ? [{ label: 'Fan list', to: `/fans/${s}`, value: usage?.fans }] : []),
     { label: 'Tracked links', to: `/artist-edit/${s}/links`, value: usage?.links },
     { label: 'Custom domain', to: `/artist-edit/${s}/domain`, value: usage?.domain },
-    { label: 'Appearance', to: `/artist-edit/${s}/appearance`, value: usage?.look },
+    { label: 'Logo and color', to: `/artist-edit/${s}`, value: usage?.look },
   ];
 
   return (

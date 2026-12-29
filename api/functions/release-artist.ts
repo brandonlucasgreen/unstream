@@ -16,6 +16,7 @@ import { deleteCustomHostname } from './cloudflare-saas';
 import { cancelArtistPlan } from './artist-plan-cancel';
 import type { ArtistPlanRow } from './artist-plan-db';
 import type { CustomDomainRow } from './custom-domain-db';
+import { deleteLogosOf } from './page-logo';
 import { discardUploads } from './promote-assets-db';
 import { invalidateArtistDirectory, purgeCacheTags } from './purge-cache';
 
@@ -95,7 +96,10 @@ export async function disconnectServices(
     }
   });
 
-  await step('uploads', () => discardUploads(ids, startedBy, new Date()));
+  await step('uploads', async () => {
+    await discardUploads(ids, startedBy, new Date());
+    await deleteLogosOf(client, ids);
+  });
 }
 
 /** Take a custom domain off Cloudflare, forget it, and clear what the CDN holds for it. */

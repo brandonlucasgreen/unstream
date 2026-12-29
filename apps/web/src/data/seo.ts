@@ -64,7 +64,6 @@ export const PAGES: PageMeta[] = [
   { path: '/fan-list/leave', name: 'Leave a list' },
   { path: '/artist-edit/:slug/links', name: 'Tracked links' },
   { path: '/artist-edit/:slug/domain', name: 'Custom domain' },
-  { path: '/artist-edit/:slug/appearance', name: 'Appearance' },
   { path: '/artist-edit/:slug', name: 'Edit profile' },
   { path: '/artists', name: 'Indie artist index' },
   { path: '/known-artists', name: 'Artists you know' },
