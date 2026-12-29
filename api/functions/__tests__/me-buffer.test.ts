@@ -167,6 +167,18 @@ describe('the gate', () => {
     expect(res.headers.Location).toBe('https://unstream.stream/promote/kid-lightbulbs?buffer=connected');
   });
 
+  it('treats an explicit default return path the same as none', async () => {
+    asUser('admin@example.com');
+    const start = await call('POST', '/start', '', { returnTo: '/my-artists' });
+    expect(start.statusCode).toBe(200);
+    expect(redisSet.mock.calls[0][1]).toMatchObject({ returnTo: '/my-artists' });
+
+    redisGet.mockResolvedValue(pendingFlow({ returnTo: '/my-artists' }));
+    exchangeCode.mockResolvedValue({ accessToken: 'a', refreshToken: 'r', expiresAt: new Date() });
+    const res = await call('GET', '/callback', `?state=${STATE}&code=c`);
+    expect(res.headers.Location).toBe('https://unstream.stream/my-artists?buffer=connected');
+  });
+
   it('sends a declined connection back to the page that started it too', async () => {
     redisGet.mockResolvedValue(pendingFlow({ returnTo: '/promote/kid-lightbulbs' }));
     const res = await call('GET', '/callback', `?state=${STATE}&error=access_denied`);

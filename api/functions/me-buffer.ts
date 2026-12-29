@@ -35,13 +35,14 @@ export const DEFAULT_RETURN_PATH = '/my-artists';
 
 /**
  * The pages that may start a connection and be returned to: the Promote page's Autopost and
- * Campaigns tabs (either may be where an artist connects Buffer). An allowlist rather than "any
- * path", so a crafted /start can't send someone back to an arbitrary page. Same origin either way,
- * so there is no open redirect.
+ * Campaigns tabs (either may be where an artist connects Buffer), and the default return for a
+ * /start that names no page — the same answer either way, so an explicit one can't fail where
+ * omitting it succeeds. An allowlist rather than "any path", so a crafted /start can't send
+ * someone back to an arbitrary page. Same origin either way, so there is no open redirect.
  */
 export function isAllowedReturnPath(path: unknown): path is string {
   return typeof path === 'string'
-    && /^\/promote\/[A-Za-z0-9_-]+(\/campaigns)?$/.test(path);
+    && (path === DEFAULT_RETURN_PATH || /^\/promote\/[A-Za-z0-9_-]+(\/campaigns)?$/.test(path));
 }
 
 /**
