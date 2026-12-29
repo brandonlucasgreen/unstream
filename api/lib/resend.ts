@@ -44,6 +44,7 @@ export async function sendTransactionalEmail(params: SendEmailParams): Promise<S
   }
 
   let response: Response;
+  let raw: string;
   try {
     response = await fetch(RESEND_SEND_URL, {
       method: 'POST',
@@ -62,6 +63,8 @@ export async function sendTransactionalEmail(params: SendEmailParams): Promise<S
       }),
       signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
     });
+    // In here too: the connection can drop, or time out, while the reply is being read.
+    raw = await response.text();
   } catch (error) {
     // Timeout or network failure — we don't know whether Resend received it, so say so
     // rather than guessing in either direction.
@@ -70,7 +73,6 @@ export async function sendTransactionalEmail(params: SendEmailParams): Promise<S
     return { ok: false, error: error instanceof Error ? error.message : 'network error' };
   }
 
-  const raw = await response.text();
   let payload: { id?: string; message?: string } = {};
   try {
     payload = raw ? JSON.parse(raw) : {};

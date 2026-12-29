@@ -234,6 +234,17 @@ describe('asking for a deletion', () => {
     expect(mocks.decr).toHaveBeenCalledWith(`account-deletion:${FAN}`);
   });
 
+  it('does not count a request the database refused', async () => {
+    await db.exec('ALTER TABLE account_deletion_requests RENAME TO unwritable');
+    try {
+      expect((await call('POST', { email: EMAIL })).status).toBe(500);
+    } finally {
+      await db.exec('ALTER TABLE unwritable RENAME TO account_deletion_requests');
+    }
+    expect(mocks.decr).toHaveBeenCalledTimes(1);
+    expect(mocks.sendEmail).not.toHaveBeenCalled();
+  });
+
   it('names the artists and the paid plans it would take', async () => {
     const paid = await claimArtist('Paid Band');
     await claimArtist('Free Band', { verified: false });

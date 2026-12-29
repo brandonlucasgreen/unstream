@@ -111,7 +111,10 @@ async function handleRequest({ method, user, body }: SignedInRequest): Promise<E
     created_at: new Date().toISOString(),
     expires_at: new Date(Date.now() + LINK_TTL_MINUTES * 60 * 1000).toISOString(),
   }, { onConflict: 'user_id' });
-  if (saveError) throw new Error(`account_deletion_requests upsert failed: ${saveError.message}`);
+  if (saveError) {
+    await giveBackRequest(user.userId);
+    throw new Error(`account_deletion_requests upsert failed: ${saveError.message}`);
+  }
 
   const link = deletionLink(token);
   const sent = await sendTransactionalEmail({
