@@ -407,6 +407,19 @@
   to = "/.netlify/functions/me-email-confirm"
   status = 200
 
+# Deleting your own account (docs/specs/account-deletion-spec.md): what it takes (GET), ask for
+# the emailed link (POST), take it back (DELETE). The link opens /settings?delete_account=<token>,
+# and the button there posts the token to /confirm, which does the deleting.
+[[redirects]]
+  from = "/api/me/account"
+  to = "/.netlify/functions/me-account"
+  status = 200
+
+[[redirects]]
+  from = "/api/me/account/confirm"
+  to = "/.netlify/functions/me-account-confirm"
+  status = 200
+
 # Bandcamp collection connection (Subsonic beta). The connect POST carries a credential,
 # which is why it's proxied server-side and stored encrypted — requires
 # BANDCAMP_CREDENTIAL_KEY (see api/functions/credential-crypto.ts).

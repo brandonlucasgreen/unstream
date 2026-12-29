@@ -128,4 +128,12 @@ describe('sendTransactionalEmail', () => {
     expect(result.ok).toBe(false);
     expect(mocks.captureException).toHaveBeenCalled();
   });
+
+  // Callers undo what they did when a send isn't ok, which they can't do if it throws instead.
+  it('reports a connection that drops while the reply is being read, without throwing', async () => {
+    fetchMock.mockResolvedValue({ ok: true, status: 200, text: () => Promise.reject(new TypeError('terminated')) });
+
+    expect(await sendTransactionalEmail(params)).toEqual({ ok: false, error: 'terminated' });
+    expect(mocks.captureException).toHaveBeenCalled();
+  });
 });

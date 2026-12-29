@@ -183,7 +183,7 @@ async function createCheckout(body: Record<string, unknown>, fan: BearerUser | n
   // trusts a session's metadata: the artist can create sessions on their own account with any
   // metadata they like (20261204130000_tip-checkouts.sql). Unwritten, the fan isn't sent to pay:
   // a payment the webhook won't record must not be taken.
-  const { error: ledgerError } = await getClient()!.from('tip_checkouts').insert({
+  const started = {
     stripe_session_id: session.id,
     artist_id: artist.id,
     stripe_account_id: account.stripe_account_id,
@@ -192,8 +192,14 @@ async function createCheckout(body: Record<string, unknown>, fan: BearerUser | n
     gross_cents: breakdown.grossCents,
     application_fee_cents: breakdown.applicationFeeCents,
     goal_id: goalId,
-    fan_user_id: fan?.userId ?? null,
-  });
+  };
+  const ledger = () => getClient()!.from('tip_checkouts');
+  let { error: ledgerError } = await ledger().insert({ ...started, fan_user_id: fan?.userId ?? null });
+  // 23503: the fan deleted their account and this tab still holds its old token, which reads as
+  // signed in for up to an hour. They can tip like anyone signed out.
+  if (ledgerError?.code === '23503' && fan) {
+    ({ error: ledgerError } = await ledger().insert({ ...started, fan_user_id: null }));
+  }
   if (ledgerError) throw new Error(`tip_checkouts insert failed: ${ledgerError.message}`);
 
   return respond(200, { url: session.url, breakdown });

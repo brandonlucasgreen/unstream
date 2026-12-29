@@ -117,6 +117,7 @@ export const PAGES: PageMeta[] = [
   },
   { path: '/faq', name: 'FAQ' },
   { path: '/settings', name: 'Settings' },
+  { path: '/account-deleted', name: 'Account deleted' },
   { path: '/tip/thanks', name: 'Thank you for your tip' },
   { path: '/tip/:slug', name: 'Tip an artist' },
   { path: '/u/:handle', name: 'Collection' },

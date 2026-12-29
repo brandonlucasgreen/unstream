@@ -27,7 +27,7 @@ export function PrivacyPolicyPage() {
         <div className="max-w-3xl mx-auto">
           <article className="prose prose-lg dark:prose-invert max-w-none prose-a:text-link text-text-primary">
             <h1 className="font-display text-3xl font-semibold text-text-primary mb-6">Privacy Policy</h1>
-            <p className="text-text-muted text-sm mb-8">Last updated: December 11, 2026</p>
+            <p className="text-text-muted text-sm mb-8">Last updated: December 29, 2026</p>
 
             <div className="mb-10 p-5 rounded-lg bg-bg-secondary border border-border not-prose">
               <h3 className="font-display text-xl font-semibold text-text-primary mb-3">The short version</h3>
@@ -58,7 +58,11 @@ export function PrivacyPolicyPage() {
                   until you turn them on.
                 </li>
                 <li>
-                  Ask us for your data or ask us to delete it at{' '}
+                  You can delete your account yourself in{' '}
+                  <Link to="/settings" className="text-link hover:text-accent-secondary transition-colors underline">
+                    your settings
+                  </Link>
+                  . Ask us for a copy of your data, or for help deleting it, at{' '}
                   <a href="mailto:support@unstream.stream" className="text-link hover:text-accent-secondary transition-colors underline">
                     support@unstream.stream
                   </a>
@@ -341,7 +345,9 @@ export function PrivacyPolicyPage() {
 
             <Section title="How long we keep it">
               <ul className="list-disc ml-5 text-text-primary/90 mb-3 space-y-1">
-                <li><strong>Account data</strong> — until you delete your account.</li>
+                <li><strong>Account data</strong> — until you delete your account, which you can do in your settings. It goes right away, not after a waiting period.</li>
+                <li><strong>Records of tips</strong> — kept after you delete your account, for the artist's records, but no longer linked to you.</li>
+                <li><strong>Payments for an artist plan</strong> — Stripe keeps its own billing records, under its own privacy policy.</li>
                 <li><strong>Removed saved artists</strong> — a deletion marker is kept for 30 days so your other devices learn about the removal, then permanently erased.</li>
                 <li><strong>Search results cache</strong> — usually 30 minutes.</li>
                 <li><strong>Rate-limiting records</strong> — at most 24 hours.</li>
@@ -363,7 +369,7 @@ export function PrivacyPolicyPage() {
               </P>
               <P>
                 Some you can exercise yourself, right now: your saved artists, username, location
-                and sharing setting are all editable in{' '}
+                and sharing setting are all editable, and your account and its data can be deleted, in{' '}
                 <Link to="/settings" className="text-link hover:text-accent-secondary transition-colors underline">
                   your settings
                 </Link>
@@ -371,8 +377,8 @@ export function PrivacyPolicyPage() {
                 release feed token can be rotated or revoked.
               </P>
               <P>
-                For anything else — a copy of everything we hold on you, or deletion of your
-                account and its data — email{' '}
+                For anything else — a copy of everything we hold on you, or if you'd rather we
+                deleted your account for you — email{' '}
                 <a href="mailto:support@unstream.stream" className="text-link hover:text-accent-secondary transition-colors underline">
                   support@unstream.stream
                 </a>

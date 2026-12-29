@@ -24,7 +24,7 @@ export function TermsOfUsePage() {
         <div className="max-w-3xl mx-auto">
           <article className="prose prose-lg dark:prose-invert max-w-none prose-a:text-link text-text-primary">
             <h1 className="font-display text-3xl font-semibold text-text-primary mb-6">Terms of Use</h1>
-            <p className="text-text-muted text-sm mb-8">Last updated: November 19, 2026</p>
+            <p className="text-text-muted text-sm mb-8">Last updated: December 29, 2026</p>
 
             <div className="mb-10 p-5 rounded-lg bg-bg-secondary border border-border not-prose">
               <h3 className="font-display text-xl font-semibold text-text-primary mb-3">The short version</h3>
@@ -130,8 +130,12 @@ export function TermsOfUsePage() {
                 <li>One person, one account. Don't create accounts to evade a suspension or a rate limit.</li>
               </ul>
               <P>
-                You can delete your account and the data attached to it at any time by emailing
-                support@unstream.stream.
+                You can delete your account and the data attached to it at any time in{' '}
+                <Link to="/settings" className="text-link hover:text-accent-secondary transition-colors underline">
+                  your settings
+                </Link>
+                , or by emailing support@unstream.stream. If you pay for an artist plan, deleting your account
+                cancels it right away, with no automatic refund for the time left.
               </P>
             </Section>
 
@@ -457,8 +461,8 @@ export function TermsOfUsePage() {
 
             <Section n={17} title="Suspension and termination">
               <P>
-                You can stop using the Service whenever you like, and delete your account by emailing
-                support@unstream.stream.
+                You can stop using the Service whenever you like, and delete your account in your settings or by
+                emailing support@unstream.stream.
               </P>
               <P>
                 We may suspend or terminate your account, or remove content, if you break these Terms, if your use

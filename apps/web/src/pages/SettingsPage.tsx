@@ -9,6 +9,7 @@ import { LocationField } from '../components/LocationField';
 import { PasswordChangeForm } from '../components/PasswordChangeForm';
 import { TwoFactorSection } from '../components/TwoFactorSection';
 import { PasskeysSection } from '../components/PasskeysSection';
+import { DeleteAccountSection } from '../components/DeleteAccountSection';
 import { EmailChangeForm } from '../components/EmailChangeForm';
 import { refreshSessionAfterEmailChange } from '../services/auth';
 import { SharingControls } from '../components/SharingControls';
@@ -30,7 +31,7 @@ interface Settings {
 }
 
 export function SettingsPage() {
-  const { session, isLoading: authLoading } = useAuth();
+  const { session, isLoading: authLoading, signOut } = useAuth();
   const [settings, setSettings] = useState<Settings | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -51,6 +52,11 @@ export function SettingsPage() {
     confirmToken ? 'working' : null,
   );
   const [confirmMessage, setConfirmMessage] = useState<string | null>(null);
+  // ?delete_account=<token> arrives from the link in the deletion email. It only shows the last
+  // step in DeleteAccountSection; nothing is sent until its button is pressed.
+  const deletionParam = searchParams.get('delete_account');
+  const [deletionToken, setDeletionToken] = useState(deletionParam);
+  const [accountDeleted, setAccountDeleted] = useState(false);
 
   // Keyed on the user, not the session object: Supabase hands over a new session on every token
   // refresh (hourly, and on tab focus), and re-running this load drops the page back to its
@@ -140,8 +146,20 @@ export function SettingsPage() {
     confirmChange();
   }, [session, authLoading, confirmToken, setSearchParams]);
 
+  // Kept in state, not the address bar, where a shared link or a reload would carry it on. Only once
+  // signed in: someone signed out takes the link through /login below.
+  useEffect(() => {
+    if (userId && deletionParam) setSearchParams({}, { replace: true });
+  }, [userId, deletionParam, setSearchParams]);
+
+  // Before the signed-out check: signing out is part of it, and would otherwise land on /login.
+  if (accountDeleted) {
+    return <Navigate to="/account-deleted" replace />;
+  }
+
   if (!authLoading && !session) {
-    return <Navigate to="/login" replace />;
+    const next = deletionParam && `/settings?delete_account=${encodeURIComponent(deletionParam)}`;
+    return <Navigate to={next ? `/login?next=${encodeURIComponent(next)}` : '/login'} replace />;
   }
 
   if (authLoading || loading) {
@@ -294,6 +312,17 @@ export function SettingsPage() {
             <h2 className="text-lg font-semibold">Two-step verification</h2>
             <TwoFactorSection />
           </section>
+
+          <DeleteAccountSection
+            accessToken={session!.access_token}
+            email={session!.user?.email ?? ''}
+            token={deletionToken}
+            onTokenDone={() => setDeletionToken(null)}
+            onDeleted={() => {
+              setAccountDeleted(true);
+              void signOut();
+            }}
+          />
         </div>
       </main>
 

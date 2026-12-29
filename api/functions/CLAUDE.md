@@ -112,7 +112,22 @@ On the server:
 
 ## Account settings
 
-`/settings` is backed by the `me-*` functions (`me-settings`, `me-username`, `me-location`, `me-password`, `me-notifications`, `me-bandcamp`) plus `user-sharing.ts`; `me-tips` backs its Tip History section; `me-feed-token` backs the Release calendar on `/my-saved-artists` instead. Each should have a test in `api/functions/__tests__/`, which is typechecked by being there — **follow that pattern for new account endpoints.** The "Two-step verification" section (`id="two-step"`, below Password) is the exception that needs no backing function: it talks to Supabase Auth directly from the browser.
+`/settings` is backed by the `me-*` functions (`me-settings`, `me-username`, `me-location`, `me-password`, `me-notifications`, `me-bandcamp`, `me-account`) plus `user-sharing.ts`; `me-tips` backs its Tip History section; `me-feed-token` backs the Release calendar on `/my-saved-artists` instead. Each should have a test in `api/functions/__tests__/`, which is typechecked by being there — **follow that pattern for new account endpoints.** The "Two-step verification" section (`id="two-step"`, below Password) is the exception that needs no backing function: it talks to Supabase Auth directly from the browser.
+
+### Deleting an account
+
+`me-account.ts` asks (type the email, get a link good for an hour; one row per person in `account_deletion_requests`, the token kept as a hash) and `me-account-confirm.ts` does it. Opening the link deletes nothing, because mail scanners open links; only the button on `/settings` does, once "delete" is typed. Spec: `docs/specs/account-deletion-spec.md`. The rules:
+
+- **The order is the design** (`account-deletion.ts`): plan, domain and uploads first, because our row is the only record of what to stop at Stripe, Cloudflare and the bucket; then the claims and the tables with no key to `auth.users`; the auth user last, which cascades to the rest. Any step can fail, and the same link runs it again, so every step must be safe to repeat and "already gone" counts as done.
+- **Not for 7 days after the email address changes** (`emailChangeHold`), or a stolen session could move the account to its own mailbox and confirm from there. A trigger on `auth.users` records the change, because a session can ask Supabase for one without going through `me-email.ts`. A failed read refuses. The same trigger moves `api_keys` and `email_log` to the new address, since they know the account by nothing else.
+- **"Remove this artist" is the same code** (`release-artist.ts`). Something new that belongs to a claim, or that an artist can set up outside our database, is cleared there, once, for both.
+- **A new table with a user id or an email needs a decision.** Give it a foreign key to `auth.users` (`CASCADE` or `SET NULL`), or delete it by hand. `account-deletion-schema.test.ts` replays every migration and fails on a column that is neither.
+- **Never delete the `artists` row.** `tip_payments` and `support_entries` restrict it, and it's public data.
+- **A deleted account's token still verifies locally for up to an hour.** What it tries to write, the foreign keys refuse, and `endpoint()` turns that failure into a 401 (`account-gone.ts`), so clients sign out instead of retrying. A bare `user_id` with no key would let it write data back.
+- An image a post in Buffer still needs keeps its file until the day after the post (`promote_assets.keep_until`), then the daily sweep deletes it.
+- The `ADMIN_EMAIL` account is refused.
+
+`__tests__/migrated-db.ts` runs functions against the real schema in PGlite; use it when the subject is what a foreign key does, and `fake-supabase.ts` for the rest.
 
 ## Claiming an artist
 

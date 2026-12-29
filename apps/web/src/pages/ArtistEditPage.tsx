@@ -993,8 +993,10 @@ export function ArtistEditPage() {
         <h2 className="text-sm font-semibold text-error">Danger zone</h2>
         <p className="text-xs text-text-muted">
           Removing {form.originalName} takes this artist off your account. Your bio, profile
-          photo, featured release and link dividers are deleted, and unstream.stream/a/
-          {form.currentSlug} goes back to being an unclaimed page built from search results.
+          photo, page style, fan list, tracked links, uploaded images and post schedule are
+          deleted, and unstream.stream/a/{form.currentSlug} goes back to being an unclaimed page
+          built from search results. A paid plan is cancelled now, with no automatic refund, and a
+          custom domain stops working. Export your fan list first if you want to keep it.
           Your platform links stay on it. You can claim the page again later.
         </p>
 
