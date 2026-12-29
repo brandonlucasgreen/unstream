@@ -83,7 +83,7 @@
     "eslint-plugin-react-refresh": "^0.5.8",
     "fast-xml-parser": "^5.12.2",
     "globals": "^17.15.1",
-    "jsdom": "^29.1.1",
+    "jsdom": "^31.3.0",
     "pg": "^8.23.1",
     "playwright": "1.66.1",
     "react": "^19.2.9",
