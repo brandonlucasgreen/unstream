@@ -3,6 +3,8 @@ import { leadingOfferSummary, orderedSourcePlatforms, formatReleaseDate, release
 import { openLicenseTag } from '../../../../api/shared/license';
 import { PLATFORMS } from '../../../../api/shared/platform-registry';
 import { PlatformIcon } from './PlatformIcon';
+import { iconColor } from '../utils/colors';
+import { usePrefersLightTheme } from '../hooks/usePrefersLightTheme';
 import type { ArtistPagePayload } from '../types/artist-page';
 import type { SourceId } from '../types';
 import { releaseHref } from '../customDomain';
@@ -145,6 +147,9 @@ function PageButton({
 }
 
 function ReleaseRow({ release, artistSlug }: { release: Release; artistSlug: string }) {
+  // The marks are drawn on the row itself, with no badge tint behind them, so a brand colour
+  // that vanishes into that row has to become the theme's ink (Ampwall's near-black knob in dark).
+  const theme = usePrefersLightTheme() ? 'light' : 'dark';
   const date = formatReleaseDate(release.releaseDate, release.datePrecision);
 
   // Capitalised in the helper rather than with a `capitalize` class, which would apply to the
@@ -202,7 +207,7 @@ function ReleaseRow({ release, artistSlug }: { release: Release; artistSlug: str
                 <PlatformIcon
                   key={p}
                   sourceId={p as SourceId}
-                  color={PLATFORMS[p]?.color ?? '#888'}
+                  color={iconColor(PLATFORMS[p]?.color ?? '#888', theme)}
                   emoji={PLATFORMS[p]?.icon ?? '🔗'}
                   className="w-3.5 h-3.5"
                 />

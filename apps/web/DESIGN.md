@@ -59,7 +59,7 @@ The three accents together (orange, teal, yellow) are the Unstream mark. They ap
 
 ### Platform colours
 
-A platform's brand colour comes from the registry (`PLATFORMS[id].color`) at runtime. Never hard-code one in a class. Brand colours assume a white page, and several vanish in one theme (Ampwall and Discogs in dark; Subvert, TikTok and Threads in light), so always pass them through `badgeColors()` / `fitTextColor()` in `src/utils/colors.ts`, which `color-contrast.test.ts` checks for every platform in both themes.
+A platform's brand colour comes from the registry (`PLATFORMS[id].color`) at runtime. Never hard-code one in a class. Brand colours assume a white page, and several vanish in one theme (Ampwall and Discogs in dark; Subvert, TikTok and Threads in light), so always pass them through `badgeColors()` for badge text, `fitTextColor()` for text on a custom tint, and `iconColor()` for a mark drawn on its own — which keeps the brand colour where it clears the 3:1 graphic minimum on the row and falls back to white (dark) or black (light) where it doesn't. `color-contrast.test.ts` checks all three for every platform in both themes.
 
 ## Typography
 
