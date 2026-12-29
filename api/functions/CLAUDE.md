@@ -125,6 +125,7 @@ On the server:
 - **Never delete the `artists` row.** `tip_payments` and `support_entries` restrict it, and it's public data.
 - **A deleted account's token still verifies locally for up to an hour.** What it tries to write, the foreign keys refuse, and `endpoint()` turns that failure into a 401 (`account-gone.ts`), so clients sign out instead of retrying. A bare `user_id` with no key would let it write data back.
 - An image a post in Buffer still needs keeps its file until the day after the post (`promote_assets.keep_until`), then the daily sweep deletes it.
+- **A restored backup brings deleted accounts back**, so each deleted id is kept in Redis for 35 days (`deleted-accounts.ts`) and `npm run redelete:accounts` deletes them again (`docs/database-backups.md`, "After any restore"). The privacy policy promises this, and backups gone within 30 days.
 - The `ADMIN_EMAIL` account is refused.
 
 `__tests__/migrated-db.ts` runs functions against the real schema in PGlite; use it when the subject is what a foreign key does, and `fake-supabase.ts` for the rest.

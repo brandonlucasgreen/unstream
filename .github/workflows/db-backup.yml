@@ -5,7 +5,7 @@ name: Database backup
 #
 # Why this exists alongside Supabase's own backups: Pro keeps daily backups for 7 days, held in
 # the Supabase account and restorable only back into Supabase. This workflow covers what that
-# leaves open — 30 days of retention, a copy at a second vendor that survives losing the Supabase
+# leaves open — 28 days of retention, a copy at a second vendor that survives losing the Supabase
 # account itself, encryption to a key only the owner holds, plain SQL restorable anywhere, and a
 # restore proven on every run rather than assumed. docs/specs/infrastructure-independence-plan.md
 # deliberately leaves the database on Supabase, so this is the hedge against that one remaining
@@ -25,7 +25,8 @@ name: Database backup
 #      count against the dump (.github/scripts/db-restore-check.sh). A backup nobody has restored
 #      is a hope, not a backup.
 #
-# Retention is an R2 lifecycle rule on the bucket (delete after 30 days), not this workflow.
+# Retention is an R2 lifecycle rule on the bucket (delete after 28 days), not this workflow. The
+# privacy policy promises 30, so never lengthen the rule without changing the policy.
 #
 # Failure is loud: any failed step opens (or comments on) a "Database backup failing" issue, and
 # the next successful run closes it. Scheduled-workflow failure emails go only to whoever last
