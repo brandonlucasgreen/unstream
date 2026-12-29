@@ -12,7 +12,8 @@ const from = vi.fn();
 const refreshTokens = vi.fn();
 const captureMessage = vi.fn();
 
-vi.mock('../db', () => ({ getClient: () => ({ from: (...a: unknown[]) => from(...a) }) }));
+let databaseConfigured = true;
+vi.mock('../db', () => ({ getClient: () => (databaseConfigured ? { from: (...a: unknown[]) => from(...a) } : null) }));
 
 vi.mock('../credential-crypto', () => ({
   isCredentialKeyConfigured: () => true,
@@ -31,7 +32,7 @@ vi.mock('../../lib/sentry', () => ({
   withSentry: (h: unknown) => h,
 }));
 
-const { BufferNotConnectedError, getBufferConnection, saveBufferConnection, usableAccessToken } = await import('../buffer-db');
+const { BufferNotConnectedError, clearBufferConnection, getBufferConnection, saveBufferConnection, usableAccessToken } = await import('../buffer-db');
 const { BufferError } = await import('../buffer-client');
 
 const hour = 3_600_000;
@@ -53,7 +54,7 @@ function stubSelect(data: unknown) {
   });
 }
 
-beforeEach(() => { from.mockReset(); refreshTokens.mockReset(); captureMessage.mockReset(); });
+beforeEach(() => { databaseConfigured = true; from.mockReset(); refreshTokens.mockReset(); captureMessage.mockReset(); });
 afterEach(() => { vi.clearAllMocks(); });
 
 describe('getBufferConnection', () => {
@@ -72,6 +73,14 @@ describe('getBufferConnection', () => {
     expect(await getBufferConnection('user-1')).toBeNull();
   });
 
+});
+
+describe('clearBufferConnection', () => {
+  // Disconnect answers "disconnected" once this returns, so doing nothing has to be an error.
+  it('throws rather than skipping the delete when there is no database', async () => {
+    databaseConfigured = false;
+    await expect(clearBufferConnection('user-1')).rejects.toThrow('Database not configured');
+  });
 });
 
 describe('saveBufferConnection', () => {

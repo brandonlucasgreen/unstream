@@ -80,7 +80,8 @@ export async function saveBufferConnection(userId: string, tokens: BufferTokens)
 /** Forget the connection: on disconnect, and when Buffer tells us the grant is dead. */
 export async function clearBufferConnection(userId: string): Promise<void> {
   const client = getClient();
-  if (!client) return;
+  // Thrown, not skipped: a disconnect that deleted nothing must not be reported as done.
+  if (!client) throw new BufferError(500, 'Database not configured');
   const { error } = await client.from('buffer_connections').delete().eq('user_id', userId);
   if (error) throw new Error(error.message);
 }
