@@ -1,5 +1,5 @@
 // A small in-memory stand-in for the Supabase client, for the tips tests. Covers the query shapes
-// those endpoints use: select/eq/neq/ilike/lt/is/in/not/order/limit/maybeSingle/single, insert (with unique
+// those endpoints use: select/eq/neq/like/ilike/lt/gte/is/in/not/order/limit/maybeSingle/single, insert (with unique
 // columns raising 23505), update and delete with filters, count heads, and rpc via handlers.
 // Embedded selects (`artists(...)`) are not modelled; tests that need them stub rpc or the row.
 
@@ -90,7 +90,10 @@ export function createFakeDb(): FakeDb {
         filters.push(r => String(get(r, c) ?? '').toLowerCase() === wanted);
         return builder;
       },
+      // Only the `prefix%` pattern the code under test uses.
+      like(c: string, pattern: string) { filters.push(r => String(get(r, c) ?? '').startsWith(pattern.replace(/%$/, ''))); return builder; },
       lt(c: string, v: number) { filters.push(r => Number(get(r, c) ?? 0) < v); return builder; },
+      gte(c: string, v: string | number) { filters.push(r => (get(r, c) as string | number) >= v); return builder; },
       is(c: string, v: null) { filters.push(r => (get(r, c) ?? null) === v); return builder; },
       in(c: string, vs: unknown[]) { filters.push(r => vs.includes(get(r, c))); return builder; },
       not(c: string, _op: string, v: unknown) { filters.push(r => (v === null ? get(r, c) != null : get(r, c) !== v)); return builder; },

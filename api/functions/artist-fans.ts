@@ -10,7 +10,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getClient, readAllPages, resolveOwnedArtist } from './db';
 import { endpoint, type EndpointResult, type SignedInRequest } from './http/endpoint';
-import { artistPlanOpenTo, hasArtistPlan } from './artist-plan-db';
+import { artistPlanOpenTo, hasFanList } from './artist-plan-db';
 import { respond } from './tips-http';
 import { Sentry, withSentry } from '../lib/sentry';
 
@@ -50,7 +50,7 @@ async function handleRequest({ method, user, query, body }: SignedInRequest): Pr
     }
     const [{ count: pending, error: pendingError }, onPlan] = await Promise.all([
       client.from('fan_list_members').select('id', { count: 'exact', head: true }).eq('artist_id', artistId).eq('status', 'pending'),
-      hasArtistPlan(client, artistId),
+      hasFanList(client, artistId),
     ]);
     if (pendingError) throw new Error(`fan_list_members count failed: ${pendingError.message}`);
     return respond(200, {

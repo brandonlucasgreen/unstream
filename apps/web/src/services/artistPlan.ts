@@ -3,6 +3,7 @@
 // custom domain (/api/custom-domain). Every call is the signed-in owner's; the server decides
 // whether the plan is open to them (the `artistPlan` flag, the admin always).
 
+import type { SoldPlanTier } from '../../../../api/shared/artist-plan';
 import { ApiError, apiRequest, type ApiRequestOptions } from './api';
 
 export type PlanInterval = 'month' | 'year';
@@ -15,6 +16,8 @@ export interface ArtistPlanState {
   artistName: string;
   livemode?: boolean;
   active?: boolean;
+  /** Whether this artist's plan includes the fan list: the later $5 plan only. */
+  fans?: boolean;
   /** True when someone else on this page started the plan, so only they can manage billing. */
   foreignSubscription?: boolean;
   plan?: {
@@ -23,12 +26,13 @@ export interface ArtistPlanState {
     currentPeriodEnd: string | null;
     cancelAtPeriodEnd: boolean;
   } | null;
-  prices?: { monthCents: number; yearCents: number };
+  prices?: Record<SoldPlanTier, { monthCents: number; yearCents: number }>;
 }
 
 export interface FanListState {
   /** Only on a read, not after a change. */
   artistName?: string;
+  /** On a plan that includes the fan list, so the artist page shows the sign-up form. */
   onPlan: boolean;
   confirmed: number;
   pending: number;
@@ -98,8 +102,8 @@ export function getArtistPlan(token: string, slug: string): Promise<ArtistPlanSt
 }
 
 /** A Stripe Checkout address to send the artist to. */
-export async function startPlanCheckout(token: string, slug: string, interval: PlanInterval): Promise<string> {
-  const { url } = await call<{ url: string }>(token, '/api/artist-plan', { method: 'POST', body: { slug, action: 'checkout', interval } });
+export async function startPlanCheckout(token: string, slug: string, tier: SoldPlanTier, interval: PlanInterval): Promise<string> {
+  const { url } = await call<{ url: string }>(token, '/api/artist-plan', { method: 'POST', body: { slug, action: 'checkout', tier, interval } });
   return url;
 }
 
@@ -160,7 +164,7 @@ export function disconnectCustomDomain(token: string, slug: string): Promise<Cus
   return call(token, '/api/custom-domain', { method: 'DELETE', body: { slug } });
 }
 
-/** "$8" or "$80", from cents. */
+/** "$2" or "$20", from cents. */
 export function formatPlanPrice(cents: number): string {
   return `$${(cents / 100).toFixed(cents % 100 === 0 ? 0 : 2)}`;
 }

@@ -16,9 +16,11 @@ export interface ArtistNav {
   tips: boolean;
   /**
    * Whether the artist plan is open to this account (the `artistPlan` flag, the admin always):
-   * Fan list and Manage plan in the menu, and Edit page's tabs for tracked links and the domain.
+   * Manage plan in the menu, and Edit page's tabs for tracked links, the domain and the look.
    */
   plan?: boolean;
+  /** Whether Fan list shows. False until the later $5 plan, the only one with a fan list. */
+  fans?: boolean;
 }
 
 const STORAGE_KEY = 'unstream:artist-nav';
@@ -102,8 +104,8 @@ export interface ArtistMenuLabels {
  * The header's artist menu, or null for an account with no verified artist.
  *
  * One artist: a menu named after them, with their pages: View page, Edit page, Analytics,
- * Releases, Tips, Promote (Brandon, 2026-11-08), then Fan list and Manage plan while the artist
- * plan is open (2026-12-06; Manage plan last, as billing). Several: one
+ * Releases, Tips, Promote (Brandon, 2026-11-08), then Manage plan while the artist plan is open
+ * (2026-12-06; last, as billing), with Fan list before it once a plan includes one. Several: one
  * "Your artists" menu with the same pages under each artist's name, so the header gains one item
  * however many artists there are. As of November 2026 no account has more than two; a label with
  * dozens would need a different shape (a list of names, each to its own hub), and this one should
@@ -123,12 +125,8 @@ export function buildArtistMenu(nav: ArtistNav | null, labels: ArtistMenuLabels)
       { to: `/releases/${s}`, label: labels.releases, section },
       ...(nav.tips ? [{ to: `/tips/${s}`, label: labels.tips, section }] : []),
       { to: `/promote/${s}`, label: labels.promote, section },
-      ...(nav.plan
-        ? [
-            { to: `/fans/${s}`, label: labels.fans, section },
-            { to: `/plan/${s}`, label: labels.plan, section },
-          ]
-        : []),
+      ...(nav.fans ? [{ to: `/fans/${s}`, label: labels.fans, section }] : []),
+      ...(nav.plan ? [{ to: `/plan/${s}`, label: labels.plan, section }] : []),
     ];
   });
 

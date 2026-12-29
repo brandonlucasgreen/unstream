@@ -45,7 +45,7 @@ describe('me-artist-nav', () => {
 
   it('answers a fan with no artists, without reading any flag', async () => {
     db.tables.artist_profiles = [];
-    expect((await get()).body).toEqual({ artists: [], tips: false, plan: false });
+    expect((await get()).body).toEqual({ artists: [], tips: false, plan: false, fans: false });
     expect(mocks.artistPlanOpenTo).not.toHaveBeenCalled();
   });
 
@@ -67,7 +67,7 @@ describe('me-artist-nav', () => {
 
     vi.stubEnv('STRIPE_SECRET_KEY', 'sk_test_abc');
     mocks.artistPlanOpenTo.mockResolvedValue(true);
-    expect((await get()).body).toMatchObject({ tips: true, plan: true });
+    expect((await get()).body).toMatchObject({ tips: true, plan: true, fans: false });
     expect(mocks.artistPlanOpenTo).toHaveBeenCalledWith('artist@example.com');
   });
 });

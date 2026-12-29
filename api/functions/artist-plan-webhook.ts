@@ -9,7 +9,7 @@
 //
 // Each event only names a subscription; its state is re-read from Stripe and written as it is now
 // (artist-plan-stripe.ts), so order and replays don't matter. When the state changes whether the
-// artist is on the plan, the artist page's cache is purged so the fan list form appears or goes.
+// artist is on the plan, the artist page's cache is purged so what the plan adds to it appears or goes.
 // No rate limiter: Stripe is the only caller, and the signature is the authorization. Never logs
 // event bodies.
 

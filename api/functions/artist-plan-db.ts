@@ -8,13 +8,14 @@
 //   artistPlanOpenTo(email)  may this account see the plan at all (buy it, and have the free limits
 //                            applied to it). The `artistPlan` flag, with the admin always admitted,
 //                            like curatorPosts. Off, nothing changes for anyone else.
-//   hasArtistPlan(artistId)  is this artist on the plan right now: a paid subscription in this
-//                            Stripe mode. Only an account the gate admits can start one.
+//   artistPlanTier(artistId) which plan this artist is on right now: a paid subscription in this
+//                            Stripe mode. Only an account the gate admits can start one. Ask it
+//                            through hasArtistPlan (any paid plan) or hasFanList (`fans` only).
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getFeatureFlag } from './feature-flags';
 import { isLiveMode, stripeMode } from './stripe';
-import { isArtistPlanActiveStatus, type ArtistPlanInterval } from '../shared/artist-plan';
+import { isArtistPlanActiveStatus, type ArtistPlanInterval, type ArtistPlanTier, type SoldPlanTier } from '../shared/artist-plan';
 
 export interface ArtistPlanRow {
   artist_id: string;
@@ -23,6 +24,7 @@ export interface ArtistPlanRow {
   stripe_customer_id: string;
   stripe_subscription_id: string | null;
   status: string;
+  tier: Exclude<ArtistPlanTier, 'none'>;
   billing_interval: ArtistPlanInterval | null;
   current_period_end: string | null;
   cancel_at_period_end: boolean;
@@ -40,12 +42,14 @@ export async function artistPlanOpenTo(email: string | null | undefined): Promis
   return getFeatureFlag('artistPlan');
 }
 
-/** The two Stripe price ids, or null while either is missing (the plan reads as unavailable). */
-export function artistPlanPrices(): Record<ArtistPlanInterval, string> | null {
-  const month = process.env.STRIPE_ARTIST_PLAN_PRICE_MONTHLY;
-  const year = process.env.STRIPE_ARTIST_PLAN_PRICE_YEARLY;
+export type ArtistPlanPrices = Record<SoldPlanTier, Record<ArtistPlanInterval, string>>;
+
+/** Each plan's two Stripe price ids, or null while either is missing (the plan reads as unavailable). */
+export function artistPlanPrices(): ArtistPlanPrices | null {
+  const month = process.env.STRIPE_ARTIST_PLAN_BASIC_PRICE_MONTHLY;
+  const year = process.env.STRIPE_ARTIST_PLAN_BASIC_PRICE_YEARLY;
   if (!stripeMode() || !month || !year) return null;
-  return { month, year };
+  return { basic: { month, year } };
 }
 
 export async function getArtistPlan(client: SupabaseClient, artistId: string): Promise<ArtistPlanRow | null> {
@@ -59,9 +63,24 @@ export async function getArtistPlan(client: SupabaseClient, artistId: string): P
   return (data as ArtistPlanRow | null) ?? null;
 }
 
-/** On the plan right now, in this Stripe mode. False without Stripe configured. */
+/** The plan a stored row amounts to: its tier while the subscription counts, 'none' otherwise. */
+export function planTierOf(row: Pick<ArtistPlanRow, 'status' | 'tier'> | null): ArtistPlanTier {
+  if (!row || !isArtistPlanActiveStatus(row.status)) return 'none';
+  return row.tier === 'fans' ? 'fans' : 'basic';
+}
+
+/** The plan this artist is on right now, in this Stripe mode. 'none' without Stripe configured. */
+export async function artistPlanTier(client: SupabaseClient, artistId: string): Promise<ArtistPlanTier> {
+  if (!stripeMode()) return 'none';
+  return planTierOf(await getArtistPlan(client, artistId));
+}
+
+/** On any paid plan: custom domain, white label, tracked links, all-time analytics, the look. */
 export async function hasArtistPlan(client: SupabaseClient, artistId: string): Promise<boolean> {
-  if (!stripeMode()) return false;
-  const row = await getArtistPlan(client, artistId);
-  return isArtistPlanActiveStatus(row?.status);
+  return (await artistPlanTier(client, artistId)) !== 'none';
+}
+
+/** Fans can sign up to this artist's list: the later $5 plan only, never the $2 one. */
+export async function hasFanList(client: SupabaseClient, artistId: string): Promise<boolean> {
+  return (await artistPlanTier(client, artistId)) === 'fans';
 }

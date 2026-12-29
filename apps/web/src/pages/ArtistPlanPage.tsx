@@ -20,9 +20,9 @@ import {
 
 // /plan/:slug — Manage Plan, inside ArtistSettingsLayout (docs/specs/artist-plan-spec.md): billing
 // for this one artist, and while the plan is on, a line on what each of its features is doing.
-// The features live where they're used (Brandon, 2026-12-06): the fan list is its own page
-// (/fans/:slug), tracked links and the custom domain are tabs of Edit Page. All-time analytics is
-// on /analytics/:slug.
+// The features live where they're used (Brandon, 2026-12-06): tracked links and the custom domain
+// are tabs of Edit Page, and all-time analytics is on /analytics/:slug. The fan list is its own
+// page (/fans/:slug) and comes with the later $5 plan, so it shows here only when `fans` is true.
 //
 // **One plan per artist.** The subscription belongs to the artist page, not the account: someone
 // who manages two artists pays for each, from each artist's own Manage Plan. Stripe's checkout and
@@ -77,7 +77,7 @@ export function ArtistPlanPage() {
         </p>
       )}
       <PlanSection slug={slug} token={token} plan={plan} />
-      {plan.active && <PlanUsage slug={slug} token={token} />}
+      {plan.active && <PlanUsage slug={slug} token={token} fans={plan.fans === true} />}
     </div>
   );
 }
@@ -92,7 +92,7 @@ function PlanSection({ slug, token, plan }: { slug: string; token: string; plan:
     try {
       window.location.href = action === 'portal'
         ? await openPlanPortal(token, slug)
-        : await startPlanCheckout(token, slug, action);
+        : await startPlanCheckout(token, slug, 'basic', action);
     } catch (err) {
       if (!(err instanceof ArtistPlanApiError)) Sentry.captureException(err, { extra: { context: `ArtistPlanPage.${action}`, slug } });
       setError(planErrorText(err, "Couldn't reach Stripe. Try again."));
@@ -100,7 +100,7 @@ function PlanSection({ slug, token, plan }: { slug: string; token: string; plan:
     }
   };
 
-  const prices = plan.prices;
+  const prices = plan.prices?.basic;
   const status = plan.plan?.status;
   const ends = plan.plan?.currentPeriodEnd ? new Date(plan.plan.currentPeriodEnd).toLocaleDateString() : null;
 
@@ -108,9 +108,16 @@ function PlanSection({ slug, token, plan }: { slug: string; token: string; plan:
     <section className="panel space-y-4" aria-labelledby="plan-heading">
       <h2 id="plan-heading" className="card-title">Billing</h2>
       <p className="text-sm text-text-secondary">
-        The artist plan adds a fan list with its own sign-up form, tracked links, a custom domain for your page,
-        and your analytics back to the start. It covers {plan.artistName} only: each artist you manage has a
-        plan of their own. Your page, support links, tips and release alerts stay free either way.
+        The artist plan covers {plan.artistName} only: each artist you manage has a plan of their own. It adds:
+      </p>
+      <ul className="list-disc pl-5 space-y-1 text-sm text-text-secondary">
+        <li>A custom domain for your page and each release, like www.yourband.com</li>
+        <li>The choice to leave Unstream's branding off that domain</li>
+        <li>Tracked links that count visits and store clicks</li>
+        <li>Your analytics back to the start, not just the last 30 days</li>
+      </ul>
+      <p className="text-sm text-text-secondary">
+        Your page, support links, tips and release alerts stay free either way.
       </p>
 
       {!plan.available ? (
@@ -152,7 +159,7 @@ function PlanSection({ slug, token, plan }: { slug: string; token: string; plan:
 }
 
 interface Usage {
-  fans: string;
+  fans?: string;
   links: string;
   domain: string;
 }
@@ -162,13 +169,13 @@ interface Usage {
  * features' own endpoints, so it says what they say; a line that can't be read says so rather than
  * holding up the rest.
  */
-function PlanUsage({ slug, token }: { slug: string; token: string }) {
+function PlanUsage({ slug, token, fans: hasFans }: { slug: string; token: string; fans: boolean }) {
   const [usage, setUsage] = useState<Usage | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     const unread = "Couldn't read this right now.";
-    Promise.allSettled([getFanList(token, slug), getTrackedLinks(token, slug), getCustomDomain(token, slug)])
+    Promise.allSettled([hasFans ? getFanList(token, slug) : null, getTrackedLinks(token, slug), getCustomDomain(token, slug)])
       .then(([fans, links, domain]) => {
         if (cancelled) return;
         const linkTotals = links.status === 'fulfilled'
@@ -177,7 +184,9 @@ function PlanUsage({ slug, token }: { slug: string; token: string }) {
         const d = domain.status === 'fulfilled' ? domain.value.domain : null;
         setUsage({
           fans: fans.status === 'fulfilled'
-            ? `${fans.value.confirmed === 1 ? '1 fan' : `${fans.value.confirmed} fans`}${fans.value.pending > 0 ? `, ${fans.value.pending} waiting to confirm` : ''}`
+            ? fans.value
+              ? `${fans.value.confirmed === 1 ? '1 fan' : `${fans.value.confirmed} fans`}${fans.value.pending > 0 ? `, ${fans.value.pending} waiting to confirm` : ''}`
+              : undefined
             : unread,
           links: links.status === 'fulfilled' && linkTotals
             ? links.value.links.length === 0
@@ -192,11 +201,11 @@ function PlanUsage({ slug, token }: { slug: string; token: string }) {
         });
       });
     return () => { cancelled = true; };
-  }, [token, slug]);
+  }, [token, slug, hasFans]);
 
   const s = encodeURIComponent(slug);
   const rows: { label: string; to: string; value?: string }[] = [
-    { label: 'Fan list', to: `/fans/${s}`, value: usage?.fans },
+    ...(hasFans ? [{ label: 'Fan list', to: `/fans/${s}`, value: usage?.fans }] : []),
     { label: 'Tracked links', to: `/artist-edit/${s}/links`, value: usage?.links },
     { label: 'Custom domain', to: `/artist-edit/${s}/domain`, value: usage?.domain },
   ];

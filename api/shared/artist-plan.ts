@@ -2,9 +2,19 @@
 // functions and the web app so a price or a limit can't say one thing on the page and another on
 // the server.
 
-/** What the plan costs, in US cents. Display only: what Stripe charges is the price object's. */
-export const ARTIST_PLAN_MONTHLY_CENTS = 800;
-export const ARTIST_PLAN_YEARLY_CENTS = 8000;
+/**
+ * What each plan on sale costs, in US cents. Display only: what Stripe charges is the price
+ * object's. The $5 plan (`fans`, a later milestone) is one more entry here.
+ */
+export const ARTIST_PLAN_CENTS = {
+  basic: { monthCents: 200, yearCents: 2000 },
+};
+
+/** A plan an artist can buy today. */
+export type SoldPlanTier = keyof typeof ARTIST_PLAN_CENTS;
+
+/** What an artist is on. `fans` is the later $5 plan, the only one with the fan list. */
+export type ArtistPlanTier = 'none' | 'basic' | 'fans';
 
 export type ArtistPlanInterval = 'month' | 'year';
 

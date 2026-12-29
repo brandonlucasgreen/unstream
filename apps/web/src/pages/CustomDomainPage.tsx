@@ -138,7 +138,7 @@ function CustomDomainPanel({ slug, token }: { slug: string; token: string }) {
               Hide Unstream branding
               <span className="block text-xs text-text-muted">
                 Leaves Unstream's header, footer and name off your page and release pages on this domain, so it can
-                stand as your own website. Fans can still sign up to your list and reach your support links.
+                stand as your own website. Your support links stay.
               </span>
             </span>
           </label>

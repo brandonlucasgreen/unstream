@@ -75,7 +75,7 @@ export interface ArtistPagePayload {
   bandcampFriday: boolean;
   /** Whether the artist takes tips now, and their open goals. Older cached responses omit it. */
   tips?: { enabled: boolean; goals: TipGoal[] };
-  /** Whether the artist's fan-list form shows (they're on the artist plan). Older cached responses omit it. */
+  /** Whether the artist's fan-list form shows (the later $5 plan only). Older cached responses omit it. */
   fanList?: boolean;
 }
 

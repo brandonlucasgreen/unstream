@@ -14,7 +14,7 @@ import { leadingOfferSummary, orderedSourcePlatforms } from '../shared/release-d
 import { mainLinkDividerIndexes } from '../shared/link-dividers';
 import { sanitizeEmbed } from './artist-profile';
 import { getGoals, getTipsLiveSlugs } from './tips-db';
-import { hasArtistPlan } from './artist-plan-db';
+import { hasFanList } from './artist-plan-db';
 import { groupLinksIntoSections, resolveSectionOrder, type PageSectionKey } from '../shared/page-sections';
 import { SearchTimer } from './search-timing';
 import { endpoint, type PlainResult } from './http/endpoint';
@@ -251,8 +251,8 @@ export async function artistPage(slug: string | undefined, timer: SearchTimer = 
     bandcampFriday: bcFriday,
     // Tip links to /tip/{slug} when true. Goals only while taking tips.
     tips: { enabled: tipsEnabled, goals },
-    // The artist plan's fan list form (docs/specs/artist-plan-spec.md): shown while the artist is
-    // on the plan. The webhook purges this page's cache when that changes.
+    // The fan list form (docs/specs/artist-plan-spec.md): only on the later $5 plan, so false for
+    // every artist until that exists. The webhook purges this page's cache when that changes.
     fanList,
   };
 
@@ -274,7 +274,7 @@ async function readFanListOpen(artistId: string): Promise<boolean> {
   const client = getClient();
   if (!client) return false;
   try {
-    return await hasArtistPlan(client, artistId);
+    return await hasFanList(client, artistId);
   } catch (err) {
     Sentry.captureException(err, { extra: { context: 'artist-page.fanList' } });
     return false;
