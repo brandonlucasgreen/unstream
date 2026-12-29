@@ -11,7 +11,7 @@ import {
   type PageSectionKey,
 } from "../shared/page-sections.ts";
 import { leadingOfferSummary, orderedSourcePlatforms, formatReleaseDate, releaseTypeLabel } from "../shared/release-display.ts";
-import { PAGE_STYLE_CLASS, headingFontHref, pageStyleCss, readPageStyle } from "../shared/page-style.ts";
+import { PAGE_STYLE_CLASS, pageStyleCss, readPageStyle } from "../shared/page-style.ts";
 import { openLicenseTag, releaseLicense } from "../shared/license.ts";
 import { isSocialCrawler, isIndexingCrawler } from "../shared/crawler-detection.ts";
 import { cachedCrawlerRender, rememberCrawlerRender } from "../shared/crawler-render-cache.ts";
@@ -306,7 +306,6 @@ function renderArtistSections({
   };
 
   return sectionOrder
-    .flatMap((key): PageSectionKey[] => (key === 'marketplaces' ? ['marketplaces', 'official'] : [key]))
     .map(sectionHtmlFor)
     .join('');
 }
@@ -681,12 +680,12 @@ export default async function handler(request: Request, context: Context) {
       // Tip state is cached with the rest of the page (a day, purged by the artist-${slug} tag);
       // checkout re-checks eligibility on every request, so a stale link can't take a payment.
       const tipGoals = await readTipGoals(supabase, artist.id, profile.user_id);
-      // The artist's own accent and heading font, as the SPA draws them. Decoration: a failed read
+      // The artist's own accent color, as the SPA draws it. Decoration: a failed read
       // shows the default — kept for the few minutes the isolate remembers this render, but never
       // held by the CDN for the day the header below otherwise asks for (styleFailed pins
       // no-store, the way release-page does), so a Supabase blip can't settle on the URL.
       let styleFailed = false;
-      const style = await readPageStyle(supabase, artist.id, stripeModeFromKey(edgeEnv("STRIPE_SECRET_KEY")), edgeEnv("ADMIN_EMAIL"))
+      const style = await readPageStyle(supabase, artist.id)
         .catch(err => {
           styleFailed = true;
           console.error('[artist-page-static] page style read failed:', String(err));
@@ -696,8 +695,7 @@ export default async function handler(request: Request, context: Context) {
 
       // UNS-221: the claimed page renders its sections in the artist's saved order
       // (artist_profiles.section_order), the same model the SPA payload carries — this is the
-      // crawler's view of the same page, so it must agree with RichArtistProfile. Official
-      // pages are not artist-orderable and follow marketplaces wherever that lands; links
+      // crawler's view of the same page, so it must agree with RichArtistProfile. Links
       // keep their own stored order and divider rules inside each section.
       const sectionHtml = renderArtistSections({
         profile,
@@ -729,7 +727,6 @@ export default async function handler(request: Request, context: Context) {
   <link rel="canonical" href="${pageUrl}">
   <script type="application/ld+json">${JSON.stringify(jsonLd).replace(/</g, '\\u003c')}</script>
   <link href="https://api.fonts.coollabs.io/css2?family=Darker+Grotesque:wght@300..900&family=Stack+Sans+Headline:wght@400;500;600;700&display=swap" rel="stylesheet">
-  ${style?.headingFont ? `<link href="${escapeHtml(headingFontHref(style.headingFont))}" rel="stylesheet">` : ''}
   <style>${CSS}${style ? pageStyleCss(style) : ''}</style>
 </head>
 <body>

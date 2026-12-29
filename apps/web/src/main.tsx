@@ -55,7 +55,6 @@ const PromoteTabsLayout = lazyWithRetry(() => import('./components/PromoteTabs.t
 const EditTabsLayout = lazyWithRetry(() => import('./components/EditTabs.tsx').then(m => ({ default: m.EditTabsLayout })))
 const TrackedLinksPage = lazyWithRetry(() => import('./pages/TrackedLinksPage.tsx').then(m => ({ default: m.TrackedLinksPage })))
 const CustomDomainPage = lazyWithRetry(() => import('./pages/CustomDomainPage.tsx').then(m => ({ default: m.CustomDomainPage })))
-const PageAppearancePage = lazyWithRetry(() => import('./pages/PageAppearancePage.tsx').then(m => ({ default: m.PageAppearancePage })))
 const ArtistFansPage = lazyWithRetry(() => import('./pages/ArtistFansPage.tsx').then(m => ({ default: m.ArtistFansPage })))
 const PromoteCampaignsPage = lazyWithRetry(() => import('./pages/PromoteCampaignsPage.tsx').then(m => ({ default: m.PromoteCampaignsPage })))
 const PromoteAssetsPage = lazyWithRetry(() => import('./pages/PromoteAssetsPage.tsx').then(m => ({ default: m.PromoteAssetsPage })))
@@ -75,7 +74,7 @@ const FansLayout = lazyWithRetry(() => loadSettingsLayout().then(m => ({ default
 const RedirectToReleases = lazyWithRetry(() => loadSettingsLayout().then(m => ({ default: () => <m.RedirectToSection to="releases" /> })))
 const RedirectToTips = lazyWithRetry(() => loadSettingsLayout().then(m => ({ default: () => <m.RedirectToSection to="tips" /> })))
 const RedirectToPromote = lazyWithRetry(() => loadSettingsLayout().then(m => ({ default: () => <m.RedirectToSection to="promote" /> })))
-const RedirectToAppearance = lazyWithRetry(() => loadSettingsLayout().then(m => ({ default: () => <m.RedirectToAppearance /> })))
+const RedirectToEdit = lazyWithRetry(() => loadSettingsLayout().then(m => ({ default: () => <m.RedirectToEdit /> })))
 const ArtistDirectoryPage = lazyWithRetry(() => import('./pages/ArtistDirectoryPage.tsx').then(m => ({ default: m.ArtistDirectoryPage })))
 const KnownArtistsPage = lazyWithRetry(() => import('./pages/KnownArtistsPage.tsx').then(m => ({ default: m.KnownArtistsPage })))
 const RoadmapPage = lazyWithRetry(() => import('./pages/RoadmapPage.tsx').then(m => ({ default: m.RoadmapPage })))
@@ -167,13 +166,12 @@ createRoot(document.getElementById('root')!).render(
                 <Route index element={<ArtistAnalyticsPage />} />
               </Route>
               <Route path="/artist-edit/:slug" element={<EditProfileLayout />}>
-                {/* The profile, its appearance, tracked links and the custom domain (EditTabs.tsx); the tabs
-                    show only while the artist plan is open to the account. */}
+                {/* The profile, tracked links and the custom domain (EditTabs.tsx); the tabs show
+                    only while the artist plan is open to the account. */}
                 <Route element={<EditTabsLayout />}>
                   <Route index element={<ArtistEditPage />} />
                   <Route path="links" element={<TrackedLinksPage />} />
                   <Route path="domain" element={<CustomDomainPage />} />
-                  <Route path="appearance" element={<PageAppearancePage />} />
                 </Route>
               </Route>
               <Route path="/releases/:slug" element={<ReleasesLayout />}>
@@ -206,8 +204,9 @@ createRoot(document.getElementById('root')!).render(
               <Route path="/artist-edit/:slug/releases" element={<RedirectToReleases />} />
               <Route path="/artist-edit/:slug/tips" element={<RedirectToTips />} />
               <Route path="/artist-edit/:slug/promote" element={<RedirectToPromote />} />
-              {/* The Look tab's address before the tab was renamed Appearance (2026-12-29). */}
-              <Route path="/artist-edit/:slug/look" element={<RedirectToAppearance />} />
+              {/* A tab for the page's color and font, folded into the profile on 2026-12-29. */}
+              <Route path="/artist-edit/:slug/look" element={<RedirectToEdit />} />
+              <Route path="/artist-edit/:slug/appearance" element={<RedirectToEdit />} />
               <Route path="/artists" element={<ArtistDirectoryPage />} />
               <Route path="/known-artists" element={<KnownArtistsPage />} />
               <Route path="/roadmap" element={<RoadmapPage />} />

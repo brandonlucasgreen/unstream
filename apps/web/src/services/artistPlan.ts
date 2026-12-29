@@ -1,7 +1,8 @@
 // Client for the artist plan (docs/specs/artist-plan-spec.md): the plan and its billing
 // (/api/artist-plan), the fan list (/api/artist-fans), tracked links (/api/tracked-links), the
-// custom domain (/api/custom-domain) and the look of the artist's pages (/api/page-style). Every call is the signed-in owner's; the server decides
-// whether the plan is open to them (the `artistPlan` flag, the admin always).
+// custom domain (/api/custom-domain). Every call is the signed-in owner's; the server decides whether
+// the plan is open to them (the `artistPlan` flag, the admin always). The accent color
+// (/api/page-style) is here too, though it's free for everyone.
 
 import type { SoldPlanTier } from '../../../../api/shared/artist-plan';
 import type { PageStyle } from '../../../../api/shared/page-style';
@@ -154,8 +155,6 @@ export async function archiveTrackedLink(token: string, slug: string, id: string
 
 export interface PageStyleState {
   artistName: string;
-  onPlan: boolean;
-  /** What they picked, on the plan or not. */
   style: PageStyle;
 }
 

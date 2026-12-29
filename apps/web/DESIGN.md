@@ -59,7 +59,7 @@ The three accents together (orange, teal, yellow) are the Unstream mark. They ap
 
 ### An artist's own colour
 
-An artist on the plan can pick one accent and one heading font for their artist page and release pages. The choice replaces `accent-primary`, `link`, `accent-foreground` and the `<h1>`'s font inside `.artist-style` only (`ArtistStyle.tsx`, `api/shared/page-style.ts`), so Unstream's header and footer never change. Use the tokens on those pages and the choice follows; `page-style-contrast.test.ts` checks every colour in both themes, on every surface.
+An artist on the plan can pick one accent for their artist page and release pages. The choice replaces `accent-primary`, `link` and `accent-foreground` inside `.artist-style` only (`ArtistStyle.tsx`, `api/shared/page-style.ts`), so Unstream's header and footer never change. Use the tokens on those pages and the choice follows; `page-style-contrast.test.ts` checks every colour in both themes, on every surface.
 
 ### Platform colours
 

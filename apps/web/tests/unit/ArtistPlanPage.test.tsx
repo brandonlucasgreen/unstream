@@ -47,6 +47,9 @@ describe('Manage Plan', () => {
     expect(yearly.className).toContain('btn-primary');
     expect(screen.getAllByRole('button').map(b => b.textContent)).toEqual(['$20 a year', '$2 a month']);
     expect(document.body.textContent).not.toMatch(/fan list|sign-up/i);
+    // Everything that differs from free, and nothing that doesn't.
+    expect(screen.getAllByRole('listitem').map(li => li.firstElementChild!.textContent))
+      .toEqual(['Your own domain', 'No Unstream branding', 'Tracked links', 'Full analytics']);
 
     fireEvent.click(yearly);
     await waitFor(() => expect(mockFetch.mock.calls.some(c => c[1]?.method === 'POST')).toBe(true));
@@ -59,6 +62,9 @@ describe('Manage Plan', () => {
     show();
     expect(await screen.findByText('Not connected')).not.toBeNull();
     expect(document.body.textContent).not.toMatch(/fan list/i);
+    // Bought, so no pitch: just what each feature is doing.
+    expect(screen.queryByText('Your own domain')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Analytics' }).getAttribute('href')).toBe('/analytics/the-band');
     expect(mockFetch.mock.calls.some(c => String(c[0]).startsWith('/api/artist-fans'))).toBe(false);
   });
 

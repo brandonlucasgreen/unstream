@@ -11,6 +11,7 @@ vi.mock('src/contexts/AuthContext', () => ({
 }));
 vi.mock('@sentry/react', () => ({ captureException: vi.fn() }));
 
+import { forgetArtistNav } from 'src/services/artistNav';
 import { ArtistEditPage } from 'src/pages/ArtistEditPage';
 
 const artist = {
@@ -54,7 +55,7 @@ describe('ArtistEditPage', () => {
     expect(screen.getByRole('button', { name: 'Move Ko-fi' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Move divider' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Move Website' })).toBeTruthy();
-    for (const section of ['Bio', 'Featured Release', 'Patronage', 'Marketplaces', 'Social']) {
+    for (const section of ['Bio', 'Featured Release', 'Patronage', 'Marketplaces', 'Official', 'Social']) {
       expect(screen.getByRole('button', { name: `Move ${section}` })).toBeTruthy();
     }
     // The old up/down arrows are gone.
@@ -76,5 +77,38 @@ describe('ArtistEditPage', () => {
       { platform: 'divider' },
       { platform: 'other', url: 'https://kidlightbulbs.com', displayName: 'Website' },
     ]);
+  });
+
+  describe('accent color', () => {
+    const open = () => {
+      forgetArtistNav();
+      const answer = (body: unknown) => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) });
+      fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+        if (url.startsWith('/api/artist?')) return answer(artist);
+        if (url === '/api/me/artist-nav') return answer({ artists: [], tips: true, plan: false });
+        if (url.startsWith('/api/page-style')) {
+          return answer(init?.method === 'PUT' ? { style: { accentColor: 'gold' } } : { artistName: 'Kid Lightbulbs', style: { accentColor: null } });
+        }
+        return answer({});
+      });
+      renderPage();
+      return screen.findByRole('button', { name: 'Save changes' });
+    };
+    const styleSaves = () => fetchMock.mock.calls
+      .filter(([url, init]) => url === '/api/page-style' && init?.method === 'PUT')
+      .map(([, init]) => JSON.parse(init.body));
+
+    it('is saved with the rest of the page, and only when changed', async () => {
+      const save = await open();
+      await screen.findByRole('radio', { name: 'Gold' });
+
+      fireEvent.click(save);
+      await screen.findByText('Changes saved!');
+      expect(styleSaves()).toEqual([]);
+
+      fireEvent.click(screen.getByRole('radio', { name: 'Gold' }));
+      fireEvent.click(save);
+      await waitFor(() => expect(styleSaves()).toEqual([{ slug: 'kid-lightbulbs', accentColor: 'gold' }]));
+    });
   });
 });

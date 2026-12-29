@@ -3,7 +3,7 @@
 // this can be checked once, here, before an artist sees it (docs/specs/artist-plan-spec.md, Step 3).
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { ACCENT_COLORS, ACCENT_INK, HEADING_FONTS, headingFontHref, pageStyleCss, pageStyleFromRow, type AccentColor, type HeadingFont } from '../../../../api/shared/page-style';
+import { ACCENT_COLORS, ACCENT_INK, pageStyleCss, pageStyleFromRow, type AccentColor } from '../../../../api/shared/page-style';
 import { compositeOver, contrastRatio, fitTextColor, withAlpha } from 'src/utils/colors';
 
 const AA_TEXT = 4.5;
@@ -61,36 +61,27 @@ describe.each(['dark', 'light'] as const)('accent colors in the %s theme', theme
   });
 });
 
-describe('the lists', () => {
-  it('use keys the database takes (the CHECK in 20261229130000_artist-page-style.sql)', () => {
-    for (const key of [...colors, ...Object.keys(HEADING_FONTS)]) expect(key).toMatch(/^[a-z-]{1,32}$/);
+describe('the list', () => {
+  it('uses keys the database takes (the CHECK in 20261229130000_artist-page-style.sql)', () => {
+    for (const key of colors) expect(key).toMatch(/^[a-z-]{1,32}$/);
   });
 });
 
 describe('the CSS a choice becomes', () => {
   it('is nothing at all for the default look', () => {
-    expect(pageStyleCss({ accentColor: null, headingFont: null })).toBe('');
+    expect(pageStyleCss({ accentColor: null })).toBe('');
   });
 
   it('only ever styles the artist part of the page', () => {
-    const all = pageStyleCss({ accentColor: 'teal', headingFont: 'syne' });
+    const all = pageStyleCss({ accentColor: 'teal' });
     const selectors = [...all.replace(/@media[^{]*\{/g, '').matchAll(/([^{}]+)\{/g)].flatMap(m => m[1].split(','));
     expect(selectors.length).toBeGreaterThan(0);
     for (const selector of selectors) expect(selector).toMatch(/^\.artist-style/);
   });
 
-  it('reads a key that is not on the lists as the default', () => {
-    expect(pageStyleFromRow({ accent_color: 'constructor', heading_font: 'comic-sans' })).toEqual({ accentColor: null, headingFont: null });
-    expect(pageStyleFromRow(null)).toEqual({ accentColor: null, headingFont: null });
-  });
+});
 
-  it('loads each font by itself, from the host the CSP allows', () => {
-    const csp = readFileSync(new URL('../../../../netlify.toml', import.meta.url), 'utf8').match(/Content-Security-Policy = "([^"]+)"/)![1];
-    for (const font of Object.keys(HEADING_FONTS) as HeadingFont[]) {
-      const url = new URL(headingFontHref(font));
-      expect(csp.match(/style-src ([^;]+)/)![1]).toContain(url.host);
-      // The font host answers by the first family alone, so a second one would go missing.
-      expect(url.searchParams.getAll('family')).toHaveLength(1);
-    }
-  });
+it('a stored color that is not on the list reads as the default', () => {
+  expect(pageStyleFromRow({ accent_color: 'constructor' })).toEqual({ accentColor: null });
+  expect(pageStyleFromRow(null)).toEqual({ accentColor: null });
 });

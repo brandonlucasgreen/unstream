@@ -206,8 +206,7 @@ export function RichArtistProfile({ payload, slug, justClaimed, onSave, onUnsave
       {/* Content container */}
       <div className="pb-8">
         {/* UNS-221: the claimed artist's page renders in the section order they arranged.
-            Every section is content-gated (nothing renders when empty), `official` pins to
-            the marketplaces slot, and the Patronage section opens with the first-party Tip
+            Every section is content-gated (nothing renders when empty), and the Patronage section opens with the first-party Tip
             block when the artist takes tips — always first within its section, before any
             platform patronage link. */}
         {sectionOrder.map(sectionKey => {
@@ -309,20 +308,17 @@ export function RichArtistProfile({ payload, slug, justClaimed, onSave, onUnsave
             return payload.fanList ? <FanListSignup key="subscribe" slug={slug} artistName={artist.name} /> : null;
           }
 
-          // marketplaces — and `official`, which is not artist-orderable but renders
-          // in the marketplaces slot directly after it.
-          return (['marketplaces', 'official'] as const).map(sectionKeyInner => {
-            const group = groupBySection.get(sectionKeyInner);
-            if (!group || group.links.length === 0) return null;
-            return (
-              <div key={sectionKeyInner} className="mb-6">
-                <h2 className="text-xs uppercase tracking-wider text-text-muted mb-3">
-                  {SECTION_HEADINGS[sectionKeyInner]}
-                </h2>
-                <SectionPillGroups group={group} handleLinkClick={handleLinkClick} />
-              </div>
-            );
-          });
+          // marketplaces and official: links under a heading.
+          const group = groupBySection.get(sectionKey);
+          if (!group || group.links.length === 0) return null;
+          return (
+            <div key={sectionKey} className="mb-6">
+              <h2 className="text-xs uppercase tracking-wider text-text-muted mb-3">
+                {SECTION_HEADINGS[sectionKey]}
+              </h2>
+              <SectionPillGroups group={group} handleLinkClick={handleLinkClick} />
+            </div>
+          );
         })}
       </div>
 

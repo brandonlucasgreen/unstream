@@ -537,6 +537,14 @@ describe('RichArtistProfile', () => {
       expect(screen.getByText('Official')).toBeTruthy();
       expect(screen.getByText('Marketplaces')).toBeTruthy();
       expect(document.querySelector('a.source-badge[href="https://kid.example.faircamp.site"]')).toBeTruthy();
+      const headings = () => screen.getAllByRole('heading', { level: 2 }).map(h => h.textContent);
+      expect(headings().indexOf('Official')).toBe(headings().indexOf('Marketplaces') + 1);
+
+      // The artist can move it away from Marketplaces.
+      cleanup();
+      const moved = { ...payload, sectionOrder: ['official', 'bio', 'marketplaces'] } as unknown as ArtistPagePayload;
+      render(<MemoryRouter><RichArtistProfile payload={moved} slug="kid-lightbulbs" /></MemoryRouter>);
+      expect(headings()[0]).toBe('Official');
     });
   });
 });
