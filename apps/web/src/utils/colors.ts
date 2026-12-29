@@ -176,6 +176,36 @@ export function badgeColors(hex: string, theme: ThemeName): { textColor: string;
   return { textColor: fitTextColor(start, backdrop), bgColor };
 }
 
+/** WCAG AA for non-text graphics (1.4.11) — a mark carries meaning with no label beside it. */
+const ICON_MIN_CONTRAST = 3;
+
+/** The surfaces an icon-only mark lands on: the page, the row's hover fill, and the card. */
+export const ICON_SURFACES: Record<ThemeName, readonly string[]> = {
+  dark: ['#121212', '#161616', '#1a1a1a', '#222222'],
+  light: ['#fafafa', '#f5f5f5', '#ffffff', '#f0f0f0'],
+};
+
+/** The theme's ink — the one fill that reads on every surface of that theme. */
+const ICON_FALLBACK: Record<ThemeName, string> = {
+  dark: '#ffffff',
+  light: '#000000',
+};
+
+/**
+ * The fill for a platform mark drawn on its own, with no badge tint behind it: the brand colour
+ * while it clears the 3:1 graphic minimum on every surface it can land on, and the theme's ink
+ * where it doesn't. Ampwall (#1E1E24) and Discogs (#333) disappear into a dark row; Subvert
+ * (#D9DBDD), Beatport (#01FF95) and TikTok/Threads (#E0E0E0) into a light one.
+ *
+ * Badge text goes through `badgeColors()`, which fits against the badge's own tint. An icon has
+ * no tint, so it is fitted against the row instead — that is the difference between the two.
+ */
+export function iconColor(hex: string, theme: ThemeName): string {
+  const color = normalizeHexColor(hex);
+  const readable = ICON_SURFACES[theme].every(surface => contrastRatio(color, surface) >= ICON_MIN_CONTRAST);
+  return readable ? color : ICON_FALLBACK[theme];
+}
+
 /**
  * Darken a hex color by mixing it with black at the given ratio (0 = no change, 1 = black)
  */
