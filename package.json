@@ -68,7 +68,7 @@
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.4",
     "@eslint/js": "^9.39.1",
-    "@sentry/vite-plugin": "^5.2.0",
+    "@sentry/vite-plugin": "^11.29.0",
     "@tailwindcss/vite": "^4.3.5",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
@@ -78,6 +78,7 @@
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.4.0",
     "axe-core": "4.14.1",
+    "dotenv": "^16.6.1",
     "eslint": "^10.17.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.8",
@@ -99,9 +100,6 @@
   "overrides": {
     "glob": {
       "minimatch": "^11.0.10"
-    },
-    "@sentry/bundler-plugin-core": {
-      "glob": "^14.0.6"
     },
     "workbox-build": {
       "glob": "^14.0.6"
