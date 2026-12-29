@@ -106,7 +106,10 @@ describe('saveBufferConnection', () => {
   });
 
   // Against the real migrated table: a column named here that a migration has dropped fails every
-  // connection, and a stubbed upsert would accept it.
+  // connection, and a stubbed upsert would accept it. The schema checks pin what the upsert leans
+  // on rather than assume it: the curator-post columns are gone (migratedDb() applies every
+  // migration file it finds, so a chain that skips this one fails here), and user_id is unique —
+  // the reconnect replaces the row only because of that key.
   it('connects, and reconnects over an existing row, on the schema the migrations leave', async () => {
     const db = await migratedDb();
     try {
@@ -118,6 +121,14 @@ describe('saveBufferConnection', () => {
       await saveBufferConnection(users[0].id, grant('second'));
       const { rows } = await db.query('SELECT access_token_encrypted FROM buffer_connections');
       expect(rows).toEqual([{ access_token_encrypted: 'enc(second)' }]);
+      const { rows: columns } = await db.query<{ column_name: string }>(
+        `SELECT column_name FROM information_schema.columns WHERE table_name = 'buffer_connections'`);
+      expect(columns.map(c => c.column_name)).not.toContain('organization_id');
+      expect(columns.map(c => c.column_name)).not.toContain('selected_channel_ids');
+      await expect(db.query(
+        'INSERT INTO buffer_connections (user_id, access_token_encrypted, expires_at) VALUES ($1, $2, now())',
+        [users[0].id, 'enc(duplicate)'],
+      )).rejects.toThrow();
     } finally {
       await db.close();
     }
