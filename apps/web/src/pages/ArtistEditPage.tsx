@@ -8,6 +8,7 @@ import { TabSkeleton } from './ArtistSettingsLayout';
 import { useReportArtistName } from '../hooks/useReportArtistName';
 import { SortableList } from '../components/SortableList';
 import { AVATAR_PLATFORMS } from '../components/ClaimPageUtils';
+import { getArtistNav } from '../services/artistNav';
 import { DEFAULT_SECTION_ORDER, normalizeSectionOrder, type PageSectionKey } from '../../../../api/shared/page-sections';
 import { MAX_CREDIT_LENGTH } from '../../../../api/shared/image-credit';
 import type { SourceId } from '../types';
@@ -36,6 +37,8 @@ const SECTION_LABELS: Record<PageSectionKey, string> = {
   featured: 'Featured Release',
   marketplaces: 'Marketplaces — Bandcamp, Mirlo, and stores',
   social: 'Social — Follow links',
+  releases: 'Releases',
+  subscribe: 'Email sign-up — fans join your list',
   // Never in the artist's order (it always follows Marketplaces); here for the type's sake.
   official: 'Official pages',
 };
@@ -213,6 +216,17 @@ export function ArtistEditPage() {
     getPendingRename(accessToken, slug).then(pending => { if (!cancelled) setPendingRename(pending); });
     return () => { cancelled = true; };
   }, [accessToken, slug]);
+
+  // The sign-up form is a section only for an account whose plan can include a fan list; anyone else
+  // would be arranging something their page never shows.
+  const [fanListOpen, setFanListOpen] = useState(false);
+  const userId = session?.user?.id;
+  useEffect(() => {
+    if (!userId || !accessToken) return;
+    let cancelled = false;
+    getArtistNav(userId, accessToken).then(nav => { if (!cancelled) setFanListOpen(nav?.fans === true); });
+    return () => { cancelled = true; };
+  }, [userId, accessToken]);
 
   async function handleWithdrawRename() {
     if (!accessToken || !slug) return;
@@ -684,7 +698,7 @@ export function ArtistEditPage() {
         </p>
 
         <SortableList
-          items={form.sectionOrder}
+          items={form.sectionOrder.filter(section => section !== 'subscribe' || fanListOpen)}
           getId={(section) => section}
           getLabel={(section) => SECTION_LABELS[section].split(' — ')[0]}
           onReorder={reorderSections}

@@ -182,6 +182,8 @@ const SECTION_HEADINGS: Record<PageSectionKey, string> = {
   marketplaces: 'Marketplaces',
   official: 'Official',
   social: 'Follow',
+  releases: 'Releases',
+  subscribe: 'Subscribe',
 };
 
 /**
@@ -198,12 +200,14 @@ function renderArtistSections({
   tipSectionHtml,
   featuredEmbedHtml,
   bioHtml,
+  releasesHtml,
 }: {
   profile: { section_order?: unknown } | null;
   platformsFiltered: { platform: string; url: string; display_name?: string }[];
   tipSectionHtml: string;
   featuredEmbedHtml: string;
   bioHtml: string;
+  releasesHtml: string;
 }): string {
   const sectionOrder = resolveSectionOrder(profile?.section_order) as PageSectionKey[];
 
@@ -283,6 +287,11 @@ function renderArtistSections({
           <h2 style="font-size:12px;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);margin-bottom:12px">Featured Release</h2>
           ${featuredEmbedHtml}
         </div>` : '';
+      case 'releases':
+        return releasesHtml;
+      case 'subscribe':
+        // The sign-up form is the app's, and nothing for a crawler to read.
+        return '';
       default: {
         // marketplaces, and official pinned directly after it (not artist-orderable).
         const linkHtml = pillGroupsHtml(key);
@@ -628,7 +637,7 @@ export default async function handler(request: Request, context: Context) {
     // while its absence reads as "nothing here yet" — which is the truth for any artist nobody
     // has saved or searched, because cataloguing is demand-driven.
     const releasesHtml = releases.length === 0 ? '' : `
-      <div style="margin-top:24px">
+      <div style="margin-bottom:24px">
         <h2 style="font-size:12px;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);margin-bottom:12px">Releases</h2>
         <div style="display:grid;gap:8px">
           ${releases.map((r: ReleaseRow) => renderReleaseRow(r, slug)).join('')}
@@ -696,6 +705,7 @@ export default async function handler(request: Request, context: Context) {
         tipSectionHtml,
         featuredEmbedHtml,
         bioHtml: bio ? `<p style="color:var(--muted);font-size:16px;margin-bottom:24px;text-align:left">${bio}</p>` : '',
+        releasesHtml,
       });
 
       const html = `<!DOCTYPE html>
@@ -753,7 +763,6 @@ export default async function handler(request: Request, context: Context) {
     </div>
 
     <div class="container" style="padding-bottom:32px">
-      ${releasesHtml}
       ${sectionHtml}
     </div>
   </div>
@@ -814,6 +823,7 @@ export default async function handler(request: Request, context: Context) {
       tipSectionHtml: '',
       featuredEmbedHtml: '',
       bioHtml: '',
+      releasesHtml,
     });
 
     const html = `<!DOCTYPE html>
@@ -864,7 +874,6 @@ export default async function handler(request: Request, context: Context) {
 
     <div class="container" style="padding-bottom:32px">
       ${unclaimedSectionHtml}
-      ${releasesHtml}
       <div style="margin-top:24px;padding:16px;border-radius:12px;border:1px solid var(--border);text-align:center">
         <p style="font-size:16px;color:var(--muted)">Are you ${artistName}?</p>
         <!-- The SPA route is /claim/:slug; /claim?slug=… matches no route and renders

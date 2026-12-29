@@ -17,9 +17,8 @@ const PAGE_SIZE = 10;
 /**
  * An artist's releases, each linking to its buying guide at `/a/{artist}/{release}`.
  *
- * Placed below the link sections (Patronage, Marketplaces, Official, Follow), whose order the
- * artist controls, because releases are a different kind of thing that shouldn't interrupt
- * that ordering.
+ * A page section like the others: a claimed artist places it where they like, and by default it
+ * comes after the link sections (api/shared/page-sections.ts).
  *
  * Renders nothing when there are no releases. An empty "Releases" heading reads as broken, while
  * its absence reads as "nothing here yet" — the truth for any artist nobody has saved or
@@ -60,7 +59,7 @@ export function ReleasesSection({
   const shown = releases.slice(current * PAGE_SIZE, current * PAGE_SIZE + PAGE_SIZE);
 
   return (
-    <div className="mt-6">
+    <div className="mb-6">
       {/*
         The feed links live in the heading rather than under the list — as icons, since the
         calendar and RSS marks are both conventional enough to carry the meaning without the

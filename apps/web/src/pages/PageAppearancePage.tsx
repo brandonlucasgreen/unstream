@@ -18,15 +18,16 @@ import { ArtistStyle } from '../components/ArtistStyle';
 import { PlanRequired } from '../components/PlanRequired';
 import { ArtistPlanApiError, getPageStyle, planErrorText, savePageStyle } from '../services/artistPlan';
 
-// /artist-edit/:slug/look — the artist's own accent color and heading font, a tab of Edit Page
+// /artist-edit/:slug/appearance — the artist's own accent color and heading font, a tab of Edit Page
 // (docs/specs/artist-plan-spec.md, "Step 3"). Both come from fixed lists, so every choice is
 // readable in both themes. Saving needs the artist plan; a choice made before the plan ended is
 // kept and comes back with it.
 
 const FONTS = Object.keys(HEADING_FONTS) as HeadingFont[];
+const FONT_GROUPS = [...new Set(FONTS.map(key => HEADING_FONTS[key].group))];
 const COLORS = Object.keys(ACCENT_COLORS) as AccentColor[];
 
-export function PageLookPage() {
+export function PageAppearancePage() {
   const { slug } = useParams<{ slug: string }>();
   const navigate = useNavigate();
   const { session, isLoading: authLoading } = useAuth();
@@ -44,7 +45,7 @@ export function PageLookPage() {
   useEffect(() => {
     if (authLoading) return;
     if (!session) {
-      if (slug) navigate(`/login?next=${encodeURIComponent(`/artist-edit/${encodeURIComponent(slug)}/look`)}`, { replace: true });
+      if (slug) navigate(`/login?next=${encodeURIComponent(`/artist-edit/${encodeURIComponent(slug)}/appearance`)}`, { replace: true });
       return;
     }
     if (!slug) return;
@@ -59,15 +60,15 @@ export function PageLookPage() {
       })
       .catch(err => {
         if (cancelled) return;
-        if (!(err instanceof ArtistPlanApiError)) Sentry.captureException(err, { extra: { context: 'PageLookPage.load', slug } });
-        setLoadError(planErrorText(err, "Couldn't load your page's look. Try refreshing."));
+        if (!(err instanceof ArtistPlanApiError)) Sentry.captureException(err, { extra: { context: 'PageAppearancePage.load', slug } });
+        setLoadError(planErrorText(err, "Couldn't load your page's appearance. Try refreshing."));
       });
     return () => { cancelled = true; };
   }, [authLoading, session, slug, navigate]);
 
   if (!slug) return null;
   if (loadError) return <p className="text-sm text-error">{loadError}</p>;
-  if (!saved || !picked || !session) return <TabSkeleton label="Loading your page's look" />;
+  if (!saved || !picked || !session) return <TabSkeleton label="Loading your page's appearance" />;
 
   if (!onPlan) {
     return (
@@ -76,7 +77,7 @@ export function PageLookPage() {
           With the artist plan, you can pick an accent color and a heading font for your page and your release pages.
         </PlanRequired>
         {(saved.accentColor || saved.headingFont) && (
-          <p className="text-sm text-text-muted">The look you picked before is saved, and comes back with the plan.</p>
+          <p className="text-sm text-text-muted">The appearance you picked before is saved, and comes back with the plan.</p>
         )}
       </div>
     );
@@ -97,8 +98,8 @@ export function PageLookPage() {
       setSaved(style);
       setJustSaved(true);
     } catch (err) {
-      if (!(err instanceof ArtistPlanApiError)) Sentry.captureException(err, { extra: { context: 'PageLookPage.save', slug } });
-      setError(planErrorText(err, "Couldn't save your page's look."));
+      if (!(err instanceof ArtistPlanApiError)) Sentry.captureException(err, { extra: { context: 'PageAppearancePage.save', slug } });
+      setError(planErrorText(err, "Couldn't save your page's appearance."));
     } finally {
       setSaving(false);
     }
@@ -114,39 +115,58 @@ export function PageLookPage() {
         version, whichever their device uses.
       </p>
 
-      <fieldset>
-        <legend className="text-sm font-medium text-text-primary mb-2">Accent color</legend>
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-          <Choice name="accent" checked={picked.accentColor === null} onPick={() => pick({ accentColor: null })}>
-            <Dot color="var(--color-accent-primary)" />Unstream default
-          </Choice>
-          {COLORS.map(key => (
-            <Choice key={key} name="accent" checked={picked.accentColor === key} onPick={() => pick({ accentColor: key })}>
-              <Dot color={ACCENT_COLORS[key][prefersLight ? 'light' : 'dark']} />{ACCENT_COLORS[key].name}
-            </Choice>
-          ))}
-        </div>
-      </fieldset>
-
-      <fieldset>
-        <legend className="text-sm font-medium text-text-primary mb-2">Heading font</legend>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-          <Choice name="font" checked={picked.headingFont === null} onPick={() => pick({ headingFont: null })}>
-            <span className="font-display text-xl font-bold">Unstream default</span>
-          </Choice>
-          {FONTS.map(key => (
-            <Choice key={key} name="font" checked={picked.headingFont === key} onPick={() => pick({ headingFont: key })}>
-              <span style={{ fontFamily: headingFontFamily(key), fontSynthesis: 'none' }}>{HEADING_FONTS[key].name}</span>
-            </Choice>
-          ))}
-        </div>
-      </fieldset>
-
       <Preview artistName={artistName ?? ''} />
+
+      <fieldset>
+        <legend className="text-sm font-medium text-text-primary mb-2">
+          Accent color:{' '}
+          <span className="font-normal text-text-secondary">
+            {picked.accentColor ? ACCENT_COLORS[picked.accentColor].name : 'Unstream default'}
+          </span>
+        </legend>
+        <div className="flex flex-wrap gap-1">
+          <Swatch
+            name="Unstream default"
+            color="var(--color-accent-primary)"
+            checked={picked.accentColor === null}
+            onPick={() => pick({ accentColor: null })}
+          />
+          {COLORS.map(key => (
+            <Swatch
+              key={key}
+              name={ACCENT_COLORS[key].name}
+              color={ACCENT_COLORS[key][prefersLight ? 'light' : 'dark']}
+              checked={picked.accentColor === key}
+              onPick={() => pick({ accentColor: key })}
+            />
+          ))}
+        </div>
+      </fieldset>
+
+      <fieldset className="space-y-4">
+        <legend className="text-sm font-medium text-text-primary mb-2">Heading font</legend>
+        <FontChoice checked={picked.headingFont === null} onPick={() => pick({ headingFont: null })}>
+          <span className="font-display text-xl font-bold">Unstream default</span>
+        </FontChoice>
+        {FONT_GROUPS.map(group => (
+          <div key={group} role="group" aria-label={group}>
+            <p className="text-xs text-text-muted mb-2">{group}</p>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              {FONTS.filter(key => HEADING_FONTS[key].group === group).map(key => (
+                <FontChoice key={key} checked={picked.headingFont === key} onPick={() => pick({ headingFont: key })}>
+                  <span className="min-w-0 break-words" style={{ fontFamily: headingFontFamily(key), fontSynthesis: 'none' }}>
+                    {HEADING_FONTS[key].name}
+                  </span>
+                </FontChoice>
+              ))}
+            </div>
+          </div>
+        ))}
+      </fieldset>
 
       <div className="flex flex-wrap items-center gap-3">
         <button type="submit" className="btn btn-primary min-h-11" disabled={saving || unchanged}>
-          {saving ? 'Saving…' : 'Save look'}
+          {saving ? 'Saving…' : 'Save appearance'}
         </button>
         {justSaved && (
           <p className="text-sm text-success" role="status">
@@ -160,34 +180,44 @@ export function PageLookPage() {
   );
 }
 
-function Dot({ color }: { color: string }) {
-  return <span aria-hidden="true" className="w-5 h-5 rounded-full shrink-0" style={{ backgroundColor: color }} />;
-}
-
-function Choice({ name, checked, onPick, children }: {
-  name: string;
-  checked: boolean;
-  onPick: () => void;
-  children: ReactNode;
-}) {
+/** A color as a dot to tap. Its name is the radio's label, a tooltip, and in the legend once picked. */
+function Swatch({ name, color, checked, onPick }: { name: string; color: string; checked: boolean; onPick: () => void }) {
   return (
     <label
-      className={`flex items-center gap-2 min-h-11 px-3 py-2 rounded-lg border bg-bg-secondary text-sm text-text-primary cursor-pointer transition-colors focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent-primary ${
-        checked ? 'border-accent-primary' : 'border-border hover:border-border-hover'
+      title={name}
+      className={`flex items-center justify-center w-11 h-11 rounded-full border-2 cursor-pointer transition-colors focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent-primary ${
+        checked ? 'border-text-primary' : 'border-transparent hover:border-border-hover'
       }`}
     >
-      <input type="radio" name={name} checked={checked} onChange={onPick} className="accent-accent-primary shrink-0" />
+      <input type="radio" name="accent" checked={checked} onChange={onPick} className="sr-only" />
+      <span className="sr-only">{name}</span>
+      <span aria-hidden="true" className="w-7 h-7 rounded-full" style={{ backgroundColor: color }} />
+    </label>
+  );
+}
+
+function FontChoice({ checked, onPick, children }: { checked: boolean; onPick: () => void; children: ReactNode }) {
+  return (
+    <label
+      className={`flex items-center min-h-11 px-3 py-2 rounded-lg border-2 bg-bg-secondary text-sm text-text-primary cursor-pointer transition-colors focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent-primary ${
+        checked ? 'border-text-primary' : 'border-border hover:border-border-hover'
+      }`}
+    >
+      <input type="radio" name="font" checked={checked} onChange={onPick} className="sr-only" />
       {children}
     </label>
   );
 }
 
-/** What the choice does: the name, the badge, the button and a link as the real pages draw them. */
+/**
+ * What the choice does: the name, the badge, the button and a link as the real pages draw them. Stays
+ * in view under the site header, since the lists below it run longer than a screen.
+ */
 function Preview({ artistName }: { artistName: string }) {
   return (
-    <div>
-      <p id="look-preview" className="text-sm font-medium text-text-primary mb-2">Preview</p>
-      <div role="img" aria-labelledby="look-preview" className={`${PAGE_STYLE_CLASS} rounded-lg border border-border bg-bg-primary p-6 space-y-4`}>
+    <div className="sticky top-18 sm:top-15 z-10 bg-bg-primary py-2">
+      <p id="appearance-preview" className="text-sm font-medium text-text-primary mb-2">Preview</p>
+      <div role="img" aria-labelledby="appearance-preview" className={`${PAGE_STYLE_CLASS} rounded-lg border border-border bg-bg-primary p-4 space-y-3`}>
         <div className="flex flex-wrap items-center gap-2">
           <span className="artist-heading font-display text-2xl font-bold text-text-primary min-w-0 break-words">{artistName}</span>
           <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-accent-primary/15 text-link">Verified</span>

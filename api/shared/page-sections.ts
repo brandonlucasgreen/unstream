@@ -21,9 +21,14 @@
 //                  "bio, featured release, patronage, marketplaces, social", so this section
 //                  is pinned immediately after whatever the marketplaces slot renders.
 //   social       — the "Follow" links (Instagram, YouTube, Mastodon…).
+//   releases     — the artist's catalogue (Brandon, 2026-12-29; fixed below the sections until then).
+//   subscribe    — the email sign-up form for the artist's fan list, for an artist whose plan has
+//                  one. The crawler page skips it: a form is nothing to index.
 //
-// The artist can reorder `bio, featured, patronage, marketplaces, social` — the default
-// order Brandon set after seeing it arranged (bio/featured first, patronage mid-page).
+// The artist can reorder all but `official`. The default is the order Brandon set after seeing it
+// arranged (bio/featured first, patronage mid-page), then releases and the sign-up form, which is
+// where both sat before they could be moved. An order saved back then has neither key, so both are
+// appended (normalizeSectionOrder) and that page stays as it was.
 // Sections with no content are skipped by the renderer; the order only decides *sequence*.
 
 /** Page section keys in the default display order. */
@@ -33,14 +38,15 @@ export const DEFAULT_SECTION_ORDER = [
   'patronage',
   'marketplaces',
   'social',
+  'releases',
+  'subscribe',
 ] as const;
 
 export type EditableSectionKey = (typeof DEFAULT_SECTION_ORDER)[number];
 
 /**
  * "official pages" completes the link-group list of the acceptance criteria but is
- * deliberately absent from the artist-editable order (which names exactly
- * "bio, featured release, patronage, marketplaces, social"): it renders in the
+ * deliberately absent from the artist-editable order: it renders in the
  * marketplaces slot, directly after it, wherever that lands in the artist's order.
  */
 export type PageSectionKey = EditableSectionKey | 'official';

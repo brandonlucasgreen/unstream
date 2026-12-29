@@ -227,7 +227,7 @@ function PlanUsage({ slug, token, fans: hasFans }: { slug: string; token: string
     ...(hasFans ? [{ label: 'Fan list', to: `/fans/${s}`, value: usage?.fans }] : []),
     { label: 'Tracked links', to: `/artist-edit/${s}/links`, value: usage?.links },
     { label: 'Custom domain', to: `/artist-edit/${s}/domain`, value: usage?.domain },
-    { label: 'Look', to: `/artist-edit/${s}/look`, value: usage?.look },
+    { label: 'Appearance', to: `/artist-edit/${s}/appearance`, value: usage?.look },
   ];
 
   return (

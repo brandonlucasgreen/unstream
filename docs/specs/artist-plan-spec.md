@@ -139,14 +139,13 @@ list mention. `npm run verify` passes.
 ### Step 3. Custom fonts and colors (built 2026-12-29)
 
 **A default to start from; Brandon can change any of it** after seeing renders (DESIGN.md rule 9:
-taste decisions are made from renders, in both themes). As built: eight colors (red, gold, green,
-teal, blue, purple, pink, gray) and five fonts (Bebas Neue, Playfair Display, Space Mono, Syne,
-Permanent Marker), all in `api/shared/page-style.ts`. The font is on the artist's name and the
+taste decisions are made from renders, in both themes). As built: 33 colors and 36 fonts, all in
+`api/shared/page-style.ts` (it launched with eight and five; Brandon asked for "way more" the same day). The font is on the artist's name and the
 release's title only, since the other headings are small labels. The choice is in
 `artist_page_style`, saved through `/api/page-style`.
 
-- **Where the artist sets them:** a new **Look** tab on Edit Page (`/artist-edit/:slug/look`),
-  next to Tracked links and Custom domain in `EditTabs.tsx`, shown on the same terms. Without the
+- **Where the artist sets them:** an **Appearance** tab on Edit Page (`/artist-edit/:slug/appearance`),
+  second after Profile in `EditTabs.tsx`, shown on the same terms. Without the
   plan it says what it does and links to Manage Plan.
 - **What they pick:** one accent color from a fixed set of about eight swatches, and one heading
   font from a short list of about five, plus "Unstream default" for each. No free color picker and

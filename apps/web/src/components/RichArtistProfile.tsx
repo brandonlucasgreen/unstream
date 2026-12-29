@@ -8,6 +8,8 @@ import { SECTION_HEADINGS, resolveLinkGroups } from './ArtistLinkSectionsUtils';
 import { TipButton, TipLink } from './TipButton';
 import { GoalProgress } from './GoalProgress';
 import { ReleasesSection } from './ReleasesSection';
+import { FanListSignup } from './FanListSignup';
+import { artistPageUrl, showSiteBranding } from '../customDomain';
 import { getLocationText } from '../utils/artistLocation';
 
 interface RichArtistProfileProps {
@@ -38,10 +40,10 @@ export function RichArtistProfile({ payload, slug, justClaimed, onSave, onUnsave
   const locationText = getLocationText(artist);
 
   // UNS-221: sections render in the payload's resolved order (the server applies the
-  // artist's saved arrangement); a cached response without one falls back to the default.
+  // artist's saved arrangement); resolving it again gives a cached response from before a section
+  // existed that section, in its default place.
   const sectionOrder: PageSectionKey[] =
-    (payload.sectionOrder as PageSectionKey[] | undefined) ??
-    resolveSectionOrder(null);
+    resolveSectionOrder(payload.sectionOrder);
 
   const groupBySection = resolveLinkGroups(payload);
 
@@ -49,7 +51,10 @@ export function RichArtistProfile({ payload, slug, justClaimed, onSave, onUnsave
   const [embedOpen, setEmbedOpen] = useState(false);
   const [bannerDismissed, setBannerDismissed] = useState(false);
   const [shareCopied, setShareCopied] = useState(false);
-  const shareUrl = `https://unstream.stream/a/${slug}`;
+  const shareUrl = artistPageUrl(slug);
+  // Off on the artist's own domain when they hide Unstream's branding: no header, and none of the
+  // site's own tools or adverts either.
+  const branding = showSiteBranding();
 
   const handleLinkClick = useCallback((platform: string) => {
     analytics.trackArtistLinkClick(slug, platform);
@@ -58,7 +63,7 @@ export function RichArtistProfile({ payload, slug, justClaimed, onSave, onUnsave
   const handleShare = useCallback(async () => {
     if (navigator.share) {
       try {
-        await navigator.share({ title: `${artist.name} on Unstream`, url: shareUrl });
+        await navigator.share({ title: branding ? `${artist.name} on Unstream` : artist.name, url: shareUrl });
       } catch {
         // User cancelled the share sheet.
       }
@@ -71,7 +76,7 @@ export function RichArtistProfile({ payload, slug, justClaimed, onSave, onUnsave
     } catch (err) {
       console.warn('[RichArtistProfile] clipboard.writeText failed:', err);
     }
-  }, [artist.name, shareUrl]);
+  }, [artist.name, branding, shareUrl]);
 
   return (
     <div>
@@ -139,7 +144,7 @@ export function RichArtistProfile({ payload, slug, justClaimed, onSave, onUnsave
             <div className="mt-1.5 text-sm text-text-muted">{locationText}</div>
           )}
           <div className="mt-3 flex items-center justify-center md:justify-start gap-4">
-            {onSave && (
+            {branding && onSave && (
               <button
                 onClick={isSaved ? onUnsave : onSave}
                 disabled={disabledSave}
@@ -171,7 +176,7 @@ export function RichArtistProfile({ payload, slug, justClaimed, onSave, onUnsave
               </svg>
               {shareCopied ? 'Copied!' : 'Share'}
             </button>
-            <button
+            {branding && <button
               onClick={() => setEmbedOpen(!embedOpen)}
               aria-label="Embed this profile"
               title="Embed this profile on your website"
@@ -183,7 +188,7 @@ export function RichArtistProfile({ payload, slug, justClaimed, onSave, onUnsave
                 <path strokeLinecap="round" strokeLinejoin="round" d="M17.25 6.75L22.5 12l-5.25 5.25m-10.5 0L1.5 12l5.25-5.25m7.5-3l-4.5 16.5" />
               </svg>
               Embed
-            </button>
+            </button>}
           </div>
         </div>
       </div>
@@ -286,6 +291,21 @@ export function RichArtistProfile({ payload, slug, justClaimed, onSave, onUnsave
             );
           }
 
+          if (sectionKey === 'releases') {
+            return (
+              <ReleasesSection
+                key="releases"
+                releases={payload.releases ?? []}
+                total={payload.releaseCount ?? 0}
+                artistSlug={slug}
+              />
+            );
+          }
+
+          if (sectionKey === 'subscribe') {
+            return payload.fanList ? <FanListSignup key="subscribe" slug={slug} artistName={artist.name} /> : null;
+          }
+
           // marketplaces — and `official`, which is not artist-orderable but renders
           // in the marketplaces slot directly after it.
           return (['marketplaces', 'official'] as const).map(sectionKeyInner => {
@@ -301,18 +321,12 @@ export function RichArtistProfile({ payload, slug, justClaimed, onSave, onUnsave
             );
           });
         })}
-
-        <ReleasesSection
-          releases={payload.releases ?? []}
-          total={payload.releaseCount ?? 0}
-          artistSlug={slug}
-        />
       </div>
 
       {/* For the visiting musician: a claimed page is the best advert Unstream has, so say what it
           is and where to get one, quietly, the way Bandcamp and Linktree pages do. Claimed pages
           only: an unclaimed one already asks "Are you X?" (growth plan, winter 2026, step 5). */}
-      <p className="pt-6 border-t border-border text-center text-sm text-text-muted">
+      {branding && <p className="pt-6 border-t border-border text-center text-sm text-text-muted">
         Free page for independent musicians.{' '}
         <Link
           to="/for-artists"
@@ -321,7 +335,7 @@ export function RichArtistProfile({ payload, slug, justClaimed, onSave, onUnsave
         >
           Get yours
         </Link>
-      </p>
+      </p>}
     </div>
   );
 }

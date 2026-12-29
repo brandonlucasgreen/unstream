@@ -10,7 +10,6 @@ import { RichArtistProfile } from '../components/RichArtistProfile';
 import { UnclaimedQuietCard } from '../components/UnclaimedQuietCard';
 import { AdminCatalogButton } from '../components/AdminCatalogButton';
 import { ArtistStyle } from '../components/ArtistStyle';
-import { FanListSignup } from '../components/FanListSignup';
 import { analytics } from '../services/analytics';
 import { useAuth } from '../contexts/AuthContext';
 import type { ArtistPagePayload } from '../types/artist-page';
@@ -118,7 +117,9 @@ export function ArtistPage() {
         : payload.artist.name;
       const metaDesc = document.querySelector('meta[name="description"]');
       if (metaDesc) {
-        const desc = payload.profile?.bio
+        const desc = !showSiteBranding()
+          ? payload.profile?.bio?.slice(0, 160) || payload.artist.name
+          : payload.profile?.bio
           ? `${payload.artist.name} on Unstream — ${payload.profile.bio.slice(0, 160)}`
           : `${payload.artist.name} is on Bandcamp and other alternative platforms. Find direct links and support them outside streaming.`;
         metaDesc.setAttribute('content', desc);
@@ -190,9 +191,6 @@ export function ArtistPage() {
               isSaved={isSaved}
               disabledSave={!artistId}
             />
-          )}
-          {payload?.fanList && payload.profile?.verifiedAt && slug && (
-            <FanListSignup slug={slug} artistName={artistName} />
           )}
           {/* Renders nothing unless a signed-in admin is looking. */}
           {artistUuid && <AdminCatalogButton artistId={artistUuid} />}

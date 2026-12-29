@@ -2,7 +2,7 @@
 // plan (docs/specs/artist-plan-spec.md, "Step 3. Custom fonts and colors").
 //
 // The lists, and the CSS a choice becomes, live here once, because three renderers draw it: the web
-// app (the artist page and the Look tab's preview) and the two edge renderers (artist-page-static,
+// app (the artist page and the Appearance tab's preview) and the two edge renderers (artist-page-static,
 // release-page). A fixed list, not a free picker, so every color's contrast is checked before any
 // artist can pick it (apps/web/tests/unit/page-style-contrast.test.ts).
 
@@ -16,13 +16,38 @@ import { isAdminsArtist, isArtistPlanActiveStatus } from './artist-plan.ts';
  */
 export const ACCENT_COLORS = {
   red: { name: 'Red', dark: '#ff7b7b', light: '#b3202a' },
+  crimson: { name: 'Crimson', dark: '#fd617f', light: '#bc0947' },
+  coral: { name: 'Coral', dark: '#fe8c7a', light: '#b33022' },
+  rust: { name: 'Rust', dark: '#da7b55', light: '#a34215' },
+  tangerine: { name: 'Tangerine', dark: '#ffa245', light: '#925301' },
+  peach: { name: 'Peach', dark: '#fbc49f', light: '#8c562e' },
+  bronze: { name: 'Bronze', dark: '#c69d63', light: '#845a0f' },
+  sand: { name: 'Sand', dark: '#dcc8a6', light: '#745e39' },
   gold: { name: 'Gold', dark: '#f2c13d', light: '#775700' },
+  lemon: { name: 'Lemon', dark: '#fae94b', light: '#6d6400' },
+  olive: { name: 'Olive', dark: '#b2b86b', light: '#626601' },
+  lime: { name: 'Lime', dark: '#b8ee2c', light: '#516b03' },
   green: { name: 'Green', dark: '#74d672', light: '#23682a' },
+  sage: { name: 'Sage', dark: '#a7c4a7', light: '#4b6a4b' },
+  emerald: { name: 'Emerald', dark: '#3ac87f', light: '#017041' },
+  mint: { name: 'Mint', dark: '#97f2c2', light: '#027048' },
   teal: { name: 'Teal', dark: '#45d1c5', light: '#0f655d' },
+  cyan: { name: 'Cyan', dark: '#4ae9f9', light: '#036c75' },
+  sky: { name: 'Sky', dark: '#81d3fd', light: '#00698f' },
+  steel: { name: 'Steel', dark: '#97b5cf', light: '#446682' },
   blue: { name: 'Blue', dark: '#74b3ff', light: '#1b5cb8' },
+  cobalt: { name: 'Cobalt', dark: '#679cff', light: '#235bc8' },
+  indigo: { name: 'Indigo', dark: '#9094ff', light: '#5753c4' },
+  lavender: { name: 'Lavender', dark: '#d5c2fb', light: '#6d5890' },
   purple: { name: 'Purple', dark: '#bb9fff', light: '#6a3dc2' },
+  violet: { name: 'Violet', dark: '#bf82ff', light: '#8537c5' },
+  orchid: { name: 'Orchid', dark: '#ec81f2', light: '#9c2da5' },
+  magenta: { name: 'Magenta', dark: '#ff49c0', light: '#b20281' },
   pink: { name: 'Pink', dark: '#ff8ac4', light: '#a5226a' },
+  rose: { name: 'Rose', dark: '#feb2c3', light: '#934a5d' },
+  mauve: { name: 'Mauve', dark: '#cca3bd', light: '#805571' },
   gray: { name: 'Gray', dark: '#d2d2d8', light: '#48484f' },
+  mono: { name: 'Black and white', dark: '#f5f5f5', light: '#1a1a1a' },
 } as const;
 
 /** Text on a button filled with the accent: dark ink on the bright dark-theme values, else white. */
@@ -30,14 +55,49 @@ export const ACCENT_INK = { dark: '#160b05', light: '#ffffff' } as const;
 
 /**
  * Heading fonts, all on the font host the CSP already allows (netlify.toml). `query` is the
- * family's part of the stylesheet address, asking for the one weight headings use.
+ * family's part of the stylesheet address, asking for the one weight headings use. `group` is the
+ * heading the Appearance tab lists it under.
+ *
+ * Keys are stored in artist_page_style, whose CHECK takes only a-z and hyphens (so VT323 is
+ * `terminal`). Renaming or removing one puts whoever picked it back on the default.
  */
 export const HEADING_FONTS = {
-  'bebas-neue': { name: 'Bebas Neue', query: 'Bebas+Neue', fallback: 'sans-serif' },
-  'playfair-display': { name: 'Playfair Display', query: 'Playfair+Display:wght@700', fallback: 'serif' },
-  'space-mono': { name: 'Space Mono', query: 'Space+Mono:wght@700', fallback: 'monospace' },
-  syne: { name: 'Syne', query: 'Syne:wght@700', fallback: 'sans-serif' },
-  'permanent-marker': { name: 'Permanent Marker', query: 'Permanent+Marker', fallback: 'cursive' },
+  'bebas-neue': { name: 'Bebas Neue', group: 'Sans', query: 'Bebas+Neue', fallback: 'sans-serif' },
+  anton: { name: 'Anton', group: 'Sans', query: 'Anton', fallback: 'sans-serif' },
+  oswald: { name: 'Oswald', group: 'Sans', query: 'Oswald:wght@700', fallback: 'sans-serif' },
+  'archivo-black': { name: 'Archivo Black', group: 'Sans', query: 'Archivo+Black', fallback: 'sans-serif' },
+  montserrat: { name: 'Montserrat', group: 'Sans', query: 'Montserrat:wght@800', fallback: 'sans-serif' },
+  outfit: { name: 'Outfit', group: 'Sans', query: 'Outfit:wght@700', fallback: 'sans-serif' },
+  'space-grotesk': { name: 'Space Grotesk', group: 'Sans', query: 'Space+Grotesk:wght@700', fallback: 'sans-serif' },
+  syne: { name: 'Syne', group: 'Sans', query: 'Syne:wght@700', fallback: 'sans-serif' },
+  unbounded: { name: 'Unbounded', group: 'Sans', query: 'Unbounded:wght@700', fallback: 'sans-serif' },
+  'playfair-display': { name: 'Playfair Display', group: 'Serif', query: 'Playfair+Display:wght@700', fallback: 'serif' },
+  'dm-serif-display': { name: 'DM Serif Display', group: 'Serif', query: 'DM+Serif+Display', fallback: 'serif' },
+  lora: { name: 'Lora', group: 'Serif', query: 'Lora:wght@700', fallback: 'serif' },
+  fraunces: { name: 'Fraunces', group: 'Serif', query: 'Fraunces:wght@700', fallback: 'serif' },
+  'abril-fatface': { name: 'Abril Fatface', group: 'Serif', query: 'Abril+Fatface', fallback: 'serif' },
+  cinzel: { name: 'Cinzel', group: 'Serif', query: 'Cinzel:wght@700', fallback: 'serif' },
+  'zilla-slab': { name: 'Zilla Slab', group: 'Serif', query: 'Zilla+Slab:wght@700', fallback: 'serif' },
+  'alfa-slab-one': { name: 'Alfa Slab One', group: 'Serif', query: 'Alfa+Slab+One', fallback: 'serif' },
+  'space-mono': { name: 'Space Mono', group: 'Typewriter and pixel', query: 'Space+Mono:wght@700', fallback: 'monospace' },
+  'ibm-plex-mono': { name: 'IBM Plex Mono', group: 'Typewriter and pixel', query: 'IBM+Plex+Mono:wght@700', fallback: 'monospace' },
+  'special-elite': { name: 'Special Elite', group: 'Typewriter and pixel', query: 'Special+Elite', fallback: 'monospace' },
+  terminal: { name: 'VT323', group: 'Typewriter and pixel', query: 'VT323', fallback: 'monospace' },
+  silkscreen: { name: 'Silkscreen', group: 'Typewriter and pixel', query: 'Silkscreen:wght@700', fallback: 'monospace' },
+  righteous: { name: 'Righteous', group: 'Display', query: 'Righteous', fallback: 'sans-serif' },
+  orbitron: { name: 'Orbitron', group: 'Display', query: 'Orbitron:wght@700', fallback: 'sans-serif' },
+  bungee: { name: 'Bungee', group: 'Display', query: 'Bungee', fallback: 'sans-serif' },
+  limelight: { name: 'Limelight', group: 'Display', query: 'Limelight', fallback: 'sans-serif' },
+  monoton: { name: 'Monoton', group: 'Display', query: 'Monoton', fallback: 'sans-serif' },
+  'metal-mania': { name: 'Metal Mania', group: 'Display', query: 'Metal+Mania', fallback: 'sans-serif' },
+  creepster: { name: 'Creepster', group: 'Display', query: 'Creepster', fallback: 'sans-serif' },
+  blackletter: { name: 'UnifrakturMaguntia', group: 'Display', query: 'UnifrakturMaguntia', fallback: 'sans-serif' },
+  'permanent-marker': { name: 'Permanent Marker', group: 'Handwritten', query: 'Permanent+Marker', fallback: 'cursive' },
+  'rock-salt': { name: 'Rock Salt', group: 'Handwritten', query: 'Rock+Salt', fallback: 'cursive' },
+  'shadows-into-light': { name: 'Shadows Into Light', group: 'Handwritten', query: 'Shadows+Into+Light', fallback: 'cursive' },
+  caveat: { name: 'Caveat', group: 'Handwritten', query: 'Caveat:wght@700', fallback: 'cursive' },
+  pacifico: { name: 'Pacifico', group: 'Handwritten', query: 'Pacifico', fallback: 'cursive' },
+  lobster: { name: 'Lobster', group: 'Handwritten', query: 'Lobster', fallback: 'cursive' },
 } as const;
 
 export type AccentColor = keyof typeof ACCENT_COLORS;

@@ -170,7 +170,7 @@ describe('GET /api/artist-page', () => {
       });
 
       const body = JSON.parse((await call('funkadelic')).body);
-      expect(body.sectionOrder).toEqual(['bio', 'featured', 'social', 'marketplaces', 'patronage']);
+      expect(body.sectionOrder).toEqual(['bio', 'featured', 'social', 'marketplaces', 'patronage', 'releases', 'subscribe']);
     });
 
     it('sectionOrder defaults when nothing is stored, and legacy fields stay consistent', async () => {
@@ -180,7 +180,7 @@ describe('GET /api/artist-page', () => {
       });
 
       const body = JSON.parse((await call('funkadelic')).body);
-      expect(body.sectionOrder).toEqual(['bio', 'featured', 'patronage', 'marketplaces', 'social']);
+      expect(body.sectionOrder).toEqual(['bio', 'featured', 'patronage', 'marketplaces', 'social', 'releases', 'subscribe']);
       // Legacy flat fields carry every link exactly once between them: socials only in
       // `socialLinks`, everything else in `links`. A client renders both lists, so a social
       // link in `links` shows twice on the page (it did, from UNS-221 until this was pinned).

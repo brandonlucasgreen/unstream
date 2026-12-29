@@ -4,10 +4,10 @@ import { useAuth } from '../contexts/AuthContext';
 import { getArtistNav } from '../services/artistNav';
 import type { ArtistSettingsContext } from '../pages/ArtistSettingsLayout';
 
-// The tabs along the top of /artist-edit/:slug: the profile itself, then tracked links and the
-// custom domain (Brandon, 2026-12-06), both about the page's address rather than its billing, and
-// the page's look (2026-12-29). Each tab is its own route under /artist-edit/:slug, like Promote's
-// (PromoteTabs.tsx).
+// The tabs along the top of /artist-edit/:slug: the profile itself, then its appearance (second
+// on purpose: Brandon, 2026-12-29), then tracked links and the custom domain (Brandon, 2026-12-06),
+// both about the page's address rather than its billing. Each tab is its own route under
+// /artist-edit/:slug, like Promote's (PromoteTabs.tsx).
 //
 // **The profile stays at /artist-edit/:slug itself**: the My Artists card, the artist menu and the
 // claim wizard link there. The tabs show only while the artist plan is open to this account (the
@@ -18,11 +18,12 @@ import type { ArtistSettingsContext } from '../pages/ArtistSettingsLayout';
 // /artist-edit/:slug/releases, /tips and /promote are old addresses that redirect (main.tsx); a new
 // tab can't take one of those paths.
 
-const TABS: { label: string; path: string }[] = [
+/** `short` is the label on a phone, where four full ones don't fit. */
+const TABS: { label: string; short?: string; path: string }[] = [
   { label: 'Profile', path: '' },
+  { label: 'Appearance', path: 'appearance' },
   { label: 'Tracked links', path: 'links' },
-  { label: 'Custom domain', path: 'domain' },
-  { label: 'Look', path: 'look' },
+  { label: 'Custom domain', short: 'Domain', path: 'domain' },
 ];
 
 export function EditTabs({ slug }: { slug: string }) {
@@ -49,7 +50,12 @@ export function EditTabs({ slug }: { slug: string }) {
               : 'border-transparent text-text-muted hover:text-text-primary'
           }`}
         >
-          {tab.label}
+          {tab.short ? (
+            <>
+              <span className="sm:hidden">{tab.short}</span>
+              <span className="max-sm:hidden">{tab.label}</span>
+            </>
+          ) : tab.label}
         </Link>
       ))}
     </nav>

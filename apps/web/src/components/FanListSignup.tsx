@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { joinFanList } from '../services/artistPlan';
 
-// The fan-list form on an artist page, shown only when the artist's plan includes it, the later $5 plan
+// The fan-list form on an artist page, a section the artist can place, shown only when the artist's plan includes it, the later $5 plan
 // (`fanList` in /api/artist-page). A fan joins by typing their address here, next to a line saying
 // the artist will see it, and confirms from an email (docs/specs/artist-plan-spec.md, "Rules that
 // are decided"). The server answers the same whatever the address, so the page does too.
@@ -27,7 +27,7 @@ export function FanListSignup({ slug, artistName, releaseId }: { slug: string; a
   };
 
   return (
-    <section className="panel space-y-3 mt-10" aria-labelledby="fan-list-heading">
+    <section className="panel space-y-3 mb-6" aria-labelledby="fan-list-heading">
       <h2 id="fan-list-heading" className="card-title">Hear from {artistName} directly</h2>
       {sent ? (
         <p className="notice notice-success" role="status">
