@@ -7,7 +7,7 @@
 
 import { getClient } from './db';
 import { endpoint, type EndpointResult, type PublicRequest } from './http/endpoint';
-import { hasArtistPlan } from './artist-plan-db';
+import { hasFanList } from './artist-plan-db';
 import { hashToken, isTokenShaped } from './fan-list';
 import { respond } from './tips-http';
 import { Sentry, withSentry } from '../lib/sentry';
@@ -29,7 +29,7 @@ async function handleRequest({ body }: PublicRequest): Promise<EndpointResult> {
     if (!row || row.status !== 'pending') return respond(404, { error: 'This link has been used or has expired' });
     const artist = Array.isArray(row.artists) ? row.artists[0] : row.artists;
 
-    if (!(await hasArtistPlan(client, row.artist_id))) {
+    if (!(await hasFanList(client, row.artist_id))) {
       return respond(409, { error: `${artist.name} isn't taking sign-ups any more`, artistName: artist.name, slug: artist.slug });
     }
 

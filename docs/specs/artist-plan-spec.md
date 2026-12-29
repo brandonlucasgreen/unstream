@@ -73,8 +73,11 @@ $0.10 a month per custom hostname after the first 100.
 - **No fan list import in v1** ("Skip import for v1 yes", typed 2026-12-29).
 - **Pay what you want is dropped** for fixed plans.
 
-**Proposed, not confirmed:** showing yearly as the default choice at checkout, since card fees
-take 18% of a $2 monthly payment and 5% of a $20 yearly one.
+- **Yearly is the default at checkout** (2026-12-29): the first and primary button. Card fees take
+  18% of a $2 monthly payment and 5% of a $20 yearly one.
+- **Every plan feature is free on the admin's own artists** (2026-12-29), the fan list included, so
+  he can try it all in production. It follows the artist, not the sign-in, so his public pages show
+  it too.
 
 **Ideas for later, outside this build:** a public page of Unstream's costs against plan revenue,
 and cutting prices once costs are covered. His first idea this morning was a price that falls as
@@ -85,7 +88,7 @@ more artists join; this keeps the spirit with fixed prices.
 Everything stays behind the `artistPlan` flag, so each step can merge without launching. With
 the flag off only the admin account sees any of it.
 
-### Step 1. Tiers in the entitlement (needs changing)
+### Step 1. Tiers in the entitlement (built 2026-12-29)
 
 Today `hasArtistPlan(client, artistId)` (`api/functions/artist-plan-db.ts`) is one yes-or-no check,
 true for an active, trialing or past_due subscription, and **the fan list uses the same check**:
@@ -114,7 +117,7 @@ closes that.
 `/api/fan-list/signup` answers 409 for that artist, the menu shows Manage plan but not Fan list,
 and the domain, tracked links and all-time analytics all work. Tests cover each check.
 
-### Step 2. Billing for the $2 plan (needs changing)
+### Step 2. Billing for the $2 plan (built 2026-12-29; Stripe test-mode checkout still to try)
 
 - `api/shared/artist-plan.ts`: replace `ARTIST_PLAN_MONTHLY_CENTS = 800` and
   `ARTIST_PLAN_YEARLY_CENTS = 8000` with a small table keyed by tier, so the $5 plan is one more
@@ -126,18 +129,21 @@ and the domain, tracked links and all-time analytics all work. Tests cover each 
   `basic` for now. The subscription's metadata gains `unstream_tier`.
 - Manage Plan (`apps/web/src/pages/ArtistPlanPage.tsx`): the prices and the feature list for the
   $2 plan. Remove the fan list from its copy ("The artist plan adds a fan list ...") and from the
-  usage panel while `fans` is false. Yearly first, if he confirms the proposal above.
+  usage panel while `fans` is false. Yearly first.
 - The plan's name in copy: "Artist plan" stays for now; the $5 plan will need names for both.
 
 **Done when:** a test-mode checkout at $2 and at $20 each produces an active `basic` row, the
 portal switches between them and cancels at period end, and Manage Plan shows $2/$20 with no fan
 list mention. `npm run verify` passes.
 
-### Step 3. Custom fonts and colors (new)
+### Step 3. Custom fonts and colors (built 2026-12-29)
 
-Not designed yet. **This is a default for the session to start from; Brandon can change any of
-it** after seeing renders (DESIGN.md rule 9: taste decisions are made from renders, in both
-themes).
+**A default to start from; Brandon can change any of it** after seeing renders (DESIGN.md rule 9:
+taste decisions are made from renders, in both themes). As built: eight colors (red, gold, green,
+teal, blue, purple, pink, gray) and five fonts (Bebas Neue, Playfair Display, Space Mono, Syne,
+Permanent Marker), all in `api/shared/page-style.ts`. The font is on the artist's name and the
+release's title only, since the other headings are small labels. The choice is in
+`artist_page_style`, saved through `/api/page-style`.
 
 - **Where the artist sets them:** a new **Look** tab on Edit Page (`/artist-edit/:slug/look`),
   next to Tracked links and Custom domain in `EditTabs.tsx`, shown on the same terms. Without the
@@ -168,11 +174,12 @@ a release page on unstream.stream and on their custom domain, in both themes; th
 passes for every swatch; the edge-rendered pages match; screenshots at 375px and desktop width in
 both themes are on the PR.
 
-### Step 4. What's already built for the $2 plan (no change)
+### Step 4. What's already built for the $2 plan (rechecked 2026-12-29, not yet with live Stripe or Cloudflare)
 
 Custom domains with release URLs, the white-label switch, tracked links and all-time analytics are
 built and wait only on Steps 1 and 2 (see "What PR 840 built"). Check each once more with a $2
-test subscription.
+test subscription. `artist-plan-basic.test.ts` takes one $2 subscription through every gate; the real
+test-mode subscription and a real domain are launch step 3.
 
 ### Launch steps (Brandon's), as changed by this build
 
@@ -263,7 +270,8 @@ Why it is worded that way:
 
 ## What PR 840 built
 
-The code as it stands, written when it was one $8 plan. "Build now: the $2 plan" says what changes.
+As it was built, when it was one $8 plan. "Build now: the $2 plan" changed the prices, the price env
+vars, and who gets the fan list.
 
 Everything ships behind a new flag, `artistPlan`, off. With it off only the admin account sees
 any of it (the `releaseAutopost` precedent), so the first PR can merge without launching.

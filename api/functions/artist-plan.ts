@@ -3,9 +3,9 @@
 //
 //   GET ?slug=   whether the plan is open to this account, the artist's plan state, the prices
 //   POST         { slug, action }
-//     action 'checkout'  { interval: 'month' | 'year' }  a Stripe Checkout Session (subscription)
-//     action 'portal'                                    Stripe's customer portal: card, interval,
-//                                                        cancel
+//     action 'checkout'  { tier: 'basic', interval: 'month' | 'year' }
+//                        a Stripe Checkout Session (subscription)
+//     action 'portal'    Stripe's customer portal: card, interval, cancel
 //
 // Every call checks, server-side, that the caller owns a verified claim on the artist. This is
 // Unstream's own revenue on Unstream's own Stripe account: nothing here touches tips.
@@ -14,14 +14,10 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { getClient, resolveOwnedArtist } from './db';
 import { endpoint, type EndpointResult, type SignedInRequest } from './http/endpoint';
 import { isLiveMode, stripeRequest, type StripeCheckoutSession } from './stripe';
-import { artistPlanOpenTo, artistPlanPrices, getArtistPlan, type ArtistPlanRow } from './artist-plan-db';
+import { artistPlanOpenTo, artistPlanPrices, getArtistPlan, isAdminAccount, planTierOf, type ArtistPlanRow } from './artist-plan-db';
 import { PLAN_KIND, recordSubscription, type StripeSubscription } from './artist-plan-stripe';
 import { respond, siteUrl } from './tips-http';
-import {
-  ARTIST_PLAN_MONTHLY_CENTS,
-  ARTIST_PLAN_YEARLY_CENTS,
-  isArtistPlanActiveStatus,
-} from '../shared/artist-plan';
+import { ARTIST_PLAN_CENTS, isArtistPlanActiveStatus } from '../shared/artist-plan';
 import { Sentry, withSentry } from '../lib/sentry';
 
 async function handleRequest({ method, user, query, body }: SignedInRequest): Promise<EndpointResult> {
@@ -42,10 +38,10 @@ async function handleRequest({ method, user, query, body }: SignedInRequest): Pr
   }
 
   try {
-    if (method === 'GET') return respond(200, await readPlan(client, artistId, owned.artistName!, user.userId));
+    if (method === 'GET') return respond(200, await readPlan(client, artistId, owned.artistName!, user.userId, isAdminAccount(user.email)));
     switch (body.action) {
       case 'checkout':
-        return await startCheckout(client, artistId, owned.artistName!, slug, user.userId, user.email, body.interval);
+        return await startCheckout(client, artistId, owned.artistName!, slug, user.userId, user.email, body.tier, body.interval);
       case 'portal':
         return await openPortal(client, artistId, slug, user.userId);
       default:
@@ -80,16 +76,25 @@ async function catchUp(client: SupabaseClient, row: ArtistPlanRow): Promise<Arti
   }
 }
 
-async function readPlan(client: SupabaseClient, artistId: string, artistName: string, userId: string) {
+async function readPlan(client: SupabaseClient, artistId: string, artistName: string, userId: string, free: boolean) {
   const stored = await getArtistPlan(client, artistId);
   const row = stored ? await catchUp(client, stored) : null;
-  const active = isArtistPlanActiveStatus(row?.status);
+  const paid = planTierOf(row);
+  const active = paid !== 'none';
+  // The caller owns the page, so an admin caller is what artistPlanTier would find.
+  const tier = free ? 'fans' : paid;
   return {
     open: true,
     available: !!artistPlanPrices(),
     artistName,
     livemode: isLiveMode(),
+    // A subscription is paying for the plan. `free` is the admin's own artists, with everything on
+    // whether or not one is, so checkout can still be tried there.
     active,
+    free,
+    tier,
+    // Whether the plan includes the fan list: the later $5 plan, or free.
+    fans: tier === 'fans',
     // Started by someone who no longer owns the page: they manage it, not this account.
     foreignSubscription: !!row && active && row.user_id !== userId,
     plan: row && row.status !== 'none'
@@ -100,7 +105,7 @@ async function readPlan(client: SupabaseClient, artistId: string, artistName: st
           cancelAtPeriodEnd: row.cancel_at_period_end,
         }
       : null,
-    prices: { monthCents: ARTIST_PLAN_MONTHLY_CENTS, yearCents: ARTIST_PLAN_YEARLY_CENTS },
+    prices: ARTIST_PLAN_CENTS,
   };
 }
 
@@ -111,8 +116,11 @@ async function startCheckout(
   slug: string,
   userId: string,
   email: string,
+  tier: unknown,
   interval: unknown,
 ) {
+  // The only plan on sale. The $5 plan is a later milestone.
+  if (tier !== 'basic') return respond(400, { error: 'Pick a plan' });
   if (interval !== 'month' && interval !== 'year') return respond(400, { error: 'Pick monthly or yearly' });
   const prices = artistPlanPrices();
   if (!prices) return respond(503, { error: "The artist plan isn't available right now" });
@@ -147,13 +155,13 @@ async function startCheckout(
     row = data as ArtistPlanRow;
   }
 
-  const metadata = { unstream_kind: PLAN_KIND, unstream_artist_id: artistId, unstream_user_id: userId };
+  const metadata = { unstream_kind: PLAN_KIND, unstream_artist_id: artistId, unstream_user_id: userId, unstream_tier: tier };
   const base = `${siteUrl()}/plan/${encodeURIComponent(slug)}`;
   const session = await stripeRequest<StripeCheckoutSession>('POST', '/v1/checkout/sessions', {
     mode: 'subscription',
     customer: row.stripe_customer_id,
     client_reference_id: artistId,
-    line_items: [{ price: prices[interval], quantity: 1 }],
+    line_items: [{ price: prices[tier][interval], quantity: 1 }],
     success_url: `${base}?checkout=done`,
     cancel_url: base,
     metadata,

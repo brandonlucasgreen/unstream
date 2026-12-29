@@ -11,6 +11,7 @@ import {
   type PageSectionKey,
 } from "../shared/page-sections.ts";
 import { leadingOfferSummary, orderedSourcePlatforms, formatReleaseDate, releaseTypeLabel } from "../shared/release-display.ts";
+import { PAGE_STYLE_CLASS, headingFontHref, pageStyleCss, readPageStyle } from "../shared/page-style.ts";
 import { openLicenseTag, releaseLicense } from "../shared/license.ts";
 import { isSocialCrawler, isIndexingCrawler } from "../shared/crawler-detection.ts";
 import { cachedCrawlerRender, rememberCrawlerRender } from "../shared/crawler-render-cache.ts";
@@ -671,6 +672,17 @@ export default async function handler(request: Request, context: Context) {
       // Tip state is cached with the rest of the page (a day, purged by the artist-${slug} tag);
       // checkout re-checks eligibility on every request, so a stale link can't take a payment.
       const tipGoals = await readTipGoals(supabase, artist.id, profile.user_id);
+      // The artist's own accent and heading font, as the SPA draws them. Decoration: a failed read
+      // shows the default — kept for the few minutes the isolate remembers this render, but never
+      // held by the CDN for the day the header below otherwise asks for (styleFailed pins
+      // no-store, the way release-page does), so a Supabase blip can't settle on the URL.
+      let styleFailed = false;
+      const style = await readPageStyle(supabase, artist.id, stripeModeFromKey(edgeEnv("STRIPE_SECRET_KEY")), edgeEnv("ADMIN_EMAIL"))
+        .catch(err => {
+          styleFailed = true;
+          console.error('[artist-page-static] page style read failed:', String(err));
+          return null;
+        });
       const tipSectionHtml = tipGoals ? renderTipSection(slug, artist.name, tipGoals) : '';
 
       // UNS-221: the claimed page renders its sections in the artist's saved order
@@ -707,7 +719,8 @@ export default async function handler(request: Request, context: Context) {
   <link rel="canonical" href="${pageUrl}">
   <script type="application/ld+json">${JSON.stringify(jsonLd).replace(/</g, '\\u003c')}</script>
   <link href="https://api.fonts.coollabs.io/css2?family=Darker+Grotesque:wght@300..900&family=Stack+Sans+Headline:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <style>${CSS}</style>
+  ${style?.headingFont ? `<link href="${escapeHtml(headingFontHref(style.headingFont))}" rel="stylesheet">` : ''}
+  <style>${CSS}${style ? pageStyleCss(style) : ''}</style>
 </head>
 <body>
   <header class="site-header">
@@ -722,7 +735,7 @@ export default async function handler(request: Request, context: Context) {
     </form>
   </header>
 
-  <div class="page-content">
+  <div class="page-content ${PAGE_STYLE_CLASS}">
     <div class="container" style="padding-top:48px;padding-bottom:32px;text-align:center">
       <div class="avatar-wrap">
         ${imageUrl ? `<img src="${escapeHtml(imageUrl)}" alt="${artistName}" onerror="this.style.display='none';this.parentElement.querySelector('.avatar-fallback').style.display='flex'">` : ''}
@@ -731,7 +744,7 @@ export default async function handler(request: Request, context: Context) {
       ${photoCredit ? `<p style="margin:-8px 0 16px;font-size:12px;color:var(--muted)">${escapeHtml(photoCredit)}</p>` : ''}
       <div style="display:flex;align-items:center;justify-content:center;gap:8px">
         <h1 style="font-size:28px;font-weight:700">${artistName}</h1>
-        <span style="display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;font-size:13px;font-weight:500;background:rgba(255,107,53,0.15);color:var(--accent)">
+        <span style="display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;font-size:13px;font-weight:500;background:color-mix(in srgb, var(--accent) 15%, transparent);color:var(--accent)">
           <svg width="12" height="12" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"/></svg>
           Verified
         </span>
@@ -780,7 +793,10 @@ export default async function handler(request: Request, context: Context) {
       const renderHeaders: Record<string, string> = {
         'Content-Type': 'text/html; charset=utf-8',
         'Cache-Control': 'public, max-age=0, must-revalidate',
-        'CDN-Cache-Control': CDN_CACHE_CONTROL,
+        // A render that drew the default look because the read failed isn't one a day-long cache
+        // entry should hold. The CDN cache is inert while this function isn't opted in; this keeps
+        // it honest for the day it is (see CDN_CACHE_CONTROL above).
+        'CDN-Cache-Control': styleFailed ? 'no-store' : CDN_CACHE_CONTROL,
         'Cache-Tag': `artist-${slug}`,
       };
       rememberCrawlerRender(url.pathname, html, renderHeaders);

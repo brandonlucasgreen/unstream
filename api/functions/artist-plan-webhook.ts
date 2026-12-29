@@ -9,7 +9,8 @@
 //
 // Each event only names a subscription; its state is re-read from Stripe and written as it is now
 // (artist-plan-stripe.ts), so order and replays don't matter. When the state changes whether the
-// artist is on the plan, the artist page's cache is purged so the fan list form appears or goes.
+// artist is on the plan, the caches of their page and release pages are purged, so their own look
+// appears or goes.
 // No rate limiter: Stripe is the only caller, and the signature is the authorization. Never logs
 // event bodies.
 
@@ -80,16 +81,16 @@ export async function handleEvent(client: SupabaseClient, evt: StripeEvent): Pro
 
   const sub = await fetchSubscription(subscriptionId);
   const note = await recordSubscription(client, sub);
-  if (note.startsWith('recorded')) await purgeArtistPage(client, sub.metadata?.unstream_artist_id);
+  if (note.startsWith('recorded')) await purgeArtistPages(client, sub.metadata?.unstream_artist_id);
   return note;
 }
 
-async function purgeArtistPage(client: SupabaseClient, artistId: string | undefined) {
+async function purgeArtistPages(client: SupabaseClient, artistId: string | undefined) {
   if (!artistId) return;
   const { data } = await client.from('artists').select('slug').eq('id', artistId).maybeSingle();
   const slug = (data as { slug?: string } | null)?.slug;
-  // Best effort: the page's own cache runs out within minutes either way.
-  if (slug) await purgeCacheTags([`artist-${slug}`, `artist-page-${slug}`], 'ArtistPlanWebhook');
+  // Best effort: the pages' own caches run out within the hour either way.
+  if (slug) await purgeCacheTags([`artist-${slug}`, `artist-page-${slug}`, `artist-releases-${slug}`], 'ArtistPlanWebhook');
 }
 
 export const handler = withSentry(endpoint({

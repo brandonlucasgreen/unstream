@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../db', () => ({ getClient: () => mocks.db?.client }));
 vi.mock('../../lib/sentry', () => ({ withSentry: (h: unknown) => h, Sentry: { captureException: vi.fn() } }));
 vi.mock('../ratelimit', () => ({ checkRateLimit: async () => ({ limited: false }), getClientIp: () => '203.0.113.7' }));
-vi.mock('../artist-plan-db', () => ({ hasArtistPlan: vi.fn(async (_c: unknown, id: string) => mocks.onPlan.has(id)) }));
+vi.mock('../artist-plan-db', () => ({ hasFanList: vi.fn(async (_c: unknown, id: string) => mocks.onPlan.has(id)) }));
 vi.mock('../../lib/resend', () => ({ sendTransactionalEmail: mocks.send }));
 
 const { handler: signup } = await import('../fan-list-signup');

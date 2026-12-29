@@ -4,7 +4,6 @@ import * as Sentry from '@sentry/react';
 import { useAuth } from '../contexts/AuthContext';
 import { TabSkeleton } from './ArtistSettingsLayout';
 import { useReportArtistName } from '../hooks/useReportArtistName';
-import { PlanRequired } from '../components/PlanRequired';
 import {
   ArtistPlanApiError,
   exportFanList,
@@ -16,8 +15,9 @@ import {
 
 // /fans/:slug — the artist's fan list, a page of its own in the artist's menu (Brandon,
 // 2026-12-06: it "might expand with export and messaging features", so it doesn't sit inside the
-// plan's billing page). Fans join from the form on the artist page while the artist is on the plan;
-// the list stays readable and exportable after the plan ends (docs/specs/artist-plan-spec.md).
+// plan's billing page). Fans join from the form on the artist page, which needs the later $5 plan;
+// until that exists nothing links here, but the page stays, and a list stays readable and
+// exportable whatever plan the artist is on (docs/specs/artist-plan-spec.md).
 
 const SHOWN = 50;
 
@@ -91,9 +91,9 @@ export function ArtistFansPage() {
           Your page shows a sign-up form. Fans confirm by email before they join, and each email lets them leave in one click.
         </p>
       ) : (
-        <PlanRequired slug={slug}>
-          With the artist plan, your page shows a sign-up form for fans who want to hear from you directly.
-        </PlanRequired>
+        <p className="text-sm text-text-secondary">
+          Your page isn't taking sign-ups. Fans who joined before stay on your list, and you can still export or remove them.
+        </p>
       )}
       <p className="text-sm text-text-primary">
         {list.confirmed === 1 ? '1 fan' : `${list.confirmed} fans`}

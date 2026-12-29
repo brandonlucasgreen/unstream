@@ -84,7 +84,7 @@ export function renderTipSection(slug: string, artistName: string, goals: OpenGo
   return `
       <div style="margin-bottom:24px;text-align:left">
         <h2 style="font-size:11px;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);margin-bottom:12px">Tip directly</h2>
-        <a href="${escapeHtml(tipHref(slug))}" style="display:inline-flex;align-items:center;gap:6px;padding:10px 16px;border-radius:12px;background:var(--accent);color:#fff;font-weight:600;font-size:14px;text-decoration:none"><span aria-hidden="true">&#9829;</span> Tip ${escapeHtml(artistName)}</a>
+        <a href="${escapeHtml(tipHref(slug))}" style="display:inline-flex;align-items:center;gap:6px;padding:10px 16px;border-radius:12px;background:var(--accent);color:var(--accent-ink,#fff);font-weight:600;font-size:14px;text-decoration:none"><span aria-hidden="true">&#9829;</span> Tip ${escapeHtml(artistName)}</a>
         ${goals.length > 0 ? `<div style="display:grid;gap:8px;margin-top:12px">${goals.map(g => renderGoal(g, slug)).join('')}</div>` : ''}
       </div>
   `;

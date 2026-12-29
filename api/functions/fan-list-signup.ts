@@ -3,7 +3,7 @@
 //
 //   { slug, email, releaseId? }  →  always { ok: true } once the address is well-formed
 //
-// Only for an artist on the plan. The answer is the same whether the address is new, pending,
+// Only for an artist whose plan includes the fan list (hasFanList: the later $5 plan). The answer is the same whether the address is new, pending,
 // confirmed or unsubscribed, so the form can't be used to learn who is on a list. A pending address
 // gets at most one confirmation email per ten minutes, and the strict per-IP limit applies, so the
 // form can't be used to flood someone's inbox. An address that left the list can join again, but
@@ -12,7 +12,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getClient } from './db';
 import { endpoint, type EndpointResult, type PublicRequest } from './http/endpoint';
-import { hasArtistPlan } from './artist-plan-db';
+import { hasFanList } from './artist-plan-db';
 import { sendTransactionalEmail } from '../lib/resend';
 import {
   CONFIRM_RESEND_MS,
@@ -49,7 +49,7 @@ async function handleRequest({ body }: PublicRequest): Promise<EndpointResult> {
     if (error) throw new Error(`artist read failed: ${error.message}`);
     if (!artist) return respond(404, { error: 'Unknown artist' });
     const { id: artistId, name } = artist as { id: string; name: string };
-    if (!(await hasArtistPlan(client, artistId))) return respond(409, { error: `${name} isn't taking sign-ups` });
+    if (!(await hasFanList(client, artistId))) return respond(409, { error: `${name} isn't taking sign-ups` });
 
     await signUp(client, { artistId, artistName: name, email, releaseId });
     return respond(200, SENT);

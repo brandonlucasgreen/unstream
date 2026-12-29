@@ -14,7 +14,7 @@ import { withSentry, Sentry } from '../lib/sentry';
 import { getClient } from './db';
 import { endpoint, type EndpointResult, type SignedInRequest } from './http/endpoint';
 import { stripeMode } from './stripe';
-import { artistPlanOpenTo } from './artist-plan-db';
+import { artistPlanOpenTo, isAdminAccount } from './artist-plan-db';
 
 async function handleRequest({ user }: SignedInRequest): Promise<EndpointResult> {
   const client = getClient();
@@ -35,10 +35,20 @@ async function handleRequest({ user }: SignedInRequest): Promise<EndpointResult>
       .map(artist => ({ name: artist.name, slug: artist.slug }));
 
     // A fan with no artist gets no menu, so the flag read would be wasted on them.
-    if (artists.length === 0) return { status: 200, body: { artists, tips: false, plan: false } };
+    if (artists.length === 0) return { status: 200, body: { artists, tips: false, plan: false, fans: false } };
 
-    // plan: the artist plan's page (/plan/:slug), behind the `artistPlan` flag.
-    return { status: 200, body: { artists, tips: !!stripeMode(), plan: await artistPlanOpenTo(user.email) } };
+    return {
+      status: 200,
+      body: {
+        artists,
+        tips: !!stripeMode(),
+        // The artist plan's page (/plan/:slug), behind the `artistPlan` flag.
+        plan: await artistPlanOpenTo(user.email),
+        // Fan list, which comes with the later $5 plan. Nobody can buy it yet, so only the admin,
+        // whose artists have every plan feature for free, sees it.
+        fans: isAdminAccount(user.email),
+      },
+    };
   } catch (err) {
     Sentry.captureException(err, { extra: { context: 'me-artist-nav' } });
     return { status: 500, body: { error: 'Something went wrong' } };

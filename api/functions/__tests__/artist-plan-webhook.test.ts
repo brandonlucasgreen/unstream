@@ -15,7 +15,7 @@ vi.mock('../stripe', () => ({
   stripeRequest: vi.fn(async () => mocks.sub),
   verifyStripeSignature: () => true,
 }));
-vi.mock('../artist-plan-db', () => ({ artistPlanPrices: () => ({ month: 'price_month', year: 'price_year' }) }));
+vi.mock('../artist-plan-db', () => ({ artistPlanPrices: () => ({ basic: { month: 'price_month', year: 'price_year' } }) }));
 vi.mock('../purge-cache', () => ({ purgeCacheTags: mocks.purgeCacheTags }));
 
 const { handleEvent } = await import('../artist-plan-webhook');
@@ -51,10 +51,20 @@ describe('recordSubscription', () => {
     expect(planRow()).toMatchObject({
       stripe_subscription_id: 'sub_1',
       status: 'active',
+      tier: 'basic',
       billing_interval: 'month',
       current_period_end: new Date(1_800_000_000 * 1000).toISOString(),
       cancel_at_period_end: false,
     });
+  });
+
+  it('takes the tier from the price, for the yearly one too, and never from the metadata', async () => {
+    const yearly = sub({
+      metadata: { unstream_kind: 'artist_plan', unstream_artist_id: 'artist-1', unstream_tier: 'fans' },
+      items: { data: [{ price: { id: 'price_year', recurring: { interval: 'year' } } }] },
+    });
+    expect(await recordSubscription(mocks.db!.client as never, yearly as never)).toBe('recorded active');
+    expect(planRow()).toMatchObject({ tier: 'basic', billing_interval: 'year' });
   });
 
   it('ignores another mode, another kind, another price and another customer', async () => {
@@ -77,12 +87,12 @@ describe('handleEvent', () => {
   const event = (type: string, object: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
     ({ id: 'evt_1', type, livemode: false, data: { object }, ...extra }) as never;
 
-  it('records a finished plan checkout and purges the artist page', async () => {
+  it('records a finished plan checkout and purges the artist and release pages', async () => {
     const note = await handleEvent(mocks.db!.client as never, event('checkout.session.completed', {
       mode: 'subscription', subscription: 'sub_1', metadata: { unstream_kind: 'artist_plan' },
     }));
     expect(note).toBe('recorded active');
-    expect(mocks.purgeCacheTags).toHaveBeenCalledWith(['artist-the-band', 'artist-page-the-band'], 'ArtistPlanWebhook');
+    expect(mocks.purgeCacheTags).toHaveBeenCalledWith(['artist-the-band', 'artist-page-the-band', 'artist-releases-the-band'], 'ArtistPlanWebhook');
   });
 
   it('records a cancellation', async () => {

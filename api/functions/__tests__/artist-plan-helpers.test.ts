@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../db', () => ({ getClient: () => null }));
 vi.mock('../../lib/sentry', () => ({ withSentry: (h: unknown) => h, Sentry: { captureException: vi.fn() } }));
-vi.mock('../artist-plan-db', () => ({ artistPlanOpenTo: vi.fn(), hasArtistPlan: vi.fn() }));
+vi.mock('../artist-plan-db', () => ({ artistPlanOpenTo: vi.fn(), hasFanList: vi.fn() }));
 
 import { isArtistPlanActiveStatus, trackedLinkCodeFromLabel, TRACKED_LINK_CODE_REGEX } from '../../shared/artist-plan';
 import { customDomainHref, normalizeCustomHostname, routeCustomDomainPath, stripSiteName } from '../../shared/custom-domain';

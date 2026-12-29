@@ -43,7 +43,7 @@ describe('buildArtistMenu', () => {
     expect(menu?.items.map(i => i.label)).toEqual(['View page', 'Edit page', 'Analytics', 'Releases', 'Promote']);
   });
 
-  it('adds Fan list and Manage plan, per artist, only while the plan is open', () => {
+  it('adds Manage plan, per artist, only while the plan is open', () => {
     const artists = [{ name: 'Paracosm', slug: 'paracosm' }, { name: 'xParacosm', slug: 'xparacosm' }];
     const closed = buildArtistMenu({ artists, tips: false, plan: false }, labels);
     expect(closed?.items.some(i => i.label === 'Fan list' || i.label === 'Manage plan')).toBe(false);
@@ -54,7 +54,18 @@ describe('buildArtistMenu', () => {
       ['Paracosm', '/plan/paracosm'],
       ['xParacosm', '/plan/xparacosm'],
     ]);
-    expect(open?.items.filter(i => i.section === 'Paracosm').map(i => i.to).slice(-2)).toEqual(['/fans/paracosm', '/plan/paracosm']);
+    expect(open?.items.filter(i => i.section === 'Paracosm').map(i => i.to).slice(-1)).toEqual(['/plan/paracosm']);
+  });
+
+  it('shows Fan list only when the server says the plan includes one', () => {
+    const artists = [{ name: 'Paracosm', slug: 'paracosm' }];
+    // The $2 plan, and an answer remembered from before the server sent `fans`.
+    for (const nav of [{ artists, tips: false, plan: true, fans: false }, { artists, tips: false, plan: true }]) {
+      expect(buildArtistMenu(nav, labels)?.items.map(i => i.label)).not.toContain('Fan list');
+      expect(buildArtistMenu(nav, labels)?.items.map(i => i.label)).toContain('Manage plan');
+    }
+    const withFans = buildArtistMenu({ artists, tips: false, plan: true, fans: true }, labels);
+    expect(withFans?.items.map(i => i.to).slice(-2)).toEqual(['/fans/paracosm', '/plan/paracosm']);
   });
 
   it("groups several artists' pages under each artist's name", () => {

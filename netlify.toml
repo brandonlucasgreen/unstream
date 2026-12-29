@@ -308,6 +308,11 @@
   status = 200
 
 [[redirects]]
+  from = "/api/page-style"
+  to = "/.netlify/functions/page-style"
+  status = 200
+
+[[redirects]]
   from = "/api/tracked-links"
   to = "/.netlify/functions/tracked-links"
   status = 200
