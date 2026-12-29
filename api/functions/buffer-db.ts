@@ -64,9 +64,6 @@ export async function saveBufferConnection(userId: string, tokens: BufferTokens)
     access_token_encrypted: encryptCredential(tokens.accessToken),
     refresh_token_encrypted: tokens.refreshToken ? encryptCredential(tokens.refreshToken) : null,
     expires_at: tokens.expiresAt.toISOString(),
-    // organization_id and selected_channel_ids (curator posts' leftovers) are left out on purpose.
-    // Nothing reads them, and the next migration drops them: it can apply before a site build
-    // finishes, so code that still names them would fail every connection. This has to be live first.
     // A reconnect starts the counter again; it only ever guards concurrent refreshes of one grant.
     refresh_counter: 0,
     refresh_claimed_at: null,
