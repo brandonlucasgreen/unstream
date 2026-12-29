@@ -64,6 +64,12 @@ export async function saveBufferConnection(userId: string, tokens: BufferTokens)
     access_token_encrypted: encryptCredential(tokens.accessToken),
     refresh_token_encrypted: tokens.refreshToken ? encryptCredential(tokens.refreshToken) : null,
     expires_at: tokens.expiresAt.toISOString(),
+    // Leftovers from curator posts, still on every environment's table: PostgREST's ON CONFLICT
+    // UPDATE rewrites only the named columns, so without these two a reconnect would keep the
+    // previous Buffer account's organization and channels in the row. The migration that drops
+    // the columns takes these two keys with it.
+    organization_id: null,
+    selected_channel_ids: [],
     // A reconnect starts the counter again; it only ever guards concurrent refreshes of one grant.
     refresh_counter: 0,
     refresh_claimed_at: null,
