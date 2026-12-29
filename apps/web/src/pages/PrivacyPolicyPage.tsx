@@ -268,6 +268,8 @@ export function PrivacyPolicyPage() {
                 <li><strong>Netlify</strong> — hosting and serverless functions.</li>
                 <li><strong>Supabase</strong> — the database and authentication.</li>
                 <li><strong>Upstash</strong> — the temporary cache and rate-limiting store.</li>
+                <li><strong>Cloudflare</strong> — stores our encrypted backups and shared images, and serves artist pages that use the artist's own web address.</li>
+                <li><strong>Resend</strong> — sends the emails that come from us, such as release alerts and account confirmations. It receives your email address and the content of each email.</li>
                 <li><strong>GoatCounter</strong> — cookie-free website analytics.</li>
                 <li><strong>Sentry</strong> — error reports, configured not to send IP addresses, cookies or request headers, and with the query string stripped from the page address.</li>
                 <li><strong>Buttondown</strong> — Brandon's newsletter, [lightbulbs on], which carries Unstream's updates. Only if you subscribe, through a signup form, the checkbox when you claim a profile, or the one-time invitation in your account settings.</li>
@@ -356,6 +358,8 @@ export function PrivacyPolicyPage() {
                 <li><strong>Product usage events</strong> — the session token is erased after 90 days, leaving a count with nothing identifying attached. The counts themselves are kept as historical trends.</li>
                 <li><strong>Newsletter subscription</strong> — until you unsubscribe.</li>
                 <li><strong>Fan list addresses</strong> — until you unsubscribe or the artist removes your address.</li>
+                <li><strong>Emails we've sent you</strong> — Resend keeps a copy of each one, with your email address, for 30 days after it's sent, even if you delete your account in the meantime.</li>
+                <li><strong>Error reports</strong> — erased from Sentry after 30 days.</li>
                 <li><strong>Backups</strong> — anything you delete is erased from our backups within 30 days. Until then we only use a backup to recover the Service after a failure, and if we do, we delete your account from it again. To make that possible we keep the ID number of each deleted account for 35 days, with no name or email address.</li>
               </ul>
             </Section>
