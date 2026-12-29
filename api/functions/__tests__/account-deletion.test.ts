@@ -18,6 +18,8 @@ const mocks = vi.hoisted(() => ({
   incr: vi.fn(),
   expire: vi.fn(),
   decr: vi.fn(),
+  /** The list of deleted accounts, as Redis holds it: key -> seconds to keep it. */
+  kept: new Map<string, number>(),
 }));
 
 vi.mock('../db', async importOriginal => ({ ...(await importOriginal<typeof import('../db')>()), getClient: () => mocks.client }));
@@ -26,7 +28,17 @@ vi.mock('../middleware', async importOriginal => ({
   authenticateBearer: async () => mocks.user,
 }));
 vi.mock('../ratelimit', () => ({ checkRateLimit: async () => ({ limited: false }), getClientIp: () => '127.0.0.1' }));
-vi.mock('../redis', () => ({ getRedis: () => ({ incr: mocks.incr, expire: mocks.expire, decr: mocks.decr }), reportRedisFailure: vi.fn() }));
+vi.mock('../redis', () => ({
+  getRedis: () => ({
+    incr: mocks.incr,
+    expire: mocks.expire,
+    decr: mocks.decr,
+    set: async (key: string, _value: string, { ex }: { ex: number }) => { mocks.kept.set(key, ex); },
+    // Two pages, as a scan of a busy database comes back.
+    scan: async (cursor: string) => (cursor === '0' ? ['7', []] : ['0', [...mocks.kept.keys()]]),
+  }),
+  reportRedisFailure: vi.fn(),
+}));
 vi.mock('../cache', () => ({ cacheDeleteByArtist: vi.fn(async () => {}), cacheDelete: vi.fn(async () => true) }));
 vi.mock('../purge-cache', () => ({
   purgeCacheTags: vi.fn(async (tags: string[]) => { mocks.purged.push(...tags); }),
@@ -44,6 +56,7 @@ vi.mock('../../lib/sentry', () => ({
 
 import { handler as accountHandler } from '../me-account';
 import { handler as confirmHandler } from '../me-account-confirm';
+import { redeleteRestoredAccounts } from '../account-deletion';
 import { handleEvent } from '../artist-plan-webhook';
 import { purgeRemovedAssets } from '../promote-assets-db';
 import { answered } from './answered';
@@ -167,6 +180,7 @@ beforeEach(async () => {
   mocks.user = { userId: FAN, email: EMAIL };
   mocks.purged.length = 0;
   mocks.deletedFiles.length = 0;
+  mocks.kept.clear();
   mocks.buckets.mockReset().mockReturnValue({ current: {}, legacy: null });
   mocks.sendEmail.mockReset().mockResolvedValue({ ok: true });
   mocks.captureException.mockReset();
@@ -363,6 +377,42 @@ describe('after the email address changes', () => {
   it('other changes to the user start no wait', async () => {
     await db.query('UPDATE auth.users SET last_sign_in_at = now(), email = email WHERE id = $1', [FAN]);
     expect(await count('account_email_changes')).toBe(0);
+  });
+});
+
+// A backup made before the deletion still holds the account.
+describe('after a backup is restored', () => {
+  const client = () => mocks.client as SupabaseClient;
+
+  it('a deleted account that came back is deleted again, with its claims, and nobody is emailed', async () => {
+    const artist = await claimArtist('Night Bus');
+    expect((await confirm(await requestToken())).status).toBe(200);
+    expect([...mocks.kept]).toEqual([[`deleted-account:${FAN}`, 35 * 24 * 60 * 60]]);
+    mocks.sendEmail.mockClear();
+
+    await insertUser(FAN, EMAIL);
+    await insert('artist_profiles', { artist_id: artist, user_id: FAN, email: EMAIL, verified_at: new Date() });
+    await db.query("INSERT INTO api_keys (key_hash, key_prefix, owner_email) VALUES ('h', 'p', $1)", [EMAIL]);
+
+    expect(await redeleteRestoredAccounts(client(), { apply: false })).toEqual([FAN]);
+    expect(await userExists()).toBe(true);
+
+    expect(await redeleteRestoredAccounts(client(), { apply: true })).toEqual([FAN]);
+    expect(await userExists()).toBe(false);
+    expect(await count('artist_profiles')).toBe(0);
+    expect(await count('api_keys')).toBe(0);
+    expect(await count('auth.users', 'id = $1', [OTHER])).toBe(1);
+    expect(mocks.sendEmail).not.toHaveBeenCalled();
+
+    expect(await redeleteRestoredAccounts(client(), { apply: true })).toEqual([]);
+  });
+
+  it('an account whose deletion stopped is not on the list', async () => {
+    await claimArtist('Night Bus').then(id => givePlan(id));
+    const token = await requestToken();
+    outside.failOn = /stripe/;
+    expect((await confirm(token)).status).toBe(500);
+    expect(mocks.kept.size).toBe(0);
   });
 });
 

@@ -278,9 +278,9 @@ function WhatHappens({ summary }: { summary: DeletionSummary | null }) {
             Your newsletter subscription, and any artist's fan list you joined yourself. Every email from either has its
             own unsubscribe link.
           </li>
-          <li>Backups, until they age out.</li>
         </ul>
       </div>
+      <p>Backup copies of your data are erased within 30 days.</p>
     </div>
   );
 }

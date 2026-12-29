@@ -248,8 +248,8 @@ export function TermsOfUsePage() {
               </P>
               <P>
                 This licence ends when you delete the content or your account, apart from two ordinary exceptions:
-                backups take a short while to age out, and we may keep a record where the law requires it or where we
-                need it to resolve a dispute.
+                backup copies, which are erased within 30 days, and any record we keep where the law requires it or where
+                we need it to resolve a dispute.
               </P>
               <P>
                 You're responsible for Your Content. Don't post anything unlawful, infringing, deceptive, hateful, or

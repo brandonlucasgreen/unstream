@@ -356,7 +356,7 @@ export function PrivacyPolicyPage() {
                 <li><strong>Product usage events</strong> — the session token is erased after 90 days, leaving a count with nothing identifying attached. The counts themselves are kept as historical trends.</li>
                 <li><strong>Newsletter subscription</strong> — until you unsubscribe.</li>
                 <li><strong>Fan list addresses</strong> — until you unsubscribe or the artist removes your address.</li>
-                <li><strong>Backups</strong> — deleted data can persist in backups for a short period after deletion before ageing out.</li>
+                <li><strong>Backups</strong> — anything you delete is erased from our backups within 30 days. Until then we only use a backup to recover the Service after a failure, and if we do, we delete your account from it again. To make that possible we keep the ID number of each deleted account for 35 days, with no name or email address.</li>
               </ul>
             </Section>
 

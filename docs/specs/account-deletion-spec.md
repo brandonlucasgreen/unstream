@@ -52,6 +52,7 @@ A data export, a delete button inside the Mac or iOS app, and any admin tool for
 ## Decided in review (Brandon, 2026-12-29)
 - A stolen session must not be able to delete an account. It could move the account to its own mailbox first, so a deletion is refused for 7 days after the email address changes, however it was changed (`account_email_changes`, written by a trigger on `auth.users`). Support can do it sooner.
 - The last step takes the word "delete", checked by the server too.
+- Backups: Settings, Privacy and Terms say copies are erased within 30 days (the R2 rule deletes at 28). The nightly R2 backup stays, because deleting the Supabase project deletes Supabase's own backups with it. After a restore, accounts deleted since are deleted again.
 - Not announced: no changelog entry and no social post.
 
 ## Defaults Brandon can change

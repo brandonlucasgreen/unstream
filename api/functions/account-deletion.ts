@@ -15,6 +15,7 @@ import { sendTransactionalEmail } from '../lib/resend';
 import { Sentry } from '../lib/sentry';
 import { isArtistPlanActiveStatus } from '../shared/artist-plan';
 import type { ArtistPlanRow } from './artist-plan-db';
+import { deletedAccountIds, recordDeletedAccount } from './deleted-accounts';
 import { purgeCacheTags } from './purge-cache';
 import { clearClaims, disconnectServices, ReleaseError, type ClaimedArtist, type ReleaseStep } from './release-artist';
 import { isLiveMode } from './stripe';
@@ -96,8 +97,15 @@ export async function deletionSummary(client: SupabaseClient, userId: string): P
   };
 }
 
-/** Delete the account. Throws a DeletionError naming the step that failed, with the account kept. */
-export async function deleteAccount(client: SupabaseClient, user: { userId: string; email: string }): Promise<void> {
+/**
+ * Delete the account. Throws a DeletionError naming the step that failed, with the account kept.
+ * `again` is for one a restored backup brought back: its owner was told the first time.
+ */
+export async function deleteAccount(
+  client: SupabaseClient,
+  user: { userId: string; email: string },
+  { again = false } = {},
+): Promise<void> {
   let artists: ClaimedArtist[];
   let handle: string | undefined;
   try {
@@ -126,15 +134,35 @@ export async function deleteAccount(client: SupabaseClient, user: { userId: stri
     throw new DeletionError('user', `auth.admin.deleteUser failed: ${userError.message}`);
   }
 
+  // After the user, not before: an id on this list is an account to delete.
+  if (!again) await recordDeletedAccount(user.userId);
+
   // Only now that the list behind it is gone, or the next visitor would put the old page back.
   if (handle) await purgeCacheTags([`user-share-${handle}`], 'AccountDeletion');
 
+  if (again) return;
   // The account is gone, so nothing past this point may report a failed deletion.
   try {
     await sendGoodbye(user.email);
   } catch (error) {
     Sentry.captureException(error, { tags: { subsystem: 'account-deletion', step: 'goodbye' } });
   }
+}
+
+/**
+ * After a backup is restored: the deleted accounts it brought back, deleted again when `apply` is
+ * set. Run by scripts/redelete-accounts.ts. Safe to repeat.
+ */
+export async function redeleteRestoredAccounts(client: SupabaseClient, { apply }: { apply: boolean }): Promise<string[]> {
+  const restored: string[] = [];
+  for (const userId of await deletedAccountIds()) {
+    const { data, error } = await client.auth.admin.getUserById(userId);
+    if (error && (error.status === 404 || error.code === 'user_not_found')) continue;
+    if (error || !data.user) throw new Error(`looking up ${userId} failed: ${error?.message ?? 'no user returned'}`);
+    if (apply) await deleteAccount(client, { userId, email: data.user.email ?? '' }, { again: true });
+    restored.push(userId);
+  }
+  return restored;
 }
 
 /** Rows that name the account but aren't tied to it by a foreign key. */
@@ -162,14 +190,16 @@ async function sendGoodbye(email: string): Promise<void> {
     subject: 'Your Unstream account is deleted',
     html:
       `<p>Hi there,</p>` +
-      `<p>Your Unstream account is deleted, as you asked. You won't get any more account emails from us.</p>` +
+      `<p>Your Unstream account is deleted, as you asked. You won't get any more account emails from us. ` +
+      `Backup copies of your data are erased within 30 days.</p>` +
       `<p>If you joined the Lightbulbs On newsletter or an artist's own email list, those are separate: ` +
       `each of their emails has its own unsubscribe link.</p>` +
       `<p>If you didn't ask for this, reply to this email.</p>` +
       `<p>Thanks for supporting artists.</p>` +
       `<p>Unstream · <a href="https://unstream.stream">unstream.stream</a></p>`,
     text:
-      `Your Unstream account is deleted, as you asked. You won't get any more account emails from us.\n\n` +
+      `Your Unstream account is deleted, as you asked. You won't get any more account emails from us. ` +
+      `Backup copies of your data are erased within 30 days.\n\n` +
       `If you joined the Lightbulbs On newsletter or an artist's own email list, those are separate: ` +
       `each of their emails has its own unsubscribe link.\n\n` +
       `If you didn't ask for this, reply to this email.\n\n` +
