@@ -1,4 +1,4 @@
-// Connecting a Buffer account: /start and the OAuth callback. The callback carries no user to
+// Connecting and disconnecting a Buffer account: /start, the OAuth callback and DELETE. The callback carries no user to
 // check, and relies on only ever redeeming a state that the signed-in /start minted.
 
 import { createHash } from 'node:crypto';
@@ -7,6 +7,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 const resolveAccountRequest = vi.fn();
 const sessionMissingSecondFactor = vi.fn();
 const saveBufferConnection = vi.fn();
+const clearBufferConnection = vi.fn();
+const pauseAfterDisconnect = vi.fn();
 const exchangeCode = vi.fn();
 const listOrganizations = vi.fn();
 const resumeAfterReconnect = vi.fn();
@@ -39,9 +41,13 @@ vi.mock('../redis', () => ({
 vi.mock('../buffer-db', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../buffer-db')>()),
   saveBufferConnection: (...a: unknown[]) => saveBufferConnection(...a),
+  clearBufferConnection: (...a: unknown[]) => clearBufferConnection(...a),
 }));
 
-vi.mock('../release-autopost-db', () => ({ resumeAfterReconnect: (...a: unknown[]) => resumeAfterReconnect(...a) }));
+vi.mock('../release-autopost-db', () => ({
+  resumeAfterReconnect: (...a: unknown[]) => resumeAfterReconnect(...a),
+  pauseAfterDisconnect: (...a: unknown[]) => pauseAfterDisconnect(...a),
+}));
 
 vi.mock('../buffer-oauth', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../buffer-oauth')>()),
@@ -253,5 +259,39 @@ describe('the gate', () => {
     const res = await call('GET', '/callback', `?state=${'f'.repeat(43)}&code=c`);
     expect(res.headers.Location).toMatch(/buffer=expired$/);
     expect(exchangeCode).not.toHaveBeenCalled();
+  });
+});
+
+describe('disconnecting', () => {
+  it('forgets the connection and pauses that user’s autopost', async () => {
+    asUser('artist@example.com');
+    const res = await call('DELETE', '');
+    expect(res.statusCode).toBe(200);
+    expect(JSON.parse(res.body)).toEqual({ connected: false });
+    expect(clearBufferConnection).toHaveBeenCalledWith('u1');
+    expect(pauseAfterDisconnect).toHaveBeenCalledWith('u1');
+  });
+
+  it('refuses a session that has not completed the account’s second factor', async () => {
+    sessionMissingSecondFactor.mockResolvedValue(true);
+    asUser('artist@example.com');
+    expect((await call('DELETE', '')).statusCode).toBe(403);
+    expect(clearBufferConnection).not.toHaveBeenCalled();
+  });
+
+  it('never says it disconnected when the connection could not be removed', async () => {
+    asUser('artist@example.com');
+    clearBufferConnection.mockRejectedValueOnce(new Error('database down'));
+    const outcome = await call('DELETE', '').then(r => r.statusCode, () => 'threw');
+    expect(outcome).not.toBe(200);
+    expect(pauseAfterDisconnect).not.toHaveBeenCalled();
+  });
+
+  // The sweep pauses anyone without a connection, so the disconnect stands on its own.
+  it('stays disconnected, and reports it, when only the pause fails', async () => {
+    asUser('artist@example.com');
+    pauseAfterDisconnect.mockRejectedValueOnce(new Error('database down'));
+    expect((await call('DELETE', '')).statusCode).toBe(200);
+    expect(Sentry.captureException).toHaveBeenCalledOnce();
   });
 });

@@ -1,5 +1,5 @@
 // Client for the Promote page: release autopost's settings (/api/artist-promote), starting a
-// Buffer connection that comes back to it (/api/me/buffer/start), the asset library
+// Buffer connection that comes back to it (/api/me/buffer/start) and ending it (/api/me/buffer), the asset library
 // (/api/artist-promote/assets) and release campaigns (/api/artist-campaigns).
 
 import type { AutopostKind, TemplateRelease } from '../../../../api/shared/autopost-templates';
@@ -143,6 +143,11 @@ export async function startBufferConnection(token: string, slug: string, tab: 'a
   });
   if (!authorizeUrl) throw new PromoteApiError('Buffer isn’t available right now', 503);
   return authorizeUrl;
+}
+
+/** Disconnect Buffer from this account, which covers every artist it manages. */
+export async function disconnectBuffer(token: string): Promise<void> {
+  await call(token, '/api/me/buffer', { method: 'DELETE' });
 }
 
 // ---------------------------------------------------------------------------------------------

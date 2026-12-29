@@ -10,6 +10,7 @@ import { PromoteBufferChannels } from '../components/PromoteBufferChannels';
 import { BUFFER_OUTCOMES, BUFFER_URL } from '../data/buffer';
 import { isImageFirstNetwork, networkName } from '../../../../api/shared/autopost-networks';
 import {
+  disconnectBuffer,
   getPromotePage,
   getPromoteSchedule,
   PromoteApiError,
@@ -239,6 +240,30 @@ export function ArtistPromotePage() {
     }
   };
 
+  const disconnect = async () => {
+    if (!window.confirm(
+      'Disconnect Buffer? Unstream stops posting for every artist you manage. '
+      + 'Posts already in Buffer still go out unless you delete them there. Your settings are kept.',
+    )) return;
+    writes.current++;
+    setBusy(true);
+    setSaveError(null);
+    try {
+      await disconnectBuffer(token);
+    } catch (err) {
+      Sentry.captureException(err, { extra: { context: 'ArtistPromotePage.disconnect', slug } });
+      setSaveError('Couldn’t disconnect Buffer. Try again.');
+      setBusy(false);
+      return;
+    }
+    // Shown as the server now has it, without asking again and with any unsaved edits kept.
+    // Autopost that was on is paused; autopost that was off has nothing to pause.
+    const pausedReason = page.settings.pausedReason ?? (page.settings.enabled ? 'buffer_disconnected' : null);
+    setPage({ ...page, buffer: { connected: false }, settings: { ...page.settings, pausedReason } });
+    setSaved(false);
+    setBusy(false);
+  };
+
   const buffer = page.buffer;
   const recommended = Math.max(1, page.recommendedPerWeek);
   const perWeek = form.postsPerWeek ?? recommended;
@@ -322,6 +347,11 @@ export function ArtistPromotePage() {
             error={savedFrom === 'channels' || !ready ? saveError : null}
             onSave={() => saveFrom('channels')}
           />
+        )}
+        {buffer.connected && (
+          <div className="border-t border-border pt-3">
+            <button type="button" disabled={busy} onClick={disconnect} className="btn btn-danger btn-sm">Disconnect Buffer</button>
+          </div>
         )}
       </section>
 

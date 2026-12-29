@@ -1,8 +1,11 @@
-// API endpoint: POST /api/me/buffer/start — begin connecting the user's own Buffer account, for
-// release autopost and campaigns (docs/specs/release-autopost-spec.md).
+// API endpoint: the user's own Buffer connection, for release autopost and campaigns
+// (docs/specs/release-autopost-spec.md).
 //
-// Returns the URL to send them to. Optional body { returnTo }: the page to come back to. Buffer
-// then redirects to /api/me/buffer/callback, which exchanges the code and stores the tokens.
+//   POST   /api/me/buffer/start   begin connecting
+//   DELETE /api/me/buffer         disconnect
+//
+// /start returns the URL to send them to. Optional body { returnTo }: the page to come back to.
+// Buffer then redirects to /api/me/buffer/callback, which exchanges the code and stores the tokens.
 // Which organization and channels to post to is each artist's own setting, chosen on the Promote
 // page (artist-promote.ts), not here.
 //
@@ -21,7 +24,9 @@ import {
   bufferOAuthConfigured,
   createPkcePair,
 } from './buffer-oauth';
-import { withSentry } from '../lib/sentry';
+import { clearBufferConnection } from './buffer-db';
+import { pauseAfterDisconnect } from './release-autopost-db';
+import { Sentry, withSentry } from '../lib/sentry';
 import { createHash, randomBytes } from 'node:crypto';
 
 /** Long enough to sign in to Buffer and approve, short enough that a leaked state is useless. */
@@ -78,7 +83,27 @@ export function flowCookieHeader(value: string): string {
   return `${FLOW_COOKIE}=${value}; Path=/api/me/buffer/callback; Max-Age=${maxAge}; HttpOnly; SameSite=Lax${secure}`;
 }
 
-async function handleRequest({ user, body }: SignedInRequest) {
+/**
+ * Forget the connection. It belongs to the user, so this covers every artist they manage.
+ *
+ * Only our own record goes: revoking Unstream's access is done in Buffer's settings, and posts
+ * already in Buffer stay there. The pause makes the Promote page say why posting stopped now,
+ * rather than after the next sweep. The sweep pauses anyone it finds without a connection anyway,
+ * so a pause that fails is reported and the disconnect still stands.
+ */
+async function disconnect(userId: string) {
+  await clearBufferConnection(userId);
+  try {
+    await pauseAfterDisconnect(userId);
+  } catch (error) {
+    Sentry.captureException(error, { tags: { buffer: 'disconnect-pause' } });
+  }
+  return { status: 200, body: { connected: false } };
+}
+
+async function handleRequest({ method, user, body }: SignedInRequest) {
+  if (method === 'DELETE') return disconnect(user.userId);
+
   if (!bufferOAuthConfigured()) return { status: 200, body: { available: false } };
 
   const redis = getRedis();
@@ -109,7 +134,7 @@ async function handleRequest({ user, body }: SignedInRequest) {
 export const handler = withSentry(endpoint({
   mcp: { exclude: "public posting: sends posts to an artist's social accounts" },
   cors: 'site',
-  methods: ['POST'],
+  methods: ['POST', 'DELETE'],
   auth: 'accountWithSecondStep',
   rateLimit: 'account',
   jsonBody: true,

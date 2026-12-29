@@ -73,7 +73,7 @@ export async function saveBufferConnection(userId: string, tokens: BufferTokens)
   if (error) throw new Error(error.message);
 }
 
-/** Forget the connection, when Buffer tells us the grant is dead. */
+/** Forget the connection: on disconnect, and when Buffer tells us the grant is dead. */
 export async function clearBufferConnection(userId: string): Promise<void> {
   const client = getClient();
   if (!client) return;
