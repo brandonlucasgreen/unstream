@@ -342,6 +342,24 @@ describe('after the email address changes', () => {
     expect(await userExists()).toBe(true);
   });
 
+  it('the API keys and email records follow the account, so deleting it takes them too', async () => {
+    await db.query("INSERT INTO api_keys (key_hash, key_prefix, owner_email) VALUES ('h', 'p', $1)", [EMAIL]);
+    // The new address already has one of the two, and only one row is allowed for each.
+    await db.query(
+      `INSERT INTO email_log (notification_type, reference_id, recipient_email)
+       VALUES ('welcome', 'a', $1), ('alert', 'b', $1), ('welcome', 'a', 'new@example.com'), ('welcome', 'z', 'other@example.com')`,
+      [EMAIL],
+    );
+    await changeEmail('new@example.com');
+    mocks.user = { userId: FAN, email: 'new@example.com' };
+    await db.exec("UPDATE account_email_changes SET changed_at = now() - interval '8 days'");
+    await call('POST', { email: 'new@example.com' });
+    const token = /delete_account=([0-9a-f]{64})/.exec(mocks.sendEmail.mock.calls.at(-1)![0].text)![1];
+    expect((await confirm(token)).status).toBe(200);
+    expect(await count('api_keys')).toBe(0);
+    expect((await db.query('SELECT recipient_email FROM email_log')).rows).toEqual([{ recipient_email: 'other@example.com' }]);
+  });
+
   it('other changes to the user start no wait', async () => {
     await db.query('UPDATE auth.users SET last_sign_in_at = now(), email = email WHERE id = $1', [FAN]);
     expect(await count('account_email_changes')).toBe(0);

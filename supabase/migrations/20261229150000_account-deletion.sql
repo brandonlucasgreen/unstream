@@ -50,6 +50,7 @@ REVOKE ALL ON public.account_email_changes FROM PUBLIC, anon, authenticated;
 COMMENT ON TABLE public.account_email_changes IS
   'When each account last changed its email address, written by a trigger on auth.users. No row means never (since 2026-12-29). Server-only: RLS is enabled with no policies on purpose.';
 
+-- Also moves the records that know the account only by its address.
 -- SECURITY DEFINER: the auth server's own role makes the change, and it has no rights here.
 CREATE OR REPLACE FUNCTION public.record_account_email_change()
 RETURNS trigger
@@ -61,6 +62,23 @@ BEGIN
   INSERT INTO public.account_email_changes (user_id, changed_at)
   VALUES (NEW.id, now())
   ON CONFLICT (user_id) DO UPDATE SET changed_at = EXCLUDED.changed_at;
+
+  -- An address removed outright leaves nothing to move to.
+  IF NEW.email IS NULL THEN
+    RETURN NULL;
+  END IF;
+
+  -- These name the account by its address alone. Left on the old one, an API key would outlive the
+  -- account and its owner could neither see nor revoke it.
+  UPDATE public.api_keys SET owner_email = NEW.email WHERE lower(owner_email) = lower(OLD.email);
+  -- One row per email sent and address, so a row the new address already has is dropped, not moved.
+  DELETE FROM public.email_log gone
+   WHERE lower(gone.recipient_email) = lower(OLD.email)
+     AND EXISTS (
+       SELECT 1 FROM public.email_log kept
+        WHERE kept.recipient_email = NEW.email AND kept.id <> gone.id
+          AND kept.notification_type = gone.notification_type AND kept.reference_id = gone.reference_id);
+  UPDATE public.email_log SET recipient_email = NEW.email WHERE lower(recipient_email) = lower(OLD.email);
   RETURN NULL;
 END;
 $$;
