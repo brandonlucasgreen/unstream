@@ -39,9 +39,10 @@ console.log(`Database: ${new URL(url).hostname}`);
 const accounts = await redeleteRestoredAccounts(client, { apply: write });
 for (const { userId, failure } of accounts) console.log(`  ${userId}${failure ? ` FAILED: ${failure}` : ''}`);
 const failed = accounts.filter(a => a.failure).length;
-console.log(
-  accounts.length === 0 ? 'No deleted account came back.'
-    : write ? `Deleted again: ${accounts.length - failed}.${failed > 0 ? ` Failed: ${failed}. Fix the cause and run it again.` : ''}`
-      : `${accounts.length} to delete again. Run with --write to do it.`,
-);
-if (failed > 0) process.exitCode = 1;
+const done = accounts.length - failed;
+if (accounts.length === 0) console.log('No deleted account came back.');
+else console.log(write ? `Deleted again: ${done}.` : `${done} to delete again. Run with --write to do it.`);
+if (failed > 0) {
+  console.error(`Failed: ${failed}. Fix the cause and run it again.`);
+  process.exitCode = 1;
+}

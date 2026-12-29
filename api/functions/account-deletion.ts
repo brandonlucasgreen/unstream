@@ -151,7 +151,7 @@ export async function deleteAccount(
 
 export interface RestoredAccount {
   userId: string;
-  /** Why it couldn't be deleted again. */
+  /** Why it couldn't be looked up or deleted again. */
   failure?: string;
 }
 
@@ -162,18 +162,15 @@ export interface RestoredAccount {
 export async function redeleteRestoredAccounts(client: SupabaseClient, { apply }: { apply: boolean }): Promise<RestoredAccount[]> {
   const restored: RestoredAccount[] = [];
   for (const userId of await deletedAccountIds()) {
-    const { data, error } = await client.auth.admin.getUserById(userId);
-    if (error && (error.status === 404 || error.code === 'user_not_found')) continue;
-    if (error || !data.user) throw new Error(`looking up ${userId} failed: ${error?.message ?? 'no user returned'}`);
-    let failure: string | undefined;
-    if (apply) {
-      try {
-        await deleteAccount(client, { userId, email: data.user.email ?? '' }, { again: true });
-      } catch (caught) {
-        failure = caught instanceof Error ? caught.message : String(caught);
-      }
+    try {
+      const { data, error } = await client.auth.admin.getUserById(userId);
+      if (error && (error.status === 404 || error.code === 'user_not_found')) continue;
+      if (error || !data.user) throw new Error(`lookup failed: ${error?.message ?? 'no user returned'}`);
+      if (apply) await deleteAccount(client, { userId, email: data.user.email ?? '' }, { again: true });
+      restored.push({ userId });
+    } catch (error) {
+      restored.push({ userId, failure: error instanceof Error ? error.message : String(error) });
     }
-    restored.push({ userId, failure });
   }
   return restored;
 }

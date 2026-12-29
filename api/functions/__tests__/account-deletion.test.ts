@@ -418,6 +418,20 @@ describe('after a backup is restored', () => {
     expect(await count('auth.users', 'id = $1', [OTHER])).toBe(0);
   });
 
+  it('one that cannot be looked up is reported, and the rest are still deleted', async () => {
+    mocks.kept.set(`deleted-account:${FAN}`, 1).set(`deleted-account:${OTHER}`, 1);
+    const admin = client().auth.admin;
+    const lookUp = vi.spyOn(admin, 'getUserById')
+      .mockResolvedValueOnce({ data: { user: null }, error: { status: 429, message: 'slow down' } } as never);
+    try {
+      expect(await redeleteRestoredAccounts(client(), { apply: true }))
+        .toEqual([{ userId: FAN, failure: 'lookup failed: slow down' }, { userId: OTHER }]);
+    } finally {
+      lookUp.mockRestore();
+    }
+    expect(await userExists()).toBe(true);
+  });
+
   it('an account whose deletion stopped is not on the list', async () => {
     await claimArtist('Night Bus').then(id => givePlan(id));
     const token = await requestToken();
