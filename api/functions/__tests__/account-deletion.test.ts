@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   sendEmail: vi.fn(),
   captureException: vi.fn(),
   incr: vi.fn(),
+  expire: vi.fn(),
 }));
 
 vi.mock('../db', async importOriginal => ({ ...(await importOriginal<typeof import('../db')>()), getClient: () => mocks.client }));
@@ -24,7 +25,7 @@ vi.mock('../middleware', async importOriginal => ({
   authenticateBearer: async () => mocks.user,
 }));
 vi.mock('../ratelimit', () => ({ checkRateLimit: async () => ({ limited: false }), getClientIp: () => '127.0.0.1' }));
-vi.mock('../redis', () => ({ getRedis: () => ({ incr: mocks.incr, expire: vi.fn() }), reportRedisFailure: vi.fn() }));
+vi.mock('../redis', () => ({ getRedis: () => ({ incr: mocks.incr, expire: mocks.expire }), reportRedisFailure: vi.fn() }));
 vi.mock('../cache', () => ({ cacheDeleteByArtist: vi.fn(async () => {}), cacheDelete: vi.fn(async () => true) }));
 vi.mock('../purge-cache', () => ({
   purgeCacheTags: vi.fn(async (tags: string[]) => { mocks.purged.push(...tags); }),
@@ -169,6 +170,7 @@ beforeEach(async () => {
   mocks.sendEmail.mockReset().mockResolvedValue({ ok: true });
   mocks.captureException.mockReset();
   mocks.incr.mockReset().mockResolvedValue(1);
+  mocks.expire.mockReset().mockResolvedValue(1);
   Object.assign(outside, { subscriptions: {}, openCheckouts: {}, hostnames: new Set(), calls: [], failOn: null });
   vi.stubGlobal('fetch', vi.fn(fakeFetch));
   vi.stubEnv('STRIPE_SECRET_KEY', 'sk_test_x');
@@ -213,6 +215,13 @@ describe('asking for a deletion', () => {
     mocks.incr.mockResolvedValue(6);
     expect((await call('POST', { email: EMAIL })).status).toBe(429);
     expect(mocks.sendEmail).not.toHaveBeenCalled();
+  });
+
+  // Set only on the first request, a failure there would leave a count that never runs out.
+  it('gives the count an end on every request, without pushing it back', async () => {
+    mocks.incr.mockResolvedValue(6);
+    await call('POST', { email: EMAIL });
+    expect(mocks.expire).toHaveBeenCalledWith(`account-deletion:${FAN}`, 86_400, 'NX');
   });
 
   it('leaves nothing waiting when the email could not be sent', async () => {
@@ -480,6 +489,19 @@ describe('uploaded images', () => {
     expect(await purgeRemovedAssets(buckets, new Date(slot.getTime() + 86_400_001))).toBe(1);
     expect(mocks.deletedFiles).toEqual(['promote/free.png', 'promote/queued.png']);
     expect(await count('promote_assets')).toBe(0);
+  });
+
+  it("that are kept for later don't hold up the sweep of the ones that are due", async () => {
+    const band = await claimArtist('Band');
+    for (let i = 0; i < 50; i++) await asset(band, uuid(), `promote/later-${i}.png`);
+    await db.exec("UPDATE promote_assets SET deleted_at = now(), keep_until = now() + interval '2 days'");
+    const due = uuid();
+    await asset(band, due, 'promote/due.png');
+    await db.query("UPDATE promote_assets SET deleted_at = now(), keep_until = now() - interval '1 day' WHERE id = $1", [due]);
+
+    const buckets = { current: {}, legacy: null } as unknown as Parameters<typeof purgeRemovedAssets>[0];
+    expect(await purgeRemovedAssets(buckets, new Date())).toBe(1);
+    expect(mocks.deletedFiles).toEqual(['promote/due.png']);
   });
 
   it('stop the deletion when the bucket is not configured', async () => {

@@ -224,12 +224,17 @@ export async function discardUploads(artistIds: string[], uploadedBy: string | n
 
   // By file, not by row: a file removed and uploaded again has two rows and one object.
   const until = await neededUntil([...rows.values()], now);
+  const idsByDate = new Map<string | null, string[]>();
   for (const row of rows.values()) {
+    const keepUntil = until.get(row.storage_key)?.toISOString() ?? null;
+    idsByDate.set(keepUntil, [...(idsByDate.get(keepUntil) ?? []), row.id]);
+  }
+  for (const [keepUntil, ids] of idsByDate) {
     // Out of the library first, so keyInUse below doesn't count the rows being given up.
     const { error } = await client()
       .from('promote_assets')
-      .update({ deleted_at: now.toISOString(), keep_until: until.get(row.storage_key)?.toISOString() ?? null })
-      .eq('id', row.id);
+      .update({ deleted_at: now.toISOString(), keep_until: keepUntil })
+      .in('id', ids);
     if (error) throw new Error(`removing an upload failed: ${error.message}`);
   }
   const unneeded = [...rows.values()].filter(row => !until.has(row.storage_key));
@@ -243,13 +248,15 @@ export async function discardUploads(artistIds: string[], uploadedBy: string | n
 /** Delete the files of removed uploads that no post in Buffer needs any more. Run by the sweep. */
 export async function purgeRemovedAssets(buckets: PromoteBuckets, now: Date): Promise<number> {
   const { data, error } = await client()
-    .from('promote_assets').select('id, artist_id, storage_key, keep_until')
-    .not('deleted_at', 'is', null).limit(50);
+    .from('promote_assets').select('id, artist_id, storage_key')
+    .not('deleted_at', 'is', null)
+    // keep_until stands in for the post rows of a claim that is gone (discardUploads). Filtered
+    // here, not below, or fifty files waiting on a date would hide the ones that are due.
+    .or(`keep_until.is.null,keep_until.lte.${now.toISOString()}`)
+    .limit(50);
   if (error) throw new Error(`promote_assets read failed: ${error.message}`);
   let purged = 0;
-  for (const row of data as { id: string; artist_id: string; storage_key: string; keep_until: string | null }[]) {
-    // keep_until stands in for the post rows of a claim that is gone (discardUploads).
-    if (row.keep_until && new Date(row.keep_until) > now) continue;
+  for (const row of data as { id: string; artist_id: string; storage_key: string }[]) {
     if (await stillNeeded(row.id, now)) continue;
     await deleteNow(buckets, row);
     purged++;

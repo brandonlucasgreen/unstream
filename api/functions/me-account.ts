@@ -37,7 +37,9 @@ async function overDailyCap(userId: string): Promise<boolean> {
   try {
     const key = `account-deletion:${userId}`;
     const count = await redis.incr(key);
-    if (count === 1) await redis.expire(key, DAY_SECONDS);
+    // Every time, not only on the first: if that one call failed, the count would never run out. NX
+    // leaves an end that is already set where it is.
+    await redis.expire(key, DAY_SECONDS, 'NX');
     return count > MAX_REQUESTS_PER_DAY;
   } catch (error) {
     reportRedisFailure('me-account daily cap', error);

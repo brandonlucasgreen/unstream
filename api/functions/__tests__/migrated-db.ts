@@ -108,6 +108,14 @@ export function supabaseOver(db: PGlite) {
       like: (column: string, value: unknown) => condition(column, 'LIKE', value),
       is(column: string, _value: null) { where.push(`${ident(column)} IS NULL`); return builder; },
       not(column: string, _operator: 'is', _value: null) { where.push(`${ident(column)} IS NOT NULL`); return builder; },
+      /** `column.is.null` and `column.lte.value` only: what the code under test asks for. */
+      or(filters: string) {
+        where.push(`(${filters.split(',').map(filter => {
+          const [, column, operator, value] = /^(\w+)\.(is|lte)\.(.+)$/.exec(filter)!;
+          return operator === 'is' ? `${ident(column)} IS NULL` : `${ident(column)} <= ${bind(value)}`;
+        }).join(' OR ')})`);
+        return builder;
+      },
       in(column: string, list: unknown[]) {
         where.push(list.length ? `${ident(column)} IN (${list.map(bind).join(', ')})` : 'false');
         return builder;
