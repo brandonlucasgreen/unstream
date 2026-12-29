@@ -84,6 +84,17 @@ describe('release page when the database fails', () => {
     expect(response.status).toBe(302);
   });
 
+  it('keeps a tracked link\'s code on both redirects, so it counts where it lands', async () => {
+    const tracked = () => new Request('https://unstream.stream/a/kid-lightbulbs/infinite-normal?l=bio');
+    setAnswers({ artists: { data: { id: 'a1', name: 'Kid Lightbulbs', image_url: null }, error: null } });
+    expect((await handler(tracked(), { next: notFoundShell })).headers.get('Location'))
+      .toBe('https://unstream.stream/a/kid-lightbulbs?l=bio');
+
+    setAnswers({ artist_slug_aliases: { data: { artists: { slug: 'kidlightbulbs' } }, error: null } });
+    expect((await handler(tracked(), { next: notFoundShell })).headers.get('Location'))
+      .toBe('/a/kidlightbulbs/infinite-normal?l=bio');
+  });
+
   it('still hands a genuinely unknown artist to the next renderer', async () => {
     setAnswers({});
     const response = await handler(request(), { next: notFoundShell });

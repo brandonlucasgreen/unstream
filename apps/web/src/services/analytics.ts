@@ -11,6 +11,14 @@
  * no user IDs, no PII, just hashed session tokens.
  */
 
+import {
+  LINK_CLICK_PREFIX,
+  LINK_VISIT_PREFIX,
+  TRACKED_LINK_CODE_REGEX,
+  TRACKED_VISIT_KEY,
+  trackedVisitCountedKey,
+} from '../../../../api/shared/artist-plan';
+
 declare global {
   interface Window {
     goatcounter?: {
@@ -88,31 +96,45 @@ function trackAppEvent(
 }
 
 /**
- * Tracked links (the artist plan): a visit that arrived on `/a/<slug>?l=<code>` counts once per
- * browser session as `link:<code>`, and each store click in that visit also counts as
- * `link_click:<code>`. Held in memory and sessionStorage only, never a cookie, and only for the
- * artist whose page carried the code. The server ignores a code the artist doesn't own.
+ * Tracked links (the artist plan): a visit that arrived with `?l=<code>` counts once per browser
+ * session as `link:<code>`, and each store click in that visit also counts as `link_click:<code>`.
+ * Held in memory and sessionStorage only, never a cookie, and only for the artist whose page
+ * carried the code. The release page's script does the same with the same keys
+ * (api/shared/tracked-link-beacon.ts), so a visit that began there carries on here. The server
+ * ignores a code the artist doesn't own.
  */
-const TRACKED_LINK_CODE = /^[a-z0-9-]{1,32}$/;
 let trackedVisit: { slug: string; code: string } | null = null;
 
-function rememberTrackedVisit(slug: string, code: string): boolean {
-  const key = `unstream:tracked-link:${slug}:${code}`;
+// Storage can be blocked, and throws when it is. Then a visit lasts only as long as the page, and a
+// reload may count it again.
+function readSession(key: string): string | null {
+  try { return sessionStorage.getItem(key); } catch { return null; }
+}
+function writeSession(key: string, value: string): void {
+  try { sessionStorage.setItem(key, value); } catch { /* as above */ }
+}
+
+function storedTrackedVisit(): typeof trackedVisit {
   try {
-    if (sessionStorage.getItem(key)) return false;
-    sessionStorage.setItem(key, '1');
+    return JSON.parse(readSession(TRACKED_VISIT_KEY) ?? 'null');
   } catch {
-    // Storage blocked: count it; a reload may count it again.
+    return null;
   }
-  return true;
 }
 
 export const analytics = {
-  /** Call on an artist page with the `?l=` value from its address. */
+  /** Call on an artist page with the `?l=` value from its address, or null when it has none. */
   trackTrackedLinkVisit: (slug: string, code: string | null) => {
-    if (!code || !TRACKED_LINK_CODE.test(code)) return;
+    if (!code || !TRACKED_LINK_CODE_REGEX.test(code)) {
+      trackedVisit ??= storedTrackedVisit();
+      return;
+    }
     trackedVisit = { slug, code };
-    if (rememberTrackedVisit(slug, code)) trackArtistEvent(slug, `link:${code}`);
+    writeSession(TRACKED_VISIT_KEY, JSON.stringify(trackedVisit));
+    const counted = trackedVisitCountedKey(slug, code);
+    if (readSession(counted)) return;
+    writeSession(counted, '1');
+    trackArtistEvent(slug, `${LINK_VISIT_PREFIX}${code}`);
   },
 
   // Download events (GoatCounter + product analytics)
@@ -172,7 +194,7 @@ export const analytics = {
   trackArtistLinkClick: (slug: string, platform: string) => {
     trackEvent(`/artist-click/${platform.toLowerCase()}`);
     trackArtistEvent(slug, `click:${platform.toLowerCase()}`);
-    if (trackedVisit?.slug === slug) trackArtistEvent(slug, `link_click:${trackedVisit.code}`);
+    if (trackedVisit?.slug === slug) trackArtistEvent(slug, `${LINK_CLICK_PREFIX}${trackedVisit.code}`);
     trackAppEvent('platform_click', { platform: platform.toLowerCase() });
   },
 

@@ -209,6 +209,30 @@ describe('what the $2 plan does include', () => {
     expect(mocks.db!.tables.tracked_links[0]).toMatchObject({ artist_id: ARTIST, code: 'instagram-bio' });
   });
 
+  it('tracked links to their own releases, and nobody else\'s', async () => {
+    const [own, hidden, other] = ['a', 'b', 'c'].map(c => `${c.repeat(8)}-aaaa-4aaa-8aaa-${c.repeat(12)}`);
+    mocks.db!.tables.releases = [
+      { id: own, artist_id: ARTIST, title: 'Night Market', slug: 'night-market', is_hidden: false },
+      { id: hidden, artist_id: ARTIST, title: 'Demo', slug: 'demo', is_hidden: true },
+      { id: other, artist_id: 'someone-else', title: 'Other', slug: 'other', is_hidden: false },
+    ];
+    await buy('month');
+    expect((await call('tracked-links', 'GET', { slug: 'the-band' })).body.releases).toEqual([{ id: own, title: 'Night Market' }]);
+
+    for (const releaseId of [hidden, other, 'nonsense']) {
+      expect((await call('tracked-links', 'POST', { slug: 'the-band', label: 'Bio', releaseId })).status).toBe(400);
+    }
+    expect((await call('tracked-links', 'POST', { slug: 'the-band', label: 'Poster', releaseId: own })).status).toBe(200);
+    const [row] = mocks.db!.tables.tracked_links;
+    expect(row).toMatchObject({ code: 'poster', release_id: own });
+
+    // The fake doesn't model embeds, so the join is put on the row.
+    row.releases = { slug: 'night-market', title: 'Night Market' };
+    const { links } = (await call('tracked-links', 'GET', { slug: 'the-band' })).body as never as { links: Array<{ url: string; releaseTitle: string }> };
+    expect(links[0].url).toMatch(/\/a\/the-band\/night-market\?l=poster$/);
+    expect(links[0].releaseTitle).toBe('Night Market');
+  });
+
   it('analytics back to the start', async () => {
     await call('analytics-stats', 'GET', { slug: 'the-band', period: 'all' });
     expect(mocks.analyticsSince).not.toBe('1970-01-01');

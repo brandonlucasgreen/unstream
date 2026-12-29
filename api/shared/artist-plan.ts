@@ -45,6 +45,14 @@ export const LINK_VISIT_PREFIX = 'link:';
 export const LINK_CLICK_PREFIX = 'link_click:';
 
 /**
+ * sessionStorage keys for a visit that came through a tracked link: which one it was, as
+ * `{ slug, code }`, and whether it's been counted. The artist page (the app) and the release page
+ * (its own script) both read and write them. Gone when the tab closes; never a cookie.
+ */
+export const TRACKED_VISIT_KEY = 'unstream:tracked-visit';
+export const trackedVisitCountedKey = (slug: string, code: string) => `unstream:tracked-link:${slug}:${code}`;
+
+/**
  * A code from a label: "Instagram bio" → "instagram-bio". Empty when nothing usable is left, so
  * the caller can fall back to a random one.
  */

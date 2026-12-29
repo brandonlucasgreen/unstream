@@ -48,6 +48,8 @@ export interface TrackedLink {
   id: string;
   code: string;
   label: string;
+  /** The release it goes to, or null for the artist page. */
+  releaseTitle: string | null;
   url: string;
   createdAt: string;
   visits: number;
@@ -137,14 +139,16 @@ export interface TrackedLinksState {
   artistName: string;
   onPlan: boolean;
   links: TrackedLink[];
+  /** What a new link can go to besides the artist page. */
+  releases: Array<{ id: string; title: string }>;
 }
 
 export function getTrackedLinks(token: string, slug: string): Promise<TrackedLinksState> {
   return call<TrackedLinksState>(token, `/api/tracked-links?${q(slug)}`);
 }
 
-export async function createTrackedLink(token: string, slug: string, label: string): Promise<TrackedLink[]> {
-  const { links } = await call<{ links: TrackedLink[] }>(token, '/api/tracked-links', { method: 'POST', body: { slug, label } });
+export async function createTrackedLink(token: string, slug: string, label: string, releaseId: string | null): Promise<TrackedLink[]> {
+  const { links } = await call<{ links: TrackedLink[] }>(token, '/api/tracked-links', { method: 'POST', body: { slug, label, releaseId } });
   return links;
 }
 

@@ -221,8 +221,8 @@ is the expensive part):
 - **A list survives cancelling, and moving down to $2.** Either way the form disappears and no one
   new joins, but the artist can still export who joined. Unsubscribes are honoured whatever the plan state.
 - **One-click unsubscribe** from every email, per artist.
-- **Link tracking counts, never people.** A tracked link is the artist's page address with
-  `?l=<code>`. It counts visits and store clicks per link, by day, in `artist_analytics`, like every
+- **Link tracking counts, never people.** A tracked link is the address of the artist's page, or
+  of one of their releases, with `?l=<code>`. It counts visits and store clicks per link, by day, in `artist_analytics`, like every
   other artist metric. No cookie, no fingerprint, no IP.
 
 ## Fan list: whose it is
@@ -296,11 +296,13 @@ Each feature sits where it's used, not on the billing page:
 
 ### 3. Tracked links (this PR)
 
-- `tracked_links`: code, label, per artist. Up to 50 live links.
+- `tracked_links`: code, label, and `release_id` for a link to a release page (added 2026-12-29;
+  null is the artist page), per artist. Up to 50 live links.
 - `/api/tracked-links` (`bearer`, owner, plan required to create; reading and archiving stay open
   after cancelling).
 - The artist page reads `?l=`, sends `link:<code>` once per visit, and `link_click:<code>` with each
-  store click in that visit. `analytics-event` accepts both only for a code that artist owns.
+  store click in that visit. The release page does the same (`api/shared/tracked-link-beacon.ts`), and
+  a visit carries on between the two in the same tab. `analytics-event` accepts both only for a code that artist owns.
 
 ### 4. Fan list (this PR)
 
