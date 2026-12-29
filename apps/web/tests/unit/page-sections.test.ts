@@ -20,7 +20,7 @@ describe('normalizeSectionOrder', () => {
   it('accepts a full reorder and preserves it', () => {
     expect(
       normalizeSectionOrder(['bio', 'featured', 'social', 'marketplaces', 'patronage']),
-    ).toEqual(['bio', 'featured', 'social', 'marketplaces', 'patronage']);
+    ).toEqual(['bio', 'featured', 'social', 'marketplaces', 'patronage', 'releases', 'subscribe']);
   });
 
   it('drops duplicates and unknown keys, re-appends omissions in default order', () => {
@@ -30,6 +30,8 @@ describe('normalizeSectionOrder', () => {
       'patronage',
       'marketplaces',
       'social',
+      'releases',
+      'subscribe',
     ]);
   });
 
@@ -40,6 +42,8 @@ describe('normalizeSectionOrder', () => {
       'patronage',
       'marketplaces',
       'social',
+      'releases',
+      'subscribe',
     ]);
   });
 });
@@ -58,6 +62,8 @@ describe('resolveSectionOrder', () => {
       'featured',
       'patronage',
       'marketplaces',
+      'releases',
+      'subscribe',
     ]);
   });
 });

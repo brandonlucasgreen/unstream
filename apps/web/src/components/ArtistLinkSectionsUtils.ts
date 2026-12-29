@@ -17,6 +17,8 @@ export const SECTION_HEADINGS: Record<PageSectionKey, string> = {
   marketplaces: 'Marketplaces',
   official: 'Official',
   social: 'Follow',
+  releases: 'Releases',
+  subscribe: 'Subscribe',
 };
 
 /**

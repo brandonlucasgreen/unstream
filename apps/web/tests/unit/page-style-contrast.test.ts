@@ -61,6 +61,12 @@ describe.each(['dark', 'light'] as const)('accent colors in the %s theme', theme
   });
 });
 
+describe('the lists', () => {
+  it('use keys the database takes (the CHECK in 20261229130000_artist-page-style.sql)', () => {
+    for (const key of [...colors, ...Object.keys(HEADING_FONTS)]) expect(key).toMatch(/^[a-z-]{1,32}$/);
+  });
+});
+
 describe('the CSS a choice becomes', () => {
   it('is nothing at all for the default look', () => {
     expect(pageStyleCss({ accentColor: null, headingFont: null })).toBe('');

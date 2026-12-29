@@ -24,12 +24,18 @@ export function customDomainSlug(): string | null {
 }
 
 /**
- * Whether Unstream's header, footer and name show. Always on unstream.stream; on a custom domain,
+ * Whether Unstream's header, footer, name and tools (Save, Embed, "Get yours") show. Always on unstream.stream; on a custom domain,
  * unless the artist turned branding off (anything but an explicit `false` keeps it on).
  */
 export function showSiteBranding(): boolean {
   if (!customDomainSlug()) return true;
   return window.__UNSTREAM_CUSTOM_DOMAIN__?.branding !== false;
+}
+
+/** The artist page's own address, for sharing: their domain when that's where the visitor is. */
+export function artistPageUrl(artistSlug: string): string {
+  if (customDomainSlug() === artistSlug) return `${window.location.origin}/`;
+  return `${SITE_ORIGIN}/a/${artistSlug}`;
 }
 
 /** A release page's link: `/<release>` on the artist's own domain, `/a/<artist>/<release>` elsewhere. */

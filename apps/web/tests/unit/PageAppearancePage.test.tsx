@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-// The Look tab: pick, preview, save; and what it says to an artist who isn't on the plan.
+// The Appearance tab: pick, preview, save; and what it says to an artist who isn't on the plan.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { PageLookPage } from 'src/pages/PageLookPage';
+import { PageAppearancePage } from 'src/pages/PageAppearancePage';
 
 const session = { access_token: 'token' };
 vi.mock('src/contexts/AuthContext', () => ({ useAuth: () => ({ session, isLoading: false }) }));
@@ -26,17 +26,17 @@ beforeEach(() => {
   });
   vi.stubGlobal('fetch', mockFetch);
   render(
-    <MemoryRouter initialEntries={['/artist-edit/the-band/look']}>
-      <Routes><Route path="/artist-edit/:slug/look" element={<PageLookPage />} /></Routes>
+    <MemoryRouter initialEntries={['/artist-edit/the-band/appearance']}>
+      <Routes><Route path="/artist-edit/:slug/appearance" element={<PageAppearancePage />} /></Routes>
     </MemoryRouter>,
   );
 });
 afterEach(cleanup);
 
-const save = () => screen.getByRole('button', { name: 'Save look' }) as HTMLButtonElement;
+const save = () => screen.getByRole('button', { name: 'Save appearance' }) as HTMLButtonElement;
 const styles = () => [...document.querySelectorAll('style')].map(s => s.textContent).join('');
 
-describe('the Look tab', () => {
+describe('the Appearance tab', () => {
   it('previews a pick, and saves both choices', async () => {
     fireEvent.click(await screen.findByRole('radio', { name: 'Teal' }));
     fireEvent.click(screen.getByRole('radio', { name: 'Syne' }));
@@ -65,8 +65,8 @@ describe('without the plan', () => {
     cleanup();
     state = { artistName: 'The Band', onPlan: false, style: { accentColor: 'gold', headingFont: null } };
     render(
-      <MemoryRouter initialEntries={['/artist-edit/the-band/look']}>
-        <Routes><Route path="/artist-edit/:slug/look" element={<PageLookPage />} /></Routes>
+      <MemoryRouter initialEntries={['/artist-edit/the-band/appearance']}>
+        <Routes><Route path="/artist-edit/:slug/appearance" element={<PageAppearancePage />} /></Routes>
       </MemoryRouter>,
     );
     const link = await screen.findByRole('link', { name: 'Manage plan' });

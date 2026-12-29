@@ -6,7 +6,7 @@ import { headingFontHref, pageStyleCss, type HeadingFont, type PageStyle } from 
 
 export function ArtistStyle({ style, fonts }: {
   style: PageStyle;
-  /** Fonts to load, when that's more than the one picked (the Look tab shows them all). */
+  /** Fonts to load, when that's more than the one picked (the Appearance tab shows them all). */
   fonts?: HeadingFont[];
 }) {
   const load = fonts ?? (style.headingFont ? [style.headingFont] : []);

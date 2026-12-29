@@ -36,9 +36,9 @@ export interface ArtistPagePayload {
     // Positions in this section's own `links` array which a horizontal divider is drawn above.
     dividerIndexes: number[];
   }>;
-  /** The resolved section order (bio/featured/patronage/marketplaces/social). Older cached
-   *  responses omit it — treat a missing value as the default order. */
-  sectionOrder?: Array<'patronage' | 'bio' | 'featured' | 'marketplaces' | 'social'>;
+  /** The resolved section order (api/shared/page-sections.ts). Older cached responses omit it, or
+   *  the sections added since — read it through resolveSectionOrder, which fills in both. */
+  sectionOrder?: string[];
   links: Array<{
     platform: string;
     url: string;

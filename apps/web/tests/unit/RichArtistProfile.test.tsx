@@ -453,6 +453,30 @@ describe('RichArtistProfile', () => {
       expect(idx('Patronage')).toBeLessThan(idx('Bio'));
     });
 
+    const release = { slug: 'record', title: 'Record', releaseType: 'album', releaseDate: null, datePrecision: 'unknown', status: 'released', artworkUrl: null, sources: [] };
+    const order = (sectionOrder: string[] | undefined, fanList = true) => {
+      const payload = { ...basePayload, releases: [release], releaseCount: 1, fanList, sectionOrder };
+      render(<MemoryRouter><RichArtistProfile payload={payload as unknown as ArtistPagePayload} slug="kid-lightbulbs" /></MemoryRouter>);
+      return [...document.querySelectorAll('h2')].map(h => h.textContent);
+    };
+
+    it('puts Releases and the email sign-up where the artist placed them', () => {
+      const headings = order(['subscribe', 'releases', 'bio']);
+      expect(headings[0]).toBe('Hear from Kid Lightbulbs directly');
+      expect(headings[1]).toMatch(/^Releases/);
+      expect(headings[2]).toBe('Bio');
+    });
+
+    it('keeps both last for an order saved, or a page cached, before they could be moved', () => {
+      const headings = order(['social', 'bio', 'featured', 'patronage', 'marketplaces']);
+      expect(headings.at(-2)).toMatch(/^Releases/);
+      expect(headings.at(-1)).toBe('Hear from Kid Lightbulbs directly');
+    });
+
+    it('has no sign-up without a fan list, wherever the section sits', () => {
+      expect(order(['subscribe', 'bio'], false)).not.toContain('Hear from Kid Lightbulbs directly');
+    });
+
     it('renders the Tip above patronage links even when Patronage lands last', () => {
       const payload = {
         ...basePayload,
@@ -528,5 +552,37 @@ describe('RichArtistProfile footer for visiting musicians', () => {
     // Underlined at rest: it sits in muted text, and colour alone doesn't set it apart (axe
     // link-in-text-block, WCAG 1.4.1; the link and the text around it measure 1.1:1).
     expect(link.className.split(' ')).toContain('underline');
+  });
+});
+
+describe('RichArtistProfile on the artist\'s own domain', () => {
+  const onDomain = (branding: boolean) => {
+    window.__UNSTREAM_CUSTOM_DOMAIN__ = { slug: 'kid-lightbulbs', host: 'localhost', branding };
+    render(<MemoryRouter><RichArtistProfile payload={basePayload} slug="kid-lightbulbs" onSave={() => {}} /></MemoryRouter>);
+  };
+  afterEach(() => { cleanup(); delete window.__UNSTREAM_CUSTOM_DOMAIN__; });
+
+  it('drops the site\'s own tools and advert when the artist hides branding, and keeps Share', () => {
+    onDomain(false);
+    expect(screen.queryByText(/Get yours/)).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Save/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Embed/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Share Kid Lightbulbs' })).toBeTruthy();
+    expect(document.body.textContent).not.toContain('Unstream');
+  });
+
+  it('keeps them while branding is on', () => {
+    onDomain(true);
+    expect(screen.getByText(/Get yours/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Save/ })).toBeTruthy();
+  });
+
+  it('shares the domain, not the unstream.stream address', async () => {
+    const share = vi.fn(async () => undefined);
+    vi.stubGlobal('navigator', { ...navigator, share });
+    onDomain(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Share Kid Lightbulbs' }));
+    expect(share).toHaveBeenCalledWith({ title: 'Kid Lightbulbs', url: `${window.location.origin}/` });
+    vi.unstubAllGlobals();
   });
 });
