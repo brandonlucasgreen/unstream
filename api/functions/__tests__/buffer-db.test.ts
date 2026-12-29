@@ -7,6 +7,7 @@
 // connection is never dropped silently.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { migratedDb, supabaseOver } from './migrated-db';
 
 const from = vi.fn();
 const refreshTokens = vi.fn();
@@ -94,9 +95,7 @@ describe('saveBufferConnection', () => {
     });
   }
 
-  // organization_id and selected_channel_ids were curator posts'. Naming either here would make
-  // every connection fail once a migration drops them.
-  it('stores the encrypted grant and nothing of the columns curator posts left behind', async () => {
+  it('stores the encrypted grant', async () => {
     stubUpsert();
     await saveBufferConnection('user-1', { accessToken: 'a', refreshToken: 'r', expiresAt: new Date(Date.now() + hour), scope: 'basic offline_access' });
     expect(upsertPayload).toMatchObject({
@@ -104,8 +103,24 @@ describe('saveBufferConnection', () => {
       access_token_encrypted: 'enc(a)',
       refresh_token_encrypted: 'enc(r)',
     });
-    expect(upsertPayload).not.toHaveProperty('organization_id');
-    expect(upsertPayload).not.toHaveProperty('selected_channel_ids');
+  });
+
+  // Against the real migrated table: a column named here that a migration has dropped fails every
+  // connection, and a stubbed upsert would accept it.
+  it('connects, and reconnects over an existing row, on the schema the migrations leave', async () => {
+    const db = await migratedDb();
+    try {
+      const { rows: users } = await db.query<{ id: string }>(
+        'INSERT INTO auth.users (email) VALUES ($1) RETURNING id', ['artist@example.com']);
+      from.mockImplementation(supabaseOver(db).from);
+      const grant = (accessToken: string) => ({ accessToken, refreshToken: 'r', expiresAt: new Date(Date.now() + hour), scope: null });
+      await saveBufferConnection(users[0].id, grant('first'));
+      await saveBufferConnection(users[0].id, grant('second'));
+      const { rows } = await db.query('SELECT access_token_encrypted FROM buffer_connections');
+      expect(rows).toEqual([{ access_token_encrypted: 'enc(second)' }]);
+    } finally {
+      await db.close();
+    }
   });
 });
 
