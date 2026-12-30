@@ -1,12 +1,15 @@
 // Custom domains (the artist plan): an artist's own address (music.yourband.com) serves their
 // Unstream page through the Cloudflare Worker in workers/custom-domains, which adds
-// `window.__UNSTREAM_CUSTOM_DOMAIN__ = { slug, host, branding }` to the page. On such a host the app
+// `window.__UNSTREAM_CUSTOM_DOMAIN__ = { slug, host, branding, surface }` and the artist's
+// colors to the page. On such a host the app
 // shows only that artist's page, at `/`; their release pages sit at `/<release>`, served by the
 // Worker; every other path goes to unstream.stream, where it lives.
 
+import type { PageSurface } from '../../../api/shared/page-style';
+
 declare global {
   interface Window {
-    __UNSTREAM_CUSTOM_DOMAIN__?: { slug?: unknown; host?: unknown; branding?: unknown };
+    __UNSTREAM_CUSTOM_DOMAIN__?: { slug?: unknown; host?: unknown; branding?: unknown; surface?: unknown };
   }
 }
 
@@ -30,6 +33,18 @@ export function customDomainSlug(): string | null {
 export function showSiteBranding(): boolean {
   if (!customDomainSlug()) return true;
   return window.__UNSTREAM_CUSTOM_DOMAIN__?.branding !== false;
+}
+
+const HEX = /^#[0-9a-f]{6}$/;
+
+/** The background the artist chose for their domain, or null to follow the visitor's light or dark setting. */
+export function customPageSurface(): PageSurface | null {
+  if (!customDomainSlug()) return null;
+  const surface = window.__UNSTREAM_CUSTOM_DOMAIN__?.surface as Partial<Record<keyof PageSurface, unknown>> | null | undefined;
+  if (surface?.theme !== 'dark' && surface?.theme !== 'light') return null;
+  const { theme, page, raised } = surface;
+  if (typeof page !== 'string' || !HEX.test(page) || typeof raised !== 'string' || !HEX.test(raised)) return null;
+  return { theme, page, raised };
 }
 
 /** The artist page's own address, for sharing: their domain when that's where the visitor is. */

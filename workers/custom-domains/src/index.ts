@@ -15,13 +15,14 @@
 // other link at unstream.stream. When the artist has turned branding off, Unstream's header, footer
 // and name come out of the HTML too (the app does the same for the page it draws).
 //
-// Which artist a domain serves comes from /api/custom-domain/resolve, cached here for five minutes.
+// Which artist a domain serves comes from /api/custom-domain/resolve, cached here for a minute, along with the
+// artist's own colors, which exist only on the domain (api/shared/page-style.ts).
 // A domain that isn't live (not finished, or the artist left the plan) redirects to unstream.stream.
 
 import { customDomainHref, normalizeCustomHostname, routeCustomDomainPath, stripSiteName } from '../../../api/shared/custom-domain';
 
 const ORIGIN = 'https://unstream.stream';
-const RESOLVE_TTL_SECONDS = 300;
+const RESOLVE_TTL_SECONDS = 60;
 
 interface Env {
   /** Overrides ORIGIN, e.g. a deploy preview. */
@@ -31,6 +32,10 @@ interface Env {
 interface Resolved {
   slug: string;
   branding: boolean;
+  /** The artist's colors as CSS built by the endpoint, '' for Unstream's look. */
+  css: string;
+  /** What the app needs to fit platform badges and icons to the background. Checked by the app. */
+  surface: unknown;
 }
 
 async function resolveDomain(host: string, origin: string, ctx: ExecutionContext): Promise<Resolved | null> {
@@ -39,27 +44,39 @@ async function resolveDomain(host: string, origin: string, ctx: ExecutionContext
   let res = await cache.match(key);
   if (!res) {
     res = await fetch(key, { headers: { Accept: 'application/json' } });
-    // 200 and 404 are both answers worth keeping; anything else is asked again next time.
-    if (res.status === 200 || res.status === 404) {
+    // 200 and 404 are both answers worth keeping; anything else, or an answer the endpoint says not
+    // to store, is asked again next time.
+    const storable = !(res.headers.get('Cache-Control') ?? '').includes('no-store');
+    if (storable && (res.status === 200 || res.status === 404)) {
       const copy = new Response(res.clone().body, res);
       copy.headers.set('Cache-Control', `public, max-age=${RESOLVE_TTL_SECONDS}`);
       ctx.waitUntil(cache.put(key, copy));
     }
   }
   if (res.status !== 200) return null;
-  const body = await res.json().catch(() => null) as { slug?: unknown; branding?: unknown } | null;
+  const body = await res.json().catch(() => null) as { slug?: unknown; branding?: unknown; css?: unknown; surface?: unknown } | null;
   if (typeof body?.slug !== 'string') return null;
   // Anything but an explicit false keeps branding on.
-  return { slug: body.slug, branding: body.branding !== false };
+  return {
+    slug: body.slug,
+    branding: body.branding !== false,
+    css: typeof body.css === 'string' ? body.css : '',
+    surface: body.surface ?? null,
+  };
 }
 
-/** The note the web app reads to show this artist's page at `/` (apps/web/src/customDomain.ts). */
+/**
+ * The note the web app reads to show this artist's page at `/` (apps/web/src/customDomain.ts), and
+ * the artist's colors, last in <head> so they win over the page's own.
+ */
 class InjectCustomDomain {
   constructor(private resolved: Resolved, private host: string) {}
   element(head: Element) {
-    const value = JSON.stringify({ slug: this.resolved.slug, host: this.host, branding: this.resolved.branding })
+    const value = JSON.stringify({ slug: this.resolved.slug, host: this.host, branding: this.resolved.branding, surface: this.resolved.surface })
       .replace(/</g, '\\u003c');
     head.prepend(`<script>window.__UNSTREAM_CUSTOM_DOMAIN__=${value};</script>`, { html: true });
+    // `<` never appears in the CSS we build; refusing it means the <style> can't be closed early.
+    if (this.resolved.css && !this.resolved.css.includes('<')) head.append(`<style>${this.resolved.css}</style>`, { html: true });
   }
 }
 

@@ -13,7 +13,8 @@ import { TrackedLinksPage } from '../../src/pages/TrackedLinksPage';
 
 const link = {
   id: '1', code: 'poster', label: 'Poster', releaseTitle: 'Night Market',
-  url: 'https://unstream.stream/a/the-band/night-market?l=poster', createdAt: '2026-12-29', visits: 3, clicks: 1,
+  url: 'https://unstream.stream/a/the-band/night-market?l=poster', createdAt: '2026-12-29', visits: 3, clicks: 3,
+  stores: [{ name: 'Bandcamp', clicks: 2 }, { name: 'Mirlo', clicks: 1 }],
 };
 const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => new Response(JSON.stringify(
   init?.method === 'POST' ? { links: [link] } : { artistName: 'The Band', onPlan: true, links: [], releases: [{ id: 'r1', title: 'Night Market' }] },
@@ -39,6 +40,7 @@ it('makes a link to the artist page, or to the release picked', async () => {
   await waitFor(() => expect(sent()).toEqual([{ slug: 'the-band', label: 'Poster', releaseId: null }]));
 
   expect(await screen.findByText('Goes to Night Market')).not.toBeNull();
+  expect(screen.getByText('Bandcamp 2 · Mirlo 1')).not.toBeNull();
   fireEvent.change(target, { target: { value: 'r1' } });
   make();
   await waitFor(() => expect(sent()[1]).toEqual({ slug: 'the-band', label: 'Poster', releaseId: 'r1' }));

@@ -6,8 +6,8 @@ status: In progress
 **Written:** 2026-12-04 · **Repriced:** 2026-12-29
 **Decided by Brandon (2026-12-29):** two plans, built one at a time. **Now: the $2 plan**, $2 a
 month or $20 a year: custom domain with release URLs, white label on that domain, tracked
-links and all-time analytics. The accent color was in it until the same evening, when he made it
-free. **Later milestone: the $5 plan**, everything in $2
+links, all-time analytics, and page colors on that domain (free for a few hours that evening, then
+moved back into the plan because they only make sense on the artist's own site). **Later milestone: the $5 plan**, everything in $2
 plus the fan list and emails to fans. The free page keeps everything it has today.
 **Superseded:** $8 a month or $80 a year (2026-12-04), then pay what you want, $1 to $5 a month
 (2026-12-29 morning, which he found "complicated and prone to abuse").
@@ -47,7 +47,7 @@ Carrd's offering" ($19 a year for 10 pages and custom domains).
 | Analytics, including clicks by store and views per release | Last 30 days | All time | All time |
 | Custom domain (`www.yourband.com`), each release at its own URL on it | No | Yes | Yes |
 | White label: no Unstream branding when the page is opened on the custom domain | No | Yes | Yes |
-| Accent color on the artist's pages | Yes | Yes | Yes |
+| Page colors: background and accent, on the custom domain only | No | Yes | Yes |
 | Tracked links: named links that count visits and store clicks | No | Yes | Yes |
 | Fan list: a sign-up form on the artist page, export as CSV | No | No | Yes |
 | Emails to fans on the list | No | No | Yes |
@@ -131,27 +131,35 @@ and the domain, tracked links and all-time analytics all work. Tests cover each 
 - Manage Plan (`apps/web/src/pages/ArtistPlanPage.tsx`): the prices and the feature list for the
   $2 plan. Remove the fan list from its copy ("The artist plan adds a fan list ...") and from the
   usage panel while `fans` is false. Yearly first.
-- The plan's name in copy: "Artist plan" stays for now; the $5 plan will need names for both.
+- **Names (Brandon, 2026-12-30): "Deluxe" for the $2 plan, "Super Deluxe" for the later $5 one.**
+  "Artist plan" stays the name in code, the flag and these docs, for the two together.
 
 **Done when:** a test-mode checkout at $2 and at $20 each produces an active `basic` row, the
 portal switches between them and cancels at period end, and Manage Plan shows $2/$20 with no fan
 list mention. `npm run verify` passes.
 
-### Step 3. Custom color (built 2026-12-29)
+### Step 3. Page colors (built 2026-12-29)
 
 It launched as heading fonts and colors on an Appearance tab. Brandon removed the fonts and the tab
 the same day: a font only ever changed the artist's name. A
 logo in place of the name was built next and dropped before it shipped, since he didn't like how it
 looked.
 
-- **Where the artist sets it:** on Edit Page's profile (`AccentColorField.tsx`), saved with the
-  page's own Save button. Free for every verified artist, whatever the `artistPlan` flag says. The old
-  `/artist-edit/:slug/appearance` and `/look` addresses redirect there.
-- **Accent color:** one of 33 swatches or "Unstream default", on the artist page and release pages.
-  No free color picker, so every swatch is checked for contrast once
-  (`page-style-contrast.test.ts`, AA in both themes). It replaces Unstream's orange on that artist's
-  part of the page only; Unstream's own header, footer and every other page keep Unstream's look.
-- **Storage:** `artist_page_style`, saved through `/api/page-style` (owner only). Its
+- **Where the artist sets them:** "Page colors" on Edit Page's profile (`PageColorsField.tsx`), marked
+  Deluxe and saved with the page's own Save button. Shown only while the artist plan is open to the
+  account (the `artistPlan` flag); without the plan it is an offer, not a picker.
+- **Where they show:** on the artist's own domain only, the page and its releases, with Unstream's
+  branding on or off. With it on, Unstream's header and footer keep Unstream's colors. Pages on
+  unstream.stream never change.
+- **Background:** one of 29 swatches, or the default, which follows the visitor's light or dark mode.
+  A picked background overrides that mode. Text, cards, borders and platform badges are worked out
+  from it (`pageLook`), so a bright background gets dark text and a dark one gets light text.
+- **Accent:** one of 33 swatches or Unstream's orange, for buttons and links. It shifts lighter or
+  darker as far as the background needs. No free pickers: every accent on every background is
+  checked for AA contrast (`page-style-contrast.test.ts`).
+- **How they get there:** `/api/custom-domain/resolve` answers the CSS and the Worker adds it to the
+  page. Nothing else reads the colors, so they can't leak onto unstream.stream.
+- **Storage:** `artist_page_style`, saved through `/api/page-style` (owner, on the plan). Its
   `heading_font` column is unused and can be dropped by a later migration.
 
 ### Step 4. What's already built for the $2 plan (rechecked 2026-12-29, not yet with live Stripe or Cloudflare)
@@ -190,7 +198,7 @@ unsubscribe, the Fan List page, CSV export and removal (see "What PR 840 built",
   between the plans.
 - Fan list menu, form and sign-ups open for `fans` (Step 1's `hasFanList`).
 - Emails to fans (below).
-- Names for the two plans, and Manage Plan showing both.
+- Manage Plan showing both plans, Deluxe and Super Deluxe.
 - **Moving from $5 down to $2** works like cancelling the fan list: the form disappears and no one
   new joins, emails stop, and the artist can still export and remove fans. Moving back up reopens
   the same list, with nobody lost.
@@ -300,8 +308,8 @@ Each feature sits where it's used, not on the billing page:
   null is the artist page), per artist. Up to 50 live links.
 - `/api/tracked-links` (`bearer`, owner, plan required to create; reading and archiving stay open
   after cancelling).
-- The artist page reads `?l=`, sends `link:<code>` once per visit, and `link_click:<code>` with each
-  store click in that visit. The release page does the same (`api/shared/tracked-link-beacon.ts`), and
+- The artist page reads `?l=`, sends `link:<code>` once per visit, and `link_click:<code>:<platform>` with
+  each click on any store or platform in that visit, so the tab shows each link's clicks by store. The release page does the same (`api/shared/tracked-link-beacon.ts`), and
   a visit carries on between the two in the same tab. `analytics-event` accepts both only for a code that artist owns.
 
 ### 4. Fan list (this PR)
@@ -325,7 +333,7 @@ the site already sits behind: 100 hostnames are included and each one after that
   status on load and on "Check again"; one domain per artist.
 - `workers/custom-domains` is the fallback origin's Worker. For a custom host it asks
   `/api/custom-domain/resolve` which slug the host serves (live on Cloudflare and on the plan,
-  CDN-cached five minutes) and whether branding is on, then:
+  CDN-cached five minutes, purged on a change; the Worker keeps it one minute), the artist's colors, and whether branding is on, then:
   - `/` serves the artist page (`/a/<slug>`) with the slug injected;
   - `/<release>` serves that release's page (`/a/<slug>/<release>`), only when the release
     renderer drew it (its `X-Unstream-Page: release` header). A name with no release behind it

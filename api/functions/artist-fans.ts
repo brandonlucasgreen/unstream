@@ -24,7 +24,7 @@ interface FanRow {
 }
 
 async function handleRequest({ method, user, query, body }: SignedInRequest): Promise<EndpointResult> {
-  if (!(await artistPlanOpenTo(user.email))) return respond(403, { error: "The artist plan isn't open yet" });
+  if (!(await artistPlanOpenTo(user.email))) return respond(403, { error: "Deluxe isn't open yet" });
 
   const client = getClient();
   if (!client) return respond(500, { error: 'Database not configured' });

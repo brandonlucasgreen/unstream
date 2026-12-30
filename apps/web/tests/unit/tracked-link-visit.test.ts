@@ -19,7 +19,7 @@ function openRelease(query: string, slug = 'the-band') {
   clicks?.abort();
   clicks = new AbortController();
   history.replaceState(null, '', `/a/${slug}/record${query}`);
-  document.body.innerHTML = '<a class="buy" href="#"><b>Buy</b></a><a id="back" href="#">Back</a>';
+  document.body.innerHTML = '<a class="buy" data-platform="bandcamp" href="#"><b>Buy</b></a><a id="back" href="#">Back</a>';
   // A new page drops the last one's listeners; jsdom keeps one document, so do it by hand.
   const page = { addEventListener: (type: string, fn: EventListener) => document.addEventListener(type, fn, { signal: clicks.signal }) };
   const script = trackedLinkBeaconHtml(slug).replace(/^<script>|<\/script>$/g, '');
@@ -47,20 +47,20 @@ describe('a tracked link', () => {
     openRelease('?l=poster');
     buy();
     (document.querySelector('#back') as HTMLElement).click();
-    expect(linkMetrics()).toEqual(['link:poster', 'link_click:poster']);
+    expect(linkMetrics()).toEqual(['link:poster', 'link_click:poster:bandcamp']);
   });
 
   it('to a release still counts a store click made from the artist page', async () => {
     openRelease('?l=poster');
     (await openArtist(null)).trackArtistLinkClick('the-band', 'bandcamp');
-    expect(linkMetrics()).toEqual(['link:poster', 'link_click:poster']);
+    expect(linkMetrics()).toEqual(['link:poster', 'link_click:poster:bandcamp']);
   });
 
   it('to the artist page still counts a store click made from a release', async () => {
     await openArtist('bio');
     openRelease('');
     buy();
-    expect(linkMetrics()).toEqual(['link:bio', 'link_click:bio']);
+    expect(linkMetrics()).toEqual(['link:bio', 'link_click:bio:bandcamp']);
   });
 
   it("never counts another artist's clicks, a bad code, or a visit without one", async () => {

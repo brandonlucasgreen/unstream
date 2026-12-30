@@ -10,6 +10,9 @@ export const ARTIST_PLAN_CENTS = {
   basic: { monthCents: 200, yearCents: 2000 },
 };
 
+/** What each plan is called wherever a person reads it (Brandon, 2026-12-30). The code says "artist plan". */
+export const ARTIST_PLAN_NAMES = { basic: 'Deluxe' };
+
 /** A plan an artist can buy today. */
 export type SoldPlanTier = keyof typeof ARTIST_PLAN_CENTS;
 
@@ -40,7 +43,11 @@ export const MAX_TRACKED_LINK_LABEL_LENGTH = 80;
 /** A tracked link's code: what goes after `?l=`. Lower-case letters, digits and hyphens. */
 export const TRACKED_LINK_CODE_REGEX = /^[a-z0-9-]{1,32}$/;
 
-/** artist_analytics metrics for a tracked link: a visit, and a store click during that visit. */
+/**
+ * artist_analytics metrics for a tracked link: a visit (`link:<code>`), and a click on any store or
+ * platform during that visit (`link_click:<code>:<platform id>`). Clicks from before 2026-12-30, and
+ * ones on a platform we don't know, have no platform.
+ */
 export const LINK_VISIT_PREFIX = 'link:';
 export const LINK_CLICK_PREFIX = 'link_click:';
 

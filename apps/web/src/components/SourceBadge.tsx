@@ -1,8 +1,8 @@
 import type { Source } from '../types';
 import { analytics } from '../services/analytics';
 import { isBandcampFriday } from '../utils/bandcamp-friday';
-import { badgeColors, compositeOver, fitTextColor, withAlpha, BADGE_BACKDROP } from '../utils/colors';
-import { usePrefersLightTheme } from '../hooks/usePrefersLightTheme';
+import { badgeColors, compositeOver, fitTextColor, withAlpha } from '../utils/colors';
+import { usePageSurface } from '../hooks/usePageSurface';
 import { PlatformIcon } from './PlatformIcon';
 
 interface SourceBadgeProps {
@@ -17,8 +17,7 @@ interface SourceBadgeProps {
 export function SourceBadge({ source, url, isDirectLink, displayName, onClick }: SourceBadgeProps) {
   // Badge text is fitted for contrast against a theme-specific composited
   // background, so the badge needs to know which theme is active.
-  const lightTheme = usePrefersLightTheme();
-  const theme = lightTheme ? 'light' : 'dark';
+  const { theme, badgeBackdrop } = usePageSurface();
   const label = displayName ?? source.name;
   // If we have a direct link, show as verified even if source is normally searchOnly
   const isSearchOnly = isDirectLink ? false : (source.searchOnly ?? false);
@@ -52,7 +51,7 @@ export function SourceBadge({ source, url, isDirectLink, displayName, onClick }:
 
   // Theme-aware colors: the text is fitted against the badge's own composited
   // background, not just the raw brand color.
-  const { textColor, bgColor } = badgeColors(source.color, theme);
+  const { textColor, bgColor } = badgeColors(source.color, theme, badgeBackdrop);
 
   // The payout chip sits on a stronger tint of the brand color layered over the
   // badge's own tint, so its text gets its own contrast fit. On Bandcamp Friday
@@ -61,7 +60,7 @@ export function SourceBadge({ source, url, isDirectLink, displayName, onClick }:
   const payoutFg = isBCFriday ? '#1da0c3' : source.color;
   const payoutColor = fitTextColor(
     payoutFg,
-    compositeOver(payoutBg, compositeOver(bgColor, BADGE_BACKDROP[theme]))
+    compositeOver(payoutBg, compositeOver(bgColor, badgeBackdrop))
   );
 
   return (

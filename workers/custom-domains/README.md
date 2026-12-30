@@ -10,7 +10,7 @@ Spec: `docs/specs/artist-plan-spec.md`, "Custom domains".
    unstream.stream zone; Cloudflare validates it and issues its certificate over HTTP once the CNAME
    resolves.
 2. Requests to that hostname reach this Worker (the fallback origin). It asks
-   `/api/custom-domain/resolve?host=` which artist the domain serves (cached five minutes), then:
+   `/api/custom-domain/resolve?host=` which artist the domain serves and the artist's page colors (cached one minute), then:
    - `/` → the HTML of `unstream.stream/a/<slug>`, with `window.__UNSTREAM_CUSTOM_DOMAIN__` added to
      `<head>` so the app shows that artist's page at the root;
    - `/<release>` → the HTML of `unstream.stream/a/<slug>/<release>`, served only when the response

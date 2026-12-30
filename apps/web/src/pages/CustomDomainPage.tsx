@@ -184,7 +184,7 @@ function CustomDomainPanel({ slug, token }: { slug: string; token: string }) {
         </form>
       ) : (
         <PlanRequired slug={slug}>
-          With the artist plan, your page can live at your own address, like www.yourband.com.
+          With Deluxe, your page can live at your own address, like www.yourband.com.
         </PlanRequired>
       )}
       {state && error && <p className="notice notice-error" role="alert">{error}</p>}

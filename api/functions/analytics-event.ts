@@ -26,13 +26,24 @@ const VALID_SOURCE_IDS = new Set<string>([
 // Valid metrics (see artist-activity.ts for what each one means): 'search', 'streaming', 'view',
 // 'click:{valid_source_id}', and 'release_view:{release id}' — the last checked against the
 // artist below, since its id can't be checked against a fixed list. Tracked links (the artist
-// plan) add 'link:{code}' and 'link_click:{code}', checked the same way against the artist's own
+// plan) add 'link:{code}' and 'link_click:{code}:{source_id}', checked the same way against the artist's own
 // live links.
 function trackedLinkCode(metric: string): string | null {
-  const code = metric.startsWith(LINK_CLICK_PREFIX) ? metric.slice(LINK_CLICK_PREFIX.length)
+  const code = metric.startsWith(LINK_CLICK_PREFIX) ? metric.slice(LINK_CLICK_PREFIX.length).split(':')[0]
     : metric.startsWith(LINK_VISIT_PREFIX) ? metric.slice(LINK_VISIT_PREFIX.length)
     : null;
   return code !== null && TRACKED_LINK_CODE_REGEX.test(code) ? code : null;
+}
+
+/**
+ * A tracked link's click with only a platform we know. An unknown one still counts toward the link,
+ * without saying where, so nobody can fill the table with made-up platforms.
+ */
+function normalizeLinkClick(metric: string): string {
+  if (!metric.startsWith(LINK_CLICK_PREFIX)) return metric;
+  const [code, ...platform] = metric.slice(LINK_CLICK_PREFIX.length).split(':');
+  const sourceId = platform.join(':');
+  return VALID_SOURCE_IDS.has(sourceId) ? metric : `${LINK_CLICK_PREFIX}${code}`;
 }
 
 function isValidMetric(metric: string): boolean {
@@ -65,7 +76,7 @@ async function handleRequest({ body }: PublicRequest): Promise<EndpointResult> {
   // Mac app send — and { slugs: [...], metric } — the web app's batched search appearances,
   // one request for every claimed artist a search rendered instead of one request per card.
   // Anything but a string is no metric: it is refused below with the unknown ones.
-  const metric = typeof body.metric === 'string' ? body.metric : '';
+  const metric = normalizeLinkClick(typeof body.metric === 'string' ? body.metric : '');
   let slugs: string[] = Array.isArray(body.slugs) ? body.slugs : [body.slug];
 
   slugs = [...new Set(slugs.filter(s => typeof s === 'string' && s.length > 0 && s.length <= 200))]

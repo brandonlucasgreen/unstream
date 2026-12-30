@@ -15,8 +15,6 @@ import { mainLinkDividerIndexes } from '../shared/link-dividers';
 import { sanitizeEmbed } from './artist-profile';
 import { getGoals, getTipsLiveSlugs } from './tips-db';
 import { hasFanList } from './artist-plan-db';
-import { getPageStyle } from './page-style-db';
-import type { PageStyle } from '../shared/page-style';
 import { groupLinksIntoSections, resolveSectionOrder, type PageSectionKey } from '../shared/page-sections';
 import { SearchTimer } from './search-timing';
 import { endpoint, type PlainResult } from './http/endpoint';
@@ -186,10 +184,9 @@ export async function artistPage(slug: string | undefined, timer: SearchTimer = 
   // fetching them.
   const [{ releases, total: releaseCount }, tipsLive] = await Promise.all([releasesRead, tipsLiveRead]);
   const tipsEnabled = tipsLive?.has(artistRow.slug) ?? false;
-  const [goals, fanList, style] = await Promise.all([
+  const [goals, fanList] = await Promise.all([
     tipsEnabled ? timer.time('goals', readOpenGoals(artistRow.id)) : Promise.resolve([]),
     isClaimed ? timer.time('plan', readFanListOpen(artistRow.id)) : Promise.resolve(false),
-    isClaimed ? timer.time('style', readStyle(artistRow.id)) : Promise.resolve(null),
   ]);
 
   // "from $8 · ≈$6.80 to artist", and the platforms ordered artist-paying-first.
@@ -258,7 +255,6 @@ export async function artistPage(slug: string | undefined, timer: SearchTimer = 
     // that exists, only on the admin's own artists. The webhook purges this page's cache when that changes.
     fanList,
     // The artist's own accent color, or null for the default.
-    style,
   };
 
   return {
@@ -284,18 +280,6 @@ async function readFanListOpen(artistId: string): Promise<boolean> {
   } catch (err) {
     Sentry.captureException(err, { extra: { context: 'artist-page.fanList' } });
     return false;
-  }
-}
-
-/** The artist's accent color. Decoration too: a failed read shows the default. */
-async function readStyle(artistId: string): Promise<PageStyle | null> {
-  const client = getClient();
-  if (!client) return null;
-  try {
-    return await getPageStyle(client, artistId);
-  } catch (err) {
-    Sentry.captureException(err, { extra: { context: 'artist-page.style' } });
-    return null;
   }
 }
 

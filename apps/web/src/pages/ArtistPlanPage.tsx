@@ -66,14 +66,14 @@ export function ArtistPlanPage() {
   if (!slug) return null;
   if (loadError) return <p className="text-sm text-error">{loadError}</p>;
   if (!plan || !session) return <TabSkeleton label="Loading the plan" />;
-  if (!plan.open) return <p className="text-sm text-text-muted">The artist plan isn't available on Unstream yet.</p>;
+  if (!plan.open) return <p className="text-sm text-text-muted">Deluxe isn't available on Unstream yet.</p>;
 
   const token = session.access_token;
   return (
     <div className="space-y-10">
       {checkoutDone && !plan.active && (
         <p className="notice notice-info" role="status">
-          Thanks! Stripe is confirming the payment. This page shows the plan once it has, usually within a minute.
+          Thanks! Stripe is confirming the payment. This page shows Deluxe once it has, usually within a minute.
         </p>
       )}
       <PlanSection slug={slug} token={token} plan={plan} />
@@ -82,12 +82,19 @@ export function ArtistPlanPage() {
   );
 }
 
-/** What the $2 plan adds over the free page. Only the differences: keep each to one short line. */
-const FEATURES = [
-  { name: 'Your own domain', detail: 'www.yourband.com, for your page and every release.' },
-  { name: 'No Unstream branding', detail: 'Take our name off your domain.' },
-  { name: 'Tracked links', detail: 'See which links bring visits and store clicks.' },
-  { name: 'Full analytics', detail: `All your history, not just the last ${FREE_ANALYTICS_DAYS} days.` },
+/** What Deluxe adds over the free page (Brandon's copy, 2026-12-30): one line per benefit. */
+const BENEFITS = [
+  {
+    title: 'Customize your Unstream page & releases',
+    items: ['Use a custom domain', 'Remove Unstream branding', 'Customize page colors'],
+  },
+  {
+    title: 'Better analytics',
+    items: [
+      'Create tracked release links to see which posts bring clicks',
+      `Full analytics beyond the past ${FREE_ANALYTICS_DAYS} days`,
+    ],
+  },
 ];
 
 function PlanSection({ slug, token, plan }: { slug: string; token: string; plan: ArtistPlanState }) {
@@ -114,17 +121,19 @@ function PlanSection({ slug, token, plan }: { slug: string; token: string; plan:
 
   return (
     <section className="panel space-y-4" aria-labelledby="plan-heading">
-      <h2 id="plan-heading" className="card-title">Artist plan</h2>
+      <h2 id="plan-heading" className="card-title">Deluxe</h2>
       {/* Once it's bought, the features are listed below with what each is doing. */}
       {!plan.active && (
-        <ul className="space-y-3">
-          {FEATURES.map(({ name, detail }) => (
-            <li key={name}>
-              <p className="font-medium text-text-primary">{name}</p>
-              <p className="text-sm text-text-secondary">{detail}</p>
-            </li>
+        <div className="space-y-4">
+          {BENEFITS.map(({ title, items }) => (
+            <div key={title} className="space-y-1">
+              <h3 className="font-medium text-text-primary">{title}</h3>
+              <ul className="list-disc pl-5 space-y-1 text-sm text-text-secondary">
+                {items.map(item => <li key={item}>{item}</li>)}
+              </ul>
+            </div>
           ))}
-        </ul>
+        </div>
       )}
 
       {plan.free && (
@@ -137,13 +146,13 @@ function PlanSection({ slug, token, plan }: { slug: string; token: string; plan:
         <div className="space-y-3">
           <p className="text-sm text-text-primary">
             {status === 'past_due'
-              ? "Your last payment didn't go through. Update your card to keep the plan."
+              ? "Your last payment didn't go through. Update your card to keep Deluxe."
               : plan.plan?.cancelAtPeriodEnd
-                ? `On the plan until ${ends ?? 'the end of this period'}, then it ends.`
-                : `On the plan, billed ${plan.plan?.interval === 'year' ? 'yearly' : 'monthly'}${ends ? `. Renews ${ends}` : ''}.`}
+                ? `On Deluxe until ${ends ?? 'the end of this period'}, then it ends.`
+                : `On Deluxe, billed ${plan.plan?.interval === 'year' ? 'yearly' : 'monthly'}${ends ? `. Renews ${ends}` : ''}.`}
           </p>
           {plan.foreignSubscription ? (
-            <p className="text-xs text-text-muted">Billing is managed by the person who started the plan.</p>
+            <p className="text-xs text-text-muted">Billing is managed by the person who started it.</p>
           ) : (
             <button type="button" className="btn btn-secondary" disabled={busy !== null} onClick={() => go('portal')}>
               {busy === 'portal' ? 'Opening Stripe…' : 'Manage billing'}
@@ -223,6 +232,7 @@ function PlanUsage({ slug, token, fans: hasFans }: { slug: string; token: string
     ...(hasFans ? [{ label: 'Fan list', to: `/fans/${s}`, value: usage?.fans }] : []),
     { label: 'Tracked links', to: `/artist-edit/${s}/links`, value: usage?.links },
     { label: 'Custom domain', to: `/artist-edit/${s}/domain`, value: usage?.domain },
+    { label: 'Page colors', to: `/artist-edit/${s}`, value: 'For your own domain' },
     { label: 'Analytics', to: `/analytics/${s}`, value: 'All your history' },
   ];
 

@@ -34,6 +34,7 @@ vi.mock('../db', () => ({
   readAllPages: async (read: (from: number, to: number) => unknown, label: string) => {
     if (label === 'artist analytics') read(0, 999);
     if (label === 'fan list') return { ok: true, rows: mocks.db!.tables.fan_list_members };
+    if (label === 'tracked link counts') return { ok: true, rows: mocks.db!.tables.artist_analytics ?? [] };
     return { ok: true, rows: [] };
   },
 }));
@@ -197,9 +198,38 @@ describe('what the $2 plan does include', () => {
     await buy('month');
     expect((await connect()).body).toMatchObject({ onPlan: true, domain: { hostname: 'www.theband.com', live: true } });
     mocks.db!.tables.artist_custom_domains[0].artists = { slug: 'the-band' };
-    expect((await resolve()).body).toEqual({ slug: 'the-band', branding: true });
+    expect((await resolve()).body).toEqual({ slug: 'the-band', branding: true, css: '', surface: null });
     expect((await call('custom-domain', 'PUT', { slug: 'the-band', hideBranding: true })).status).toBe(200);
-    expect((await resolve()).body).toEqual({ slug: 'the-band', branding: false });
+    expect((await resolve()).body).toMatchObject({ slug: 'the-band', branding: false });
+  });
+
+  it('page colors, which reach the domain and nothing else', async () => {
+    const look = { accentColor: 'teal', backgroundColor: 'yellow' };
+    await buy('month');
+    expect((await call('page-style', 'PUT', { slug: 'the-band', ...look })).body).toEqual({ style: look });
+    expect((await call('page-style', 'GET', { slug: 'the-band' })).body).toEqual({ artistName: 'The Band', style: look, onPlan: true, domain: null });
+
+    await connect();
+    mocks.db!.tables.artist_custom_domains[0].artists = { slug: 'the-band' };
+    vi.mocked(purgeCacheTags).mockClear();
+    await call('page-style', 'PUT', { slug: 'the-band', ...look });
+    expect(purgeCacheTags).toHaveBeenCalledWith(['custom-domain-www.theband.com'], 'PageStyle');
+    expect((await call('page-style', 'GET', { slug: 'the-band' })).body.domain).toBe('www.theband.com');
+    const { css, surface } = (await resolve()).body;
+    expect(css).toContain('--color-bg-primary:#ffdf3a');
+    expect(surface).toMatchObject({ theme: 'light', page: '#ffdf3a' });
+
+    // Only what's on the lists, both at once, and only the artist's owner.
+    for (const bad of [{ accentColor: 'red;}' }, { backgroundColor: '#fff' }, { backgroundColor: undefined }]) {
+      expect((await call('page-style', 'PUT', { slug: 'the-band', ...look, ...bad })).status).toBe(400);
+    }
+    expect((await call('page-style', 'PUT', { slug: 'someone-else', ...look })).status).toBe(403);
+  });
+
+  it('page colors not at all while the plan is closed to them', async () => {
+    mocks.flag = false;
+    expect((await call('page-style', 'GET', { slug: 'the-band' })).status).toBe(403);
+    expect((await call('page-style', 'PUT', { slug: 'the-band', accentColor: null, backgroundColor: null })).status).toBe(403);
   });
 
   it('tracked links', async () => {
@@ -207,6 +237,19 @@ describe('what the $2 plan does include', () => {
     const made = await call('tracked-links', 'POST', { slug: 'the-band', label: 'Instagram bio' });
     expect(made.status).toBe(200);
     expect(mocks.db!.tables.tracked_links[0]).toMatchObject({ artist_id: ARTIST, code: 'instagram-bio' });
+  });
+
+  it("tracked links' clicks, split by store", async () => {
+    await buy('month');
+    await call('tracked-links', 'POST', { slug: 'the-band', label: 'Poster' });
+    mocks.db!.tables.artist_analytics = [
+      ['link:poster', 9], ['link_click:poster:mirlo', 1], ['link_click:poster:bandcamp', 2],
+      // Another day at the same store, one from before stores were recorded, and another link.
+      ['link_click:poster:bandcamp', 3], ['link_click:poster', 4], ['link_click:other:subvert', 5],
+    ].map(([metric, count], i) => ({ artist_id: ARTIST, date: `2026-12-0${i + 1}`, metric, count }));
+    expect((await call('tracked-links', 'GET', { slug: 'the-band' })).body.links[0]).toMatchObject({
+      visits: 9, clicks: 10, stores: [{ name: 'Bandcamp', clicks: 5 }, { name: 'Mirlo', clicks: 1 }],
+    });
   });
 
   it('tracked links to their own releases, and nobody else\'s', async () => {
@@ -244,21 +287,7 @@ describe('what the $2 plan does include', () => {
   it('and none of it without the plan', async () => {
     expect((await connect()).status).toBe(402);
     expect((await call('tracked-links', 'POST', { slug: 'the-band', label: 'Bio' })).status).toBe(402);
-  });
-});
-
-describe('what stays free', () => {
-  it('an accent color, even while the plan is closed to everyone but the admin', async () => {
-    mocks.flag = false;
-    const look = { accentColor: 'teal' };
-    expect(await call('page-style', 'PUT', { slug: 'the-band', ...look })).toEqual({ status: 200, body: { style: look } });
-    expect(purgeCacheTags).toHaveBeenLastCalledWith(['artist-page-the-band', 'artist-the-band', 'artist-releases-the-band'], 'PageStyle');
-    expect((await call('page-style', 'GET', { slug: 'the-band' })).body).toEqual({ artistName: 'The Band', style: look });
-
-    // Only what's on the list, and only the artist's owner.
-    expect((await call('page-style', 'PUT', { slug: 'the-band', accentColor: 'red;}' })).status).toBe(400);
-    expect((await call('page-style', 'PUT', { slug: 'the-band' })).status).toBe(400);
-    expect((await call('page-style', 'PUT', { slug: 'someone-else', ...look })).status).toBe(403);
+    expect((await call('page-style', 'PUT', { slug: 'the-band', accentColor: 'teal', backgroundColor: null })).status).toBe(402);
   });
 });
 

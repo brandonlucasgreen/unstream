@@ -11,8 +11,8 @@ import { AVATAR_PLATFORMS } from '../components/ClaimPageUtils';
 import { getArtistNav } from '../services/artistNav';
 import { DEFAULT_SECTION_ORDER, normalizeSectionOrder, type PageSectionKey } from '../../../../api/shared/page-sections';
 import { MAX_CREDIT_LENGTH } from '../../../../api/shared/image-credit';
-import type { AccentColor } from '../../../../api/shared/page-style';
-import { AccentColorField } from '../components/AccentColorField';
+import type { PageStyle } from '../../../../api/shared/page-style';
+import { PageColorsField } from '../components/PageColorsField';
 import { ArtistPlanApiError, getPageStyle, planErrorText, savePageStyle, type PageStyleState } from '../services/artistPlan';
 import type { SourceId } from '../types';
 import { ApiError, apiRequest } from '../services/api';
@@ -222,32 +222,38 @@ export function ArtistEditPage() {
   // The sign-up form is a section only for an account whose plan can include a fan list; anyone else
   // would be arranging something their page never shows.
   const [fanListOpen, setFanListOpen] = useState(false);
-  // The accent color: what is saved (null until loaded) and what is picked.
+  // The page's colors, asked for only while the artist plan is open to this account: what is saved
+  // (null until loaded) and what is picked.
+  const [planOpen, setPlanOpen] = useState(false);
   const [pageStyle, setPageStyle] = useState<PageStyleState | null>(null);
   const [pageStyleError, setPageStyleError] = useState<string | null>(null);
-  const [accentColor, setAccentColor] = useState<AccentColor | null>(null);
+  const [pickedStyle, setPickedStyle] = useState<PageStyle | null>(null);
   const userId = session?.user?.id;
   useEffect(() => {
     if (!userId || !accessToken) return;
     let cancelled = false;
-    getArtistNav(userId, accessToken).then(nav => { if (!cancelled) setFanListOpen(nav?.fans === true); });
+    getArtistNav(userId, accessToken).then(nav => {
+      if (cancelled) return;
+      setFanListOpen(nav?.fans === true);
+      setPlanOpen(nav?.plan === true);
+    });
     return () => { cancelled = true; };
   }, [userId, accessToken]);
 
   useEffect(() => {
-    if (!accessToken || !slug) return;
+    if (!planOpen || !accessToken || !slug) return;
     let cancelled = false;
     getPageStyle(accessToken, slug).then(loaded => {
       if (cancelled) return;
       setPageStyle(loaded);
-      setAccentColor(loaded.style.accentColor);
+      setPickedStyle(loaded.style);
     }).catch(e => {
       if (cancelled) return;
       if (!(e instanceof ArtistPlanApiError)) Sentry.captureException(e, { extra: { context: 'artistEdit.loadPageStyle' } });
-      setPageStyleError('Couldn’t load your accent color. Try refreshing.');
+      setPageStyleError('Couldn’t load your page colors. Try refreshing.');
     });
     return () => { cancelled = true; };
-  }, [accessToken, slug]);
+  }, [planOpen, accessToken, slug]);
 
   async function handleWithdrawRename() {
     if (!accessToken || !slug) return;
@@ -512,13 +518,13 @@ export function ArtistEditPage() {
       }
       if (form.newSlug !== form.currentSlug) set('newSlug', form.currentSlug);
 
-      if (pageStyle && accentColor !== pageStyle.style.accentColor) {
+      if (pageStyle && pickedStyle && (pickedStyle.accentColor !== pageStyle.style.accentColor || pickedStyle.backgroundColor !== pageStyle.style.backgroundColor)) {
         try {
-          const { style } = await savePageStyle(session.access_token, form.currentSlug, { accentColor });
+          const { style } = await savePageStyle(session.access_token, form.currentSlug, pickedStyle);
           setPageStyle({ ...pageStyle, style });
         } catch (e) {
           if (!(e instanceof ArtistPlanApiError)) Sentry.captureException(e, { extra: { context: 'artistEdit.savePageStyle' } });
-          set('error', `Everything was saved except your accent color. ${planErrorText(e, 'Please try again.')}`);
+          set('error', `Everything was saved except your page colors. ${planErrorText(e, 'Please try again.')}`);
           set('saving', false);
           return;
         }
@@ -724,10 +730,17 @@ export function ArtistEditPage() {
         )}
       </section>
 
-      {/* Accent color */}
+      {/* Page colors (the artist plan) */}
       {pageStyleError && <p className="text-sm text-error">{pageStyleError}</p>}
-      {pageStyle && (
-        <AccentColorField color={accentColor} artistName={form.originalName} onChange={setAccentColor} />
+      {pageStyle && pickedStyle && (
+        <PageColorsField
+          slug={slug!}
+          artistName={form.originalName}
+          onPlan={pageStyle.onPlan}
+          domain={pageStyle.domain}
+          style={pickedStyle}
+          onChange={setPickedStyle}
+        />
       )}
 
       {/* Page section order (UNS-221) */}

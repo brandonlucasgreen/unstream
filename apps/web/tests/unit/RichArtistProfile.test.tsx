@@ -587,6 +587,16 @@ describe('RichArtistProfile on the artist\'s own domain', () => {
     expect(screen.getByRole('button', { name: /^Save/ })).toBeTruthy();
   });
 
+  it('fits platform badges to the background the artist chose', () => {
+    const badge = () => screen.getAllByRole('link', { name: /Bandcamp/ })[0].style.color;
+    onDomain(false);
+    const plain = badge();
+    cleanup();
+    window.__UNSTREAM_CUSTOM_DOMAIN__ = { slug: 'kid-lightbulbs', host: 'localhost', branding: false, surface: { theme: 'light', page: '#ffdf3a', raised: '#ecce37' } };
+    render(<MemoryRouter><RichArtistProfile payload={basePayload} slug="kid-lightbulbs" onSave={() => {}} /></MemoryRouter>);
+    expect(badge()).not.toBe(plain);
+  });
+
   it('shares the domain, not the unstream.stream address', async () => {
     const share = vi.fn(async () => undefined);
     vi.stubGlobal('navigator', { ...navigator, share });

@@ -3,7 +3,7 @@
 // sortable list as the embed customiser). The rows carry a page-only id for that, which must
 // never reach the server.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
 vi.mock('src/contexts/AuthContext', () => ({
@@ -79,36 +79,60 @@ describe('ArtistEditPage', () => {
     ]);
   });
 
-  describe('accent color', () => {
-    const open = () => {
+  describe('page colors', () => {
+    const none = { accentColor: null, backgroundColor: null };
+    const open = ({ plan = true, onPlan = true, domain = null as string | null } = {}) => {
       forgetArtistNav();
       const answer = (body: unknown) => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) });
       fetchMock.mockImplementation((url: string, init?: RequestInit) => {
         if (url.startsWith('/api/artist?')) return answer(artist);
-        if (url === '/api/me/artist-nav') return answer({ artists: [], tips: true, plan: false });
+        if (url === '/api/me/artist-nav') return answer({ artists: [], tips: true, plan });
         if (url.startsWith('/api/page-style')) {
-          return answer(init?.method === 'PUT' ? { style: { accentColor: 'gold' } } : { artistName: 'Kid Lightbulbs', style: { accentColor: null } });
+          return answer(init?.method === 'PUT'
+            ? { style: { accentColor: 'gold', backgroundColor: 'black' } }
+            : { artistName: 'Kid Lightbulbs', style: none, onPlan, domain });
         }
         return answer({});
       });
       renderPage();
       return screen.findByRole('button', { name: 'Save changes' });
     };
-    const styleSaves = () => fetchMock.mock.calls
-      .filter(([url, init]) => url === '/api/page-style' && init?.method === 'PUT')
-      .map(([, init]) => JSON.parse(init.body));
+    const styleCalls = () => fetchMock.mock.calls.filter(([url]) => String(url).startsWith('/api/page-style'));
+    const styleSaves = () => styleCalls().filter(([, init]) => init?.method === 'PUT').map(([, init]) => JSON.parse(init.body));
 
-    it('is saved with the rest of the page, and only when changed', async () => {
-      const save = await open();
-      await screen.findByRole('radio', { name: 'Gold' });
+    it('are saved with the rest of the page, and only when changed', async () => {
+      const save = await open({ domain: 'www.kid.example' });
+      const accents = within(await screen.findByRole('group', { name: /^Buttons and links/ }));
+      const backgrounds = within(screen.getByRole('group', { name: /^Background/ }));
+      expect(screen.getByText('Deluxe')).toBeTruthy();
+      expect(screen.getByText(/For your page and releases on www\.kid\.example/)).toBeTruthy();
 
       fireEvent.click(save);
       await screen.findByText('Changes saved!');
       expect(styleSaves()).toEqual([]);
 
-      fireEvent.click(screen.getByRole('radio', { name: 'Gold' }));
+      fireEvent.click(accents.getByRole('radio', { name: 'Gold' }));
+      fireEvent.click(backgrounds.getByRole('radio', { name: 'Black' }));
       fireEvent.click(save);
-      await waitFor(() => expect(styleSaves()).toEqual([{ slug: 'kid-lightbulbs', accentColor: 'gold' }]));
+      await waitFor(() => expect(styleSaves()).toEqual([{ slug: 'kid-lightbulbs', accentColor: 'gold', backgroundColor: 'black' }]));
+    });
+
+    it('point to the custom domain while there is none', async () => {
+      await open();
+      expect((await screen.findByRole('link', { name: 'connect one' })).getAttribute('href')).toBe('/artist-edit/kid-lightbulbs/domain');
+    });
+
+    it('are an offer, not a picker, without the plan', async () => {
+      await open({ onPlan: false });
+      expect((await screen.findByRole('link', { name: 'Manage plan' })).getAttribute('href')).toBe('/plan/kid-lightbulbs');
+      expect(screen.queryByRole('radio', { name: 'Gold' })).toBeNull();
+    });
+
+    it("aren't there at all while the plan is closed to the account", async () => {
+      await open({ plan: false });
+      await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => url === '/api/me/artist-nav')).toBe(true));
+      expect(screen.queryByText('Page colors')).toBeNull();
+      expect(styleCalls()).toEqual([]);
     });
   });
 });

@@ -22,7 +22,9 @@ vi.mock('../db', () => ({
         const filters: Record<string, string> = {};
         const chain = {
           eq: (column: string, value: string) => { filters[column] = value; return chain; },
+          is: () => chain,
           maybeSingle: () => {
+            if (table === 'tracked_links') return Promise.resolve({ data: filters.code === 'poster' ? { id: 'link-1' } : null, error: null });
             mocks.releaseLookups += 1;
             const owned = filters.id === OWN_RELEASE && filters.artist_id === ARTIST_ID;
             return Promise.resolve({ data: owned ? { id: OWN_RELEASE } : null, error: null });
@@ -73,6 +75,20 @@ describe('analytics-event metrics for the Analytics page', () => {
     mocks.rpc.mockClear();
     await post({ slug: 'clicked-artist', metric: 'click:not-a-platform' });
     expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it("records which store a tracked link's click went to, and only stores we know", async () => {
+    const recorded = async (metric: string) => {
+      mocks.rpc.mockClear();
+      await post({ slug: 'linked-artist', metric });
+      return mocks.rpc.mock.calls.map(([, args]) => args.p_metric);
+    };
+    expect(await recorded('link_click:poster:bandcamp')).toEqual(['link_click:poster:bandcamp']);
+    // Still a click on the link, from an old page or on something unknown.
+    expect(await recorded('link_click:poster')).toEqual(['link_click:poster']);
+    expect(await recorded('link_click:poster:made-up')).toEqual(['link_click:poster']);
+    expect(await recorded('link_click:poster:bandcamp:x')).toEqual(['link_click:poster']);
+    expect(await recorded('link_click:not-theirs:bandcamp')).toEqual([]);
   });
 
   it("drops a view naming someone else's release", async () => {

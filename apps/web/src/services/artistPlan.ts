@@ -54,6 +54,8 @@ export interface TrackedLink {
   createdAt: string;
   visits: number;
   clicks: number;
+  /** The clicks split by store or platform, most clicked first. */
+  stores: Array<{ name: string; clicks: number }>;
 }
 
 export interface CustomDomainState {
@@ -160,6 +162,9 @@ export async function archiveTrackedLink(token: string, slug: string, id: string
 export interface PageStyleState {
   artistName: string;
   style: PageStyle;
+  onPlan: boolean;
+  /** The live custom domain the colors show on, or null while there isn't one. */
+  domain: string | null;
 }
 
 export function getPageStyle(token: string, slug: string): Promise<PageStyleState> {

@@ -25,7 +25,7 @@ const START_AGAIN = 'You can ask for a new link in the Delete account section be
 /** What stopped, in the person's terms. Everything done before it stays done, and is skipped next time. */
 const STOPPED_AT: Record<DeletionStep | 'unknown', string> = {
   read: "We couldn't read your account, so nothing was deleted.",
-  plan: "We couldn't cancel your artist plan, so we stopped before deleting your account.",
+  plan: "We couldn't cancel your Deluxe plan, so we stopped before deleting your account.",
   domain: "We couldn't disconnect your custom domain, so we stopped before deleting your account.",
   uploads: "We couldn't delete your uploaded images, so we stopped before deleting your account.",
   claim: "We couldn't release your artist pages, so we stopped before deleting your account.",

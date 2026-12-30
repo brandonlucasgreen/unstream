@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, Outlet, useMatch, useOutletContext, useParams } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
+import { DeluxeLabel } from './DeluxeLabel';
 import { getArtistNav } from '../services/artistNav';
 import type { ArtistSettingsContext } from '../pages/ArtistSettingsLayout';
 
@@ -17,10 +18,10 @@ import type { ArtistSettingsContext } from '../pages/ArtistSettingsLayout';
 // /artist-edit/:slug/releases, /tips and /promote are old addresses that redirect (main.tsx); a new
 // tab can't take one of those paths.
 
-const TABS: { label: string; path: string }[] = [
+const TABS: { label: string; path: string; deluxe?: boolean }[] = [
   { label: 'Profile', path: '' },
-  { label: 'Tracked links', path: 'links' },
-  { label: 'Custom domain', path: 'domain' },
+  { label: 'Tracked links', path: 'links', deluxe: true },
+  { label: 'Custom domain', path: 'domain', deluxe: true },
 ];
 
 export function EditTabs({ slug }: { slug: string }) {
@@ -48,6 +49,8 @@ export function EditTabs({ slug }: { slug: string }) {
           }`}
         >
           {tab.label}
+          {/* On a phone the labels would push a tab out of sight. */}
+          {tab.deluxe && <DeluxeLabel className="hidden sm:inline ml-2" />}
         </Link>
       ))}
     </nav>

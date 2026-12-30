@@ -120,8 +120,8 @@ export function ArtistAnalytics({ slug, onLoaded }: { slug: string; onLoaded?: (
 
         {data?.historyLimited && (
           <p className="notice notice-info" role="status">
-            These are the last 30 days. Your history is kept, and the{' '}
-            <Link to={`/plan/${encodeURIComponent(slug)}`} className="text-link underline">artist plan</Link>{' '}
+            These are the last 30 days. Your history is kept, and{' '}
+            <Link to={`/plan/${encodeURIComponent(slug)}`} className="text-link underline">Deluxe</Link>{' '}
             shows all of it.
           </p>
         )}

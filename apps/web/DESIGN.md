@@ -59,7 +59,7 @@ The three accents together (orange, teal, yellow) are the Unstream mark. They ap
 
 ### An artist's own colour
 
-An artist on the plan can pick one accent for their artist page and release pages. The choice replaces `accent-primary`, `link` and `accent-foreground` inside `.artist-style` only (`ArtistStyle.tsx`, `api/shared/page-style.ts`), so Unstream's header and footer never change. Use the tokens on those pages and the choice follows; `page-style-contrast.test.ts` checks every colour in both themes, on every surface.
+An artist on the plan can pick a background and an accent for their page and release pages on their own domain, never on unstream.stream. The choice replaces the colour tokens inside `.artist-style` only (`api/shared/page-style.ts`, added by the custom-domain Worker), so Unstream's header and footer never change. Use the tokens on those pages and the choice follows; anything that computes its own colour there (badges, icons) takes its theme and surface from `usePageSurface()`, not `usePrefersLightTheme()`. `page-style-contrast.test.ts` checks every accent on every background.
 
 ### Platform colours
 
@@ -198,7 +198,7 @@ These render without the SPA's CSS and carry their own hand-kept copy of the tok
 |---|---|
 | `api/shared/site-chrome.ts` | Header and footer for the release page (`--sc-*`) |
 | `api/edge/release-page.ts`, `api/edge/artist-page-static.ts`, `api/edge/u-handle.ts`, `api/edge/noscript-search.ts` | Edge-rendered pages (`--bg`, `--accent`, ...). Their `--muted: #999` predates the `#8a8a8a` text-muted token. |
-| `api/shared/page-style.ts` | The accents an artist can pick, which override the tokens (`page-style-contrast.test.ts` reads the surfaces from `index.css`) |
+| `api/shared/page-style.ts` | The backgrounds and accents an artist can pick for their own domain, which override the tokens (`page-style-contrast.test.ts` reads the surfaces from `index.css`) |
 | `apps/web/index.html` | The no-JS fallback (`--ns-*`) |
 | `apps/web/public/widget.js` | The embeddable widget's shadow-root styles |
 | `scripts/social-card-render.ts`, `api/shared/social-card.ts` | Social post images |
