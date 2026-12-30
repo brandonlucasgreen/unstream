@@ -123,7 +123,7 @@ async function handleRequest({ method, user, body }: SignedInRequest): Promise<E
     subject: 'Confirm deleting your Unstream account',
     html:
       `<p>Hi there,</p>` +
-      `<p>Someone, hopefully you, asked to delete the Unstream account that uses this address. ` +
+      `<p>We received a request to delete the Unstream account that uses this address. ` +
       `<strong>Nothing has been deleted yet.</strong></p>` +
       `<p><a href="${link}">Review and delete my account</a></p>` +
       `<p>The link opens your settings, where one last button deletes the account. It works once, for an hour, ` +
@@ -132,7 +132,7 @@ async function handleRequest({ method, user, body }: SignedInRequest): Promise<E
       `reply to this email and we'll help you secure it.</p>` +
       `<p>Unstream · <a href="${SITE}">unstream.stream</a></p>`,
     text:
-      `Someone, hopefully you, asked to delete the Unstream account that uses this address. ` +
+      `We received a request to delete the Unstream account that uses this address. ` +
       `Nothing has been deleted yet.\n\n` +
       `Review and delete my account: ${link}\n\n` +
       `The link opens your settings, where one last button deletes the account. It works once, for an hour, ` +

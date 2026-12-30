@@ -45,14 +45,12 @@ async function tellOldAddress(oldEmail: string, newEmail: string): Promise<void>
       `<p>Hi there,</p>` +
       `<p>The email address on your Unstream account was just changed from this one to ` +
       `<strong>${escapeHtml(newEmail)}</strong>. Sign-in links and notifications go there from now on.</p>` +
-      `<p>If you made this change, there's nothing to do.</p>` +
-      `<p>If you didn't, reply to this email right away and we'll help you get your account back.</p>` +
+      `<p>If you didn't make this change, reply to this email right away and we'll help you get your account back.</p>` +
       `<p>Unstream · <a href="https://unstream.stream">unstream.stream</a></p>`,
     text:
       `The email address on your Unstream account was just changed from this one to ${newEmail}. ` +
       `Sign-in links and notifications go there from now on.\n\n` +
-      `If you made this change, there's nothing to do.\n\n` +
-      `If you didn't, reply to this email right away and we'll help you get your account back.\n\n` +
+      `If you didn't make this change, reply to this email right away and we'll help you get your account back.\n\n` +
       `Unstream · https://unstream.stream`,
   });
 }

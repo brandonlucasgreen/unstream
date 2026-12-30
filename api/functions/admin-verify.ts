@@ -319,8 +319,8 @@ async function handleRequest({ method, user: admin, body: parsedBody }: SignedIn
       referenceId: requestId,
       recipientEmail: request.email,
       subject: `Your claim of ${artistName} on Unstream wasn't approved`,
-      html: `<p>Your claim of <strong>${escapeHtml(artistName)}</strong> on Unstream wasn't approved this time.${reviewerNotes ? ` The reviewer left this note: "${escapeHtml(reviewerNotes)}"` : ''}</p><p>If you think this was a mistake, reply to this email and we'll take another look.</p>`,
-      text: `Your claim of ${artistName} on Unstream wasn't approved this time.${reviewerNotes ? ` The reviewer left this note: "${reviewerNotes}"` : ''}\n\nIf you think this was a mistake, reply to this email and we'll take another look.`,
+      html: `<p>Your claim of <strong>${escapeHtml(artistName)}</strong> on Unstream wasn't approved.${reviewerNotes ? ` The reviewer left this note: "${escapeHtml(reviewerNotes)}"` : ''}</p><p>If you think this was a mistake, reply to this email and we'll take another look.</p>`,
+      text: `Your claim of ${artistName} on Unstream wasn't approved.${reviewerNotes ? ` The reviewer left this note: "${reviewerNotes}"` : ''}\n\nIf you think this was a mistake, reply to this email and we'll take another look.`,
     });
   }
 
