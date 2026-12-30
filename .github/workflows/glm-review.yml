@@ -81,6 +81,8 @@ jobs:
             -d @body.json) || true
           if [ "$http" != "200" ]; then
             echo "GLM review call failed: HTTP $http" >&2
+            # The gateway says why in the body; without it a failure here can't be diagnosed.
+            head -c 2000 review.json >&2 || true
             exit 1
           fi
           python3 - <<'PY'
