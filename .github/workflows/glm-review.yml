@@ -81,6 +81,9 @@ jobs:
             -d @body.json) || true
           if [ "$http" != "200" ]; then
             echo "GLM review call failed: HTTP $http" >&2
+            # Say why, but only by the error's type (budget_exceeded, ...): these logs are
+            # public, and the gateway's full message can hold account and spend details.
+            jq -r '"Gateway error type: \(.error.type? // "unknown")"' review.json >&2 || true
             exit 1
           fi
           python3 - <<'PY'
