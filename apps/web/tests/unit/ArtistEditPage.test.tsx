@@ -104,7 +104,7 @@ describe('ArtistEditPage', () => {
       const save = await open({ domain: 'www.kid.example' });
       const accents = within(await screen.findByRole('group', { name: /^Buttons and links/ }));
       const backgrounds = within(screen.getByRole('group', { name: /^Background/ }));
-      expect(screen.getByText('Premium')).toBeTruthy();
+      expect(screen.getByText('Deluxe')).toBeTruthy();
       expect(screen.getByText(/For your page and releases on www\.kid\.example/)).toBeTruthy();
 
       fireEvent.click(save);

@@ -18,7 +18,7 @@ import { isAccentColor, isBackgroundColor } from '../shared/page-style';
 import { Sentry, withSentry } from '../lib/sentry';
 
 async function handleRequest({ method, user, query, body }: SignedInRequest): Promise<EndpointResult> {
-  if (!(await artistPlanOpenTo(user.email))) return respond(403, { error: "The artist plan isn't open yet" });
+  if (!(await artistPlanOpenTo(user.email))) return respond(403, { error: "Deluxe isn't open yet" });
 
   const client = getClient();
   if (!client) return respond(500, { error: 'Database not configured' });
@@ -52,7 +52,7 @@ async function save(client: SupabaseClient, artistId: string, body: Record<strin
   const { accentColor, backgroundColor } = body;
   if (accentColor !== null && !isAccentColor(accentColor)) return respond(400, { error: 'Pick a color from the list' });
   if (backgroundColor !== null && !isBackgroundColor(backgroundColor)) return respond(400, { error: 'Pick a background from the list' });
-  if (!(await hasArtistPlan(client, artistId))) return respond(402, { error: 'Page colors come with the artist plan' });
+  if (!(await hasArtistPlan(client, artistId))) return respond(402, { error: 'Page colors come with Deluxe' });
 
   const { error } = await client.from('artist_page_style').upsert({
     artist_id: artistId,

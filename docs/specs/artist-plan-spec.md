@@ -131,7 +131,8 @@ and the domain, tracked links and all-time analytics all work. Tests cover each 
 - Manage Plan (`apps/web/src/pages/ArtistPlanPage.tsx`): the prices and the feature list for the
   $2 plan. Remove the fan list from its copy ("The artist plan adds a fan list ...") and from the
   usage panel while `fans` is false. Yearly first.
-- The plan's name in copy: "Artist plan" stays for now; the $5 plan will need names for both.
+- **Names (Brandon, 2026-12-30): "Deluxe" for the $2 plan, "Super Deluxe" for the later $5 one.**
+  "Artist plan" stays the name in code, the flag and these docs, for the two together.
 
 **Done when:** a test-mode checkout at $2 and at $20 each produces an active `basic` row, the
 portal switches between them and cancels at period end, and Manage Plan shows $2/$20 with no fan
@@ -145,7 +146,7 @@ logo in place of the name was built next and dropped before it shipped, since he
 looked.
 
 - **Where the artist sets them:** "Page colors" on Edit Page's profile (`PageColorsField.tsx`), marked
-  Premium and saved with the page's own Save button. Shown only while the artist plan is open to the
+  Deluxe and saved with the page's own Save button. Shown only while the artist plan is open to the
   account (the `artistPlan` flag); without the plan it is an offer, not a picker.
 - **Where they show:** on the artist's own domain only, the page and its releases, with Unstream's
   branding on or off. With it on, Unstream's header and footer keep Unstream's colors. Pages on
@@ -197,7 +198,7 @@ unsubscribe, the Fan List page, CSV export and removal (see "What PR 840 built",
   between the plans.
 - Fan list menu, form and sign-ups open for `fans` (Step 1's `hasFanList`).
 - Emails to fans (below).
-- Names for the two plans, and Manage Plan showing both.
+- Manage Plan showing both plans, Deluxe and Super Deluxe.
 - **Moving from $5 down to $2** works like cancelling the fan list: the form disappears and no one
   new joins, emails stop, and the artist can still export and remove fans. Moving back up reopens
   the same list, with nobody lost.

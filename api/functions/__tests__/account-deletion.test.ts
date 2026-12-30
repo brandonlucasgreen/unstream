@@ -601,7 +601,7 @@ describe('a paid plan', () => {
     await givePlan(band, { livemode: true });
     const result = await confirm(await requestToken());
     expect(result.status).toBe(500);
-    expect(result.body.error).toContain('artist plan');
+    expect(result.body.error).toContain('Deluxe plan');
     expect(await userExists()).toBe(true);
     expect(await count('artist_plan_subscriptions')).toBe(1);
   });
@@ -688,7 +688,7 @@ describe('uploaded images', () => {
 
 describe('a failure partway', () => {
   it.each([
-    ['Stripe', /api\.stripe\.com/, 'artist plan'],
+    ['Stripe', /api\.stripe\.com/, 'Deluxe plan'],
     ['Cloudflare', /api\.cloudflare\.com/, 'custom domain'],
   ])('at %s keeps the account and the claim, and the same link finishes it', async (_name, failOn, said) => {
     const band = await claimArtist('Band');

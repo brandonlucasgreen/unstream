@@ -11,6 +11,7 @@ import {
   type PageStyle,
 } from '../../../../api/shared/page-style';
 import { usePrefersLightTheme } from '../hooks/usePrefersLightTheme';
+import { DeluxeLabel } from './DeluxeLabel';
 import { PlanRequired } from './PlanRequired';
 
 // Edit Page's colors, part of the artist plan: they show on the artist's own domain and never on
@@ -38,7 +39,7 @@ export function PageColorsField({ slug, artistName, onPlan, domain, style, onCha
       <div className="space-y-1">
         <div className="flex items-center gap-2">
           <h2 id="page-colors-heading" className="text-sm font-medium">Page colors</h2>
-          <span className="text-xs text-link border border-border rounded-full px-2">Premium</span>
+          <DeluxeLabel />
         </div>
         {onPlan && (
           <p className="text-xs text-text-muted">
@@ -55,7 +56,7 @@ export function PageColorsField({ slug, artistName, onPlan, domain, style, onCha
 
       {!onPlan ? (
         <PlanRequired slug={slug}>
-          With the artist plan, your page and releases can wear your own colors on your own domain.
+          With Deluxe, your page and releases can wear your own colors on your own domain.
         </PlanRequired>
       ) : (
         <>

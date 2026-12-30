@@ -26,7 +26,7 @@ export function cnameTarget(): string {
 }
 
 async function handleRequest({ method, user, query, body }: SignedInRequest): Promise<EndpointResult> {
-  if (!(await artistPlanOpenTo(user.email))) return respond(403, { error: "The artist plan isn't open yet" });
+  if (!(await artistPlanOpenTo(user.email))) return respond(403, { error: "Deluxe isn't open yet" });
 
   const client = getClient();
   if (!client) return respond(500, { error: 'Database not configured' });
@@ -84,7 +84,7 @@ async function connectDomain(client: SupabaseClient, artistId: string, userId: s
   const hostname = normalizeCustomHostname(input);
   if (!hostname) return respond(400, { error: 'Enter a domain like www.yourband.com' });
   if (!cloudflareConfigured()) return respond(503, { error: "Custom domains aren't available right now" });
-  if (!(await hasArtistPlan(client, artistId))) return respond(402, { error: 'Custom domains come with the artist plan' });
+  if (!(await hasArtistPlan(client, artistId))) return respond(402, { error: 'Custom domains come with Deluxe' });
 
   const existing = await getCustomDomain(client, artistId);
   if (existing) return respond(409, { error: 'Disconnect the current domain first' });
@@ -127,7 +127,7 @@ async function setBranding(client: SupabaseClient, artistId: string, input: unkn
   if (typeof input !== 'boolean') return respond(400, { error: 'hideBranding must be true or false' });
   const row = await getCustomDomain(client, artistId);
   if (!row) return respond(404, { error: 'Connect a domain first' });
-  if (!(await hasArtistPlan(client, artistId))) return respond(402, { error: 'Custom domains come with the artist plan' });
+  if (!(await hasArtistPlan(client, artistId))) return respond(402, { error: 'Custom domains come with Deluxe' });
   const { error } = await client
     .from('artist_custom_domains')
     .update({ hide_branding: input, updated_at: new Date().toISOString() })

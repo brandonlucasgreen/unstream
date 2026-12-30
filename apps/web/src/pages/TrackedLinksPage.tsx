@@ -138,7 +138,7 @@ export function TrackedLinksPage() {
         </>
       ) : (
         <PlanRequired slug={slug}>
-          With the artist plan, you can make named links to your page and releases, one per place you share them, and see what each brings in.
+          With Deluxe, you can make named links to your page and releases, one per place you share them, and see what each brings in.
         </PlanRequired>
       )}
       {links.length > 0 && (

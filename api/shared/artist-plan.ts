@@ -10,6 +10,9 @@ export const ARTIST_PLAN_CENTS = {
   basic: { monthCents: 200, yearCents: 2000 },
 };
 
+/** What each plan is called wherever a person reads it (Brandon, 2026-12-30). The code says "artist plan". */
+export const ARTIST_PLAN_NAMES = { basic: 'Deluxe' };
+
 /** A plan an artist can buy today. */
 export type SoldPlanTier = keyof typeof ARTIST_PLAN_CENTS;
 

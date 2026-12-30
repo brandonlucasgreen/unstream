@@ -38,7 +38,7 @@ interface LinkRow {
 }
 
 async function handleRequest({ method, user, query, body }: SignedInRequest): Promise<EndpointResult> {
-  if (!(await artistPlanOpenTo(user.email))) return respond(403, { error: "The artist plan isn't open yet" });
+  if (!(await artistPlanOpenTo(user.email))) return respond(403, { error: "Deluxe isn't open yet" });
 
   const client = getClient();
   if (!client) return respond(500, { error: 'Database not configured' });
@@ -134,7 +134,7 @@ async function createLink(client: SupabaseClient, artistId: string, slug: string
   if (releaseId !== null && (typeof releaseId !== 'string' || !UUID_REGEX.test(releaseId))) {
     return respond(400, { error: 'Pick a release from the list' });
   }
-  if (!(await hasArtistPlan(client, artistId))) return respond(402, { error: 'Tracked links come with the artist plan' });
+  if (!(await hasArtistPlan(client, artistId))) return respond(402, { error: 'Tracked links come with Deluxe' });
 
   if (releaseId) {
     const { data: release, error: releaseError } = await client

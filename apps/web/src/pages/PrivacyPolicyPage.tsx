@@ -357,7 +357,7 @@ export function PrivacyPolicyPage() {
               <ul className="list-disc ml-5 text-text-primary/90 mb-3 space-y-1">
                 <li><strong>Account data</strong> — until you delete your account, which you can do in your settings. It goes right away, not after a waiting period.</li>
                 <li><strong>Records of tips</strong> — kept after you delete your account, for the artist's records, but no longer linked to you.</li>
-                <li><strong>Payments for an artist plan</strong> — Stripe keeps its own billing records, under its own privacy policy.</li>
+                <li><strong>Payments for a paid artist plan (Deluxe)</strong> — Stripe keeps its own billing records, under its own privacy policy.</li>
                 <li><strong>Removed saved artists</strong> — a deletion marker is kept for 30 days so your other devices learn about the removal, then permanently erased.</li>
                 <li><strong>Search results cache</strong> — usually 30 minutes.</li>
                 <li><strong>Rate-limiting records</strong> — at most 24 hours.</li>

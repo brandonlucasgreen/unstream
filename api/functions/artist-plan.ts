@@ -17,7 +17,7 @@ import { isLiveMode, stripeRequest, type StripeCheckoutSession } from './stripe'
 import { artistPlanOpenTo, artistPlanPrices, getArtistPlan, isAdminAccount, planTierOf, type ArtistPlanRow } from './artist-plan-db';
 import { PLAN_KIND, recordSubscription, type StripeSubscription } from './artist-plan-stripe';
 import { respond, siteUrl } from './tips-http';
-import { ARTIST_PLAN_CENTS, isArtistPlanActiveStatus } from '../shared/artist-plan';
+import { ARTIST_PLAN_CENTS, ARTIST_PLAN_NAMES, isArtistPlanActiveStatus } from '../shared/artist-plan';
 import { Sentry, withSentry } from '../lib/sentry';
 
 async function handleRequest({ method, user, query, body }: SignedInRequest): Promise<EndpointResult> {
@@ -34,7 +34,7 @@ async function handleRequest({ method, user, query, body }: SignedInRequest): Pr
 
   if (!openToCaller) {
     if (method === 'GET') return respond(200, { open: false, available: false, artistName: owned.artistName });
-    return respond(403, { error: "The artist plan isn't open yet" });
+    return respond(403, { error: "Deluxe isn't open yet" });
   }
 
   try {
@@ -123,10 +123,10 @@ async function startCheckout(
   if (tier !== 'basic') return respond(400, { error: 'Pick a plan' });
   if (interval !== 'month' && interval !== 'year') return respond(400, { error: 'Pick monthly or yearly' });
   const prices = artistPlanPrices();
-  if (!prices) return respond(503, { error: "The artist plan isn't available right now" });
+  if (!prices) return respond(503, { error: "Deluxe isn't available right now" });
 
   let row = await getArtistPlan(client, artistId);
-  if (row && isArtistPlanActiveStatus(row.status)) return respond(409, { error: 'This page is already on the plan' });
+  if (row && isArtistPlanActiveStatus(row.status)) return respond(409, { error: 'This page is already on Deluxe' });
 
   // One Stripe customer per artist and owner, reused for every checkout and the portal. A row a
   // previous owner started (and let lapse) gets a new customer, so this owner never sees theirs.
@@ -167,7 +167,7 @@ async function startCheckout(
     metadata,
     // One subscription per artist: someone who manages two pays for each, so the artist's name
     // goes on the subscription, where Stripe's receipts and billing portal show it.
-    subscription_data: { metadata, description: `Unstream artist plan for ${artistName}` },
+    subscription_data: { metadata, description: `Unstream ${ARTIST_PLAN_NAMES[tier]} for ${artistName}` },
   });
   if (!session.url) throw new Error('Checkout Session has no url');
   return respond(200, { url: session.url });

@@ -134,7 +134,7 @@ export function TermsOfUsePage() {
                 <Link to="/settings" className="text-link hover:text-accent-secondary transition-colors underline">
                   your settings
                 </Link>
-                , or by emailing support@unstream.stream. If you pay for an artist plan, deleting your account
+                , or by emailing support@unstream.stream. If you are on a paid artist plan (Deluxe), deleting your account
                 cancels it right away, with no automatic refund for the time left.
               </P>
             </Section>
