@@ -54,6 +54,8 @@ export interface TrackedLink {
   createdAt: string;
   visits: number;
   clicks: number;
+  /** The clicks split by store or platform, most clicked first. */
+  stores: Array<{ name: string; clicks: number }>;
 }
 
 export interface CustomDomainState {

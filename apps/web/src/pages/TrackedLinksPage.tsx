@@ -105,7 +105,8 @@ export function TrackedLinksPage() {
       {onPlan ? (
         <>
           <p className="text-sm text-text-secondary">
-            Name a link for each place you share your page or a release. Each counts visits and store clicks.
+            Name a link for each place you share your page or a release. Each counts visits, and clicks on
+            every store and platform the page links to.
             No cookies, and no one is followed around.
           </p>
           <form onSubmit={create} className="space-y-3">
@@ -149,6 +150,11 @@ export function TrackedLinksPage() {
                 <span className="font-medium text-text-primary truncate">{link.label}</span>
                 <span className="text-text-muted shrink-0">{link.visits} visits · {link.clicks} clicks</span>
               </div>
+              {link.stores.length > 0 && (
+                <p className="text-sm text-text-secondary">
+                  {link.stores.map(store => `${store.name} ${store.clicks}`).join(' · ')}
+                </p>
+              )}
               {link.releaseTitle && <p className="text-xs text-text-muted">Goes to {link.releaseTitle}</p>}
               <div className="flex flex-wrap items-center gap-2">
                 <code className="text-xs text-text-secondary break-all">{link.url}</code>

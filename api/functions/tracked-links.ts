@@ -1,6 +1,7 @@
 // API endpoint: /api/tracked-links — an artist's named tracked links (docs/specs/artist-plan-spec.md)
 //
-//   GET ?slug=                 the live links, with all-time visits and store clicks for each,
+//   GET ?slug=                 the live links, with all-time visits and clicks for each, the
+//                              clicks split by store,
 //                              plus whether the artist is on the plan, the artist's name, and the
 //                              releases a link can go to
 //   POST   { slug, label, releaseId? }
@@ -9,7 +10,7 @@
 //   DELETE { slug, id }        archive a link: it stops counting and leaves the list
 //
 // A tracked link is the page's own address with `?l=<code>`. Its counts are artist_analytics
-// rows (`link:<code>`, `link_click:<code>`), written by /api/analytics/event, so no visitor is
+// rows (`link:<code>`, `link_click:<code>:<platform>`), written by /api/analytics/event, so no visitor is
 // stored anywhere. Reading and archiving stay open after the plan ends; only creating needs it.
 
 import { randomBytes } from 'node:crypto';
@@ -25,6 +26,7 @@ import {
   MAX_TRACKED_LINK_LABEL_LENGTH,
   trackedLinkCodeFromLabel,
 } from '../shared/artist-plan';
+import { PLATFORMS } from '../shared/platform-registry';
 import { Sentry, withSentry } from '../lib/sentry';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -95,17 +97,25 @@ async function readLinks(client: SupabaseClient, artistId: string, slug: string)
       .select('metric, count')
       .eq('artist_id', artistId)
       .like('metric', 'link%')
+      .order('date')
+      .order('metric')
       .range(from, to),
     'tracked link counts',
   );
   if (!counts.ok) throw new Error(counts.reason);
   const visits = new Map<string, number>();
   const clicks = new Map<string, number>();
+  const stores = new Map<string, Map<string, number>>();
   for (const row of counts.rows) {
     const n = Number(row.count) || 0;
     if (row.metric.startsWith(LINK_CLICK_PREFIX)) {
-      const code = row.metric.slice(LINK_CLICK_PREFIX.length);
+      const [code, platform] = row.metric.slice(LINK_CLICK_PREFIX.length).split(':');
       clicks.set(code, (clicks.get(code) ?? 0) + n);
+      if (platform) {
+        const byStore = stores.get(code) ?? new Map<string, number>();
+        byStore.set(platform, (byStore.get(platform) ?? 0) + n);
+        stores.set(code, byStore);
+      }
     } else if (row.metric.startsWith(LINK_VISIT_PREFIX)) {
       const code = row.metric.slice(LINK_VISIT_PREFIX.length);
       visits.set(code, (visits.get(code) ?? 0) + n);
@@ -122,6 +132,10 @@ async function readLinks(client: SupabaseClient, artistId: string, slug: string)
     createdAt: link.created_at,
     visits: visits.get(link.code) ?? 0,
     clicks: clicks.get(link.code) ?? 0,
+    // Most clicked first. Can add up to less than `clicks`: older clicks didn't record the store.
+    stores: [...(stores.get(link.code) ?? [])]
+      .sort((a, b) => b[1] - a[1])
+      .map(([platform, count]) => ({ name: PLATFORMS[platform]?.name ?? platform, clicks: count })),
   }));
 }
 

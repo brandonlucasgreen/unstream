@@ -308,8 +308,8 @@ Each feature sits where it's used, not on the billing page:
   null is the artist page), per artist. Up to 50 live links.
 - `/api/tracked-links` (`bearer`, owner, plan required to create; reading and archiving stay open
   after cancelling).
-- The artist page reads `?l=`, sends `link:<code>` once per visit, and `link_click:<code>` with each
-  store click in that visit. The release page does the same (`api/shared/tracked-link-beacon.ts`), and
+- The artist page reads `?l=`, sends `link:<code>` once per visit, and `link_click:<code>:<platform>` with
+  each click on any store or platform in that visit, so the tab shows each link's clicks by store. The release page does the same (`api/shared/tracked-link-beacon.ts`), and
   a visit carries on between the two in the same tab. `analytics-event` accepts both only for a code that artist owns.
 
 ### 4. Fan list (this PR)

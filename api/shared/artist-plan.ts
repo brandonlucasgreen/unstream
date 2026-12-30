@@ -43,7 +43,11 @@ export const MAX_TRACKED_LINK_LABEL_LENGTH = 80;
 /** A tracked link's code: what goes after `?l=`. Lower-case letters, digits and hyphens. */
 export const TRACKED_LINK_CODE_REGEX = /^[a-z0-9-]{1,32}$/;
 
-/** artist_analytics metrics for a tracked link: a visit, and a store click during that visit. */
+/**
+ * artist_analytics metrics for a tracked link: a visit (`link:<code>`), and a click on any store or
+ * platform during that visit (`link_click:<code>:<platform id>`). Clicks from before 2026-12-30, and
+ * ones on a platform we don't know, have no platform.
+ */
 export const LINK_VISIT_PREFIX = 'link:';
 export const LINK_CLICK_PREFIX = 'link_click:';
 

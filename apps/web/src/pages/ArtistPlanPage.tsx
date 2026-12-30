@@ -82,13 +82,19 @@ export function ArtistPlanPage() {
   );
 }
 
-/** What the $2 plan adds over the free page. Only the differences: keep each to one short line. */
-const FEATURES = [
-  { name: 'Your own domain', detail: 'www.yourband.com, for your page and every release.' },
-  { name: 'No Unstream branding', detail: 'Take our name off your domain.' },
-  { name: 'Your colors', detail: 'Pick the background and accent on your domain.' },
-  { name: 'Tracked links', detail: 'See which links bring visits and store clicks.' },
-  { name: 'Full analytics', detail: `All your history, not just the last ${FREE_ANALYTICS_DAYS} days.` },
+/** What Deluxe adds over the free page (Brandon's copy, 2026-12-30): one line per benefit. */
+const BENEFITS = [
+  {
+    title: 'Customize your Unstream page & releases',
+    items: ['Use a custom domain', 'Remove Unstream branding', 'Customize page colors'],
+  },
+  {
+    title: 'Better analytics',
+    items: [
+      'Create tracked release links to see which posts bring clicks',
+      `Full analytics beyond the past ${FREE_ANALYTICS_DAYS} days`,
+    ],
+  },
 ];
 
 function PlanSection({ slug, token, plan }: { slug: string; token: string; plan: ArtistPlanState }) {
@@ -118,14 +124,16 @@ function PlanSection({ slug, token, plan }: { slug: string; token: string; plan:
       <h2 id="plan-heading" className="card-title">Deluxe</h2>
       {/* Once it's bought, the features are listed below with what each is doing. */}
       {!plan.active && (
-        <ul className="space-y-3">
-          {FEATURES.map(({ name, detail }) => (
-            <li key={name}>
-              <p className="font-medium text-text-primary">{name}</p>
-              <p className="text-sm text-text-secondary">{detail}</p>
-            </li>
+        <div className="space-y-4">
+          {BENEFITS.map(({ title, items }) => (
+            <div key={title} className="space-y-1">
+              <h3 className="font-medium text-text-primary">{title}</h3>
+              <ul className="list-disc pl-5 space-y-1 text-sm text-text-secondary">
+                {items.map(item => <li key={item}>{item}</li>)}
+              </ul>
+            </div>
           ))}
-        </ul>
+        </div>
       )}
 
       {plan.free && (

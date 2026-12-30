@@ -33,7 +33,8 @@ export function trackedLinkBeaconHtml(artistSlug: string): string {
   }
   if(!code)return;
   document.addEventListener('click',function(event){
-    if(event.target.closest&&event.target.closest('a.buy'))send(${literal(LINK_CLICK_PREFIX)}+code);
+    var store=event.target.closest&&event.target.closest('a.buy');
+    if(store)send(${literal(LINK_CLICK_PREFIX)}+code+':'+store.getAttribute('data-platform'));
   });
 })();</script>`;
 }

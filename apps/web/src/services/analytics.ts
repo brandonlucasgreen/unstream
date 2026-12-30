@@ -97,7 +97,8 @@ function trackAppEvent(
 
 /**
  * Tracked links (the artist plan): a visit that arrived with `?l=<code>` counts once per browser
- * session as `link:<code>`, and each store click in that visit also counts as `link_click:<code>`.
+ * session as `link:<code>`, and each store click in that visit also counts as
+ * `link_click:<code>:<platform>`.
  * Held in memory and sessionStorage only, never a cookie, and only for the artist whose page
  * carried the code. The release page's script does the same with the same keys
  * (api/shared/tracked-link-beacon.ts), so a visit that began there carries on here. The server
@@ -202,7 +203,7 @@ export const analytics = {
   trackArtistLinkClick: (slug: string, platform: string) => {
     trackEvent(`/artist-click/${platform.toLowerCase()}`);
     trackArtistEvent(slug, `click:${platform.toLowerCase()}`);
-    if (trackedVisit?.slug === slug) trackArtistEvent(slug, `${LINK_CLICK_PREFIX}${trackedVisit.code}`);
+    if (trackedVisit?.slug === slug) trackArtistEvent(slug, `${LINK_CLICK_PREFIX}${trackedVisit.code}:${platform.toLowerCase()}`);
     trackAppEvent('platform_click', { platform: platform.toLowerCase() });
   },
 

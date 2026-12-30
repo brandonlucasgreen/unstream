@@ -34,6 +34,7 @@ vi.mock('../db', () => ({
   readAllPages: async (read: (from: number, to: number) => unknown, label: string) => {
     if (label === 'artist analytics') read(0, 999);
     if (label === 'fan list') return { ok: true, rows: mocks.db!.tables.fan_list_members };
+    if (label === 'tracked link counts') return { ok: true, rows: mocks.db!.tables.artist_analytics ?? [] };
     return { ok: true, rows: [] };
   },
 }));
@@ -236,6 +237,19 @@ describe('what the $2 plan does include', () => {
     const made = await call('tracked-links', 'POST', { slug: 'the-band', label: 'Instagram bio' });
     expect(made.status).toBe(200);
     expect(mocks.db!.tables.tracked_links[0]).toMatchObject({ artist_id: ARTIST, code: 'instagram-bio' });
+  });
+
+  it("tracked links' clicks, split by store", async () => {
+    await buy('month');
+    await call('tracked-links', 'POST', { slug: 'the-band', label: 'Poster' });
+    mocks.db!.tables.artist_analytics = [
+      ['link:poster', 9], ['link_click:poster:mirlo', 1], ['link_click:poster:bandcamp', 2],
+      // Another day at the same store, one from before stores were recorded, and another link.
+      ['link_click:poster:bandcamp', 3], ['link_click:poster', 4], ['link_click:other:subvert', 5],
+    ].map(([metric, count], i) => ({ artist_id: ARTIST, date: `2026-12-0${i + 1}`, metric, count }));
+    expect((await call('tracked-links', 'GET', { slug: 'the-band' })).body.links[0]).toMatchObject({
+      visits: 9, clicks: 10, stores: [{ name: 'Bandcamp', clicks: 5 }, { name: 'Mirlo', clicks: 1 }],
+    });
   });
 
   it('tracked links to their own releases, and nobody else\'s', async () => {
