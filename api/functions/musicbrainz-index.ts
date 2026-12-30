@@ -5,7 +5,8 @@
 //
 // The table is built from MusicBrainz's CC0 dump twice a week (scripts/mb-index-refresh.ts); the
 // SQL behind both calls, and why it ranks the way it does, is in
-// supabase/migrations/20261201160000_mb-artist-index.sql.
+// supabase/migrations/20261201160000_mb-artist-index.sql; the search's current definition, and how
+// its partial-name match is kept fast, is in 20261230160000_mb-index-search-partial-match.sql.
 //
 // Measured against live MusicBrainz on 255 searches (2026-12-01): the same artist on every query
 // both matched, 8 matched where live found nobody, 0 the other way; the MusicBrainz step went
@@ -58,8 +59,8 @@ function toHit(row: SearchRow): MusicBrainzSearchHit {
 // searchFailed, which is cached only briefly. Reported once an hour, since an outage would
 // otherwise send one event per search. `detail` carries what the call was for — the key a search
 // looked up, the mbid a lookup read — because a failure that names nothing cannot be profiled:
-// the two mb_index_search statement timeouts of 2026-12 (UNSTREAM-WEB-2W) left no key to run
-// against the index, so the next one must record its own.
+// the first two mb_index_search statement timeouts (UNSTREAM-WEB-2W) left no key to run
+// against the index; the two that did (UNSTREAM-WEB-31) are what made the cause findable.
 async function reportFailure(call: string, message: string, detail: Record<string, unknown> = {}): Promise<null> {
   console.error(`[mb-index] ${call} failed: ${message}`, detail);
   if (await checkSentryDedup(`mb-index-failure:${call}`, 60 * 60)) {

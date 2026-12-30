@@ -13,13 +13,15 @@ import { Sentry } from '../../lib/sentry';
 vi.mock('../../lib/sentry', () => ({ Sentry: { captureMessage: vi.fn() } }));
 vi.mock('../ratelimit', () => ({ checkSentryDedup: vi.fn(async () => true) }));
 
-// The migration itself, executed. REVOKE lines are stripped because PGlite has no anon or
+// The migrations themselves, executed. REVOKE lines are stripped because PGlite has no anon or
 // authenticated roles; migration-function-grants.test.ts checks they are there.
 async function indexDb(): Promise<PGlite> {
   const db = await PGlite.create({ extensions: { pg_trgm } });
   await db.exec('CREATE EXTENSION IF NOT EXISTS pg_trgm');
-  const migration = readFileSync(join(__dirname, '../../../supabase/migrations/20261201160000_mb-artist-index.sql'), 'utf8');
-  await db.exec(migration.replace(/^REVOKE .*$/gm, ''));
+  for (const file of ['20261201160000_mb-artist-index.sql', '20261230160000_mb-index-search-partial-match.sql']) {
+    const migration = readFileSync(join(__dirname, '../../../supabase/migrations', file), 'utf8');
+    await db.exec(migration.replace(/^REVOKE .*$/gm, ''));
+  }
   return db;
 }
 
@@ -307,6 +309,28 @@ describe('the index as a MusicBrainz source', () => {
     const hits = await source().search('argent grub');
     expect(hits?.map(h => h.name)).toEqual(['The Argent Grub']);
     expect(hits?.[0].score).toBeGreaterThanOrEqual(70);
+  });
+
+  it('matches only names containing the query, not every name sharing a word with it', async () => {
+    // "alex je" used to match every Alex, thousands of rows, and time out (UNSTREAM-WEB-31).
+    await insert(1, 'Alex Smith');
+    await insert(2, 'Alex Jenkins');
+    await insert(3, 'DJ Alex Jensen');
+
+    const hits = await source().search('alex je');
+    expect(hits?.map(h => h.name).sort()).toEqual(['Alex Jenkins', 'DJ Alex Jensen']);
+    expect(hits?.every(h => h.score >= 70)).toBe(true);
+    expect(await source().search('alex jx')).toEqual([]);
+  });
+
+  it('matches a one- or two-letter query only as a whole word', async () => {
+    await insert(1, 'The XQ');
+    await insert(2, 'XQ Band');
+    await insert(3, 'Big XQ Trio');
+    await insert(4, 'Xqueue');
+
+    const hits = await source().search('xq');
+    expect(hits?.map(h => h.name).sort()).toEqual(['Big XQ Trio', 'The XQ', 'XQ Band']);
   });
 
   it('looks an artist up in the shape of a ws/2 lookup', async () => {
