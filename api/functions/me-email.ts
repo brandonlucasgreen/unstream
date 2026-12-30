@@ -144,17 +144,17 @@ async function handleRequest({ method, user, body }: SignedInRequest): Promise<E
     subject: 'Confirm your new email for Unstream',
     html:
       `<p>Hi there,</p>` +
-      `<p>Someone — hopefully you — asked to change the email address on an Unstream account to this one. ` +
-      `<strong>The account still uses its old address until you click the button below.</strong></p>` +
+      `<p>We received a request to change the email address on an Unstream account to this one. ` +
+      `<strong>The account still uses its old address until you confirm.</strong></p>` +
       `<p><a href="${confirmUrl}">Confirm this email address</a></p>` +
-      `<p>If you didn't request this, you can safely ignore this email — nothing changes, ` +
+      `<p>If you didn't request this, ignore this email. Nothing changes, ` +
       `and the request expires in ${CONFIRMATION_TTL_HOURS} hours.</p>` +
       `<p>Unstream · <a href="${SITE}">unstream.stream</a></p>`,
     text:
-      `Someone — hopefully you — asked to change the email address on an Unstream account to this one. ` +
+      `We received a request to change the email address on an Unstream account to this one. ` +
       `The account still uses its old address until you confirm.\n\n` +
       `Confirm this email address: ${confirmUrl}\n\n` +
-      `If you didn't request this, ignore this email — nothing changes, and the request expires in ` +
+      `If you didn't request this, ignore this email. Nothing changes, and the request expires in ` +
       `${CONFIRMATION_TTL_HOURS} hours.\n\nUnstream · ${SITE}`,
   });
 

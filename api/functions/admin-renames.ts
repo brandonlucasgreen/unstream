@@ -91,9 +91,9 @@ async function handleRequest({ method, body }: SignedInRequest): Promise<Endpoin
       recipientEmail: request.email,
       replyTo: 'support@unstream.stream',
       subject: `Your change on Unstream wasn't made`,
-      html: `<p>We didn't change ${escapeHtml(change)} this time.${notes ? ` The reviewer left this note: "${escapeHtml(notes)}"` : ''}</p>`
+      html: `<p>We didn't change ${escapeHtml(change)}.${notes ? ` The reviewer left this note: "${escapeHtml(notes)}"` : ''}</p>`
         + `<p>If you think this was a mistake, reply to this email and we'll take another look.</p>`,
-      text: `We didn't change ${change} this time.${notes ? ` The reviewer left this note: "${notes}"` : ''}`
+      text: `We didn't change ${change}.${notes ? ` The reviewer left this note: "${notes}"` : ''}`
         + `\n\nIf you think this was a mistake, reply to this email and we'll take another look.`,
     });
   }

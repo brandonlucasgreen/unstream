@@ -192,19 +192,17 @@ export function renderRecap(
   const analyticsUrl = `https://unstream.stream/analytics/${artist.slug}`;
   const pageUrl = `https://unstream.stream/a/${artist.slug}`;
   const intro = `Here's how ${artist.name} did on Unstream from ${period}:`;
-  const share =
-    'Every time you share your page, listeners get a one-click route to buying from you and supporting you directly.';
   const footer = subscriptionFooter(`you claimed ${artist.name} on Unstream and your analytics recap is on`);
 
   const text =
     `${intro}\n\n${lines.map(line => `- ${line}`).join('\n')}\n\n` +
-    `See it day by day: ${analyticsUrl}\n\n${share} Your page: ${pageUrl}${footer.text}`;
+    `See it day by day: ${analyticsUrl}\n\nYour page: ${pageUrl}${footer.text}`;
 
   const html =
     `<p>Here's how <strong>${escapeHtml(artist.name)}</strong> did on Unstream from ${escapeHtml(period)}:</p>` +
     `<ul>${lines.map(line => `<li>${escapeHtml(line)}</li>`).join('')}</ul>` +
     `<p><a href="${analyticsUrl}">See it day by day on your analytics page</a>.</p>` +
-    `<p>${escapeHtml(share)} Your page: <a href="${pageUrl}">${pageUrl.replace('https://', '')}</a></p>` +
+    `<p>Your page: <a href="${pageUrl}">${pageUrl.replace('https://', '')}</a></p>` +
     footer.html;
 
   return { subject, text, html };
