@@ -199,20 +199,14 @@ async function sendGoodbye(email: string): Promise<void> {
     replyTo: SUPPORT_ADDRESS,
     subject: 'Your Unstream account is deleted',
     html:
-      `<p>Hi there,</p>` +
-      `<p>Your Unstream account is deleted, as you asked. You won't get any more account emails from us. ` +
-      `Backup copies of your data are erased within 30 days.</p>` +
-      `<p>If you joined the Lightbulbs On newsletter or an artist's own email list, those are separate: ` +
-      `each of their emails has its own unsubscribe link.</p>` +
-      `<p>If you didn't ask for this, reply to this email.</p>` +
-      `<p>Thanks for supporting artists.</p>` +
+      `<p>Your Unstream account is deleted. Backups are erased within 30 days.</p>` +
+      `<p>Newsletters and artist email lists are separate. To leave one, use the unsubscribe link in its emails.</p>` +
+      `<p>Didn't ask for this? Reply to this email.</p>` +
       `<p>Unstream · <a href="https://unstream.stream">unstream.stream</a></p>`,
     text:
-      `Your Unstream account is deleted, as you asked. You won't get any more account emails from us. ` +
-      `Backup copies of your data are erased within 30 days.\n\n` +
-      `If you joined the Lightbulbs On newsletter or an artist's own email list, those are separate: ` +
-      `each of their emails has its own unsubscribe link.\n\n` +
-      `If you didn't ask for this, reply to this email.\n\n` +
-      `Thanks for supporting artists.\n\nUnstream · https://unstream.stream`,
+      `Your Unstream account is deleted. Backups are erased within 30 days.\n\n` +
+      `Newsletters and artist email lists are separate. To leave one, use the unsubscribe link in its emails.\n\n` +
+      `Didn't ask for this? Reply to this email.\n\n` +
+      `Unstream · https://unstream.stream`,
   });
 }
