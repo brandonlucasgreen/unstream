@@ -44,7 +44,7 @@ export async function passkeyAutofillSupported(): Promise<boolean> {
   }
 }
 
-type PasskeyError = Error & { code?: string };
+type PasskeyError = Error & { code?: string; status?: number };
 
 /**
  * Whether a failure is the person backing out, or the page cancelling a
@@ -69,6 +69,17 @@ function isUnsupported(error: PasskeyError): boolean {
   const cause = (error as { cause?: unknown }).cause;
   return error.name === 'NotSupportedError'
     || (cause instanceof Error && cause.name === 'NotSupportedError');
+}
+
+/**
+ * Whether the request never got an answer: the person's connection dropped.
+ * auth-js gives that status 0, and gives a server error (5xx) the same name
+ * with its real status, so the status is what tells them apart. The message
+ * can't: Sentry's SDK rewrites the browser's "Failed to fetch" to include the
+ * host.
+ */
+function isDroppedConnection(error: PasskeyError): boolean {
+  return error.name === 'AuthRetryableFetchError' && error.status === 0;
 }
 
 const UNSUPPORTED_MESSAGE =
@@ -142,10 +153,12 @@ export async function signInWithPasskey(
   // The autofill prompt starts by itself on every visit to /login, before
   // anyone has asked for a passkey. Only a failure after they picked one (the
   // webauthn_* verification codes) is theirs to read; anything earlier stays
-  // quiet on the page. A switched-off feature isn't reported either: the
-  // button reports it when someone actually presses it.
+  // quiet on the page. A switched-off feature or a dropped connection isn't
+  // reported either: the button reports those when someone actually presses it.
   if (autofill && !code?.startsWith('webauthn_')) {
-    if (code !== 'passkey_disabled' && !isUnsupported(error)) reportPasskeyFailure('signInAutofill', error);
+    if (code !== 'passkey_disabled' && !isUnsupported(error) && !isDroppedConnection(error)) {
+      reportPasskeyFailure('signInAutofill', error);
+    }
     return { status: 'cancelled' };
   }
   if (!isUnsupported(error)) reportPasskeyFailure(autofill ? 'signInAutofill' : 'signIn', error);
