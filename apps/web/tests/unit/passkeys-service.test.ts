@@ -26,10 +26,11 @@ vi.mock('@sentry/react', () => ({ captureMessage: mocks.captureMessage }));
 
 import { signInWithPasskey, registerPasskey, listPasskeys } from 'src/services/passkeys';
 
-function failure(name: string, message: string, code?: string) {
-  const error = new Error(message) as Error & { code?: string };
+function failure(name: string, message: string, code?: string, status?: number) {
+  const error = new Error(message) as Error & { code?: string; status?: number };
   error.name = name;
   error.code = code;
+  error.status = status;
   return { data: null, error };
 }
 
@@ -89,9 +90,27 @@ describe('signInWithPasskey', () => {
   });
 
   it('keeps the autofill prompt silent when it fails before anyone picked a passkey', async () => {
-    mocks.signInWithPasskey.mockResolvedValue(failure('AuthRetryableFetchError', 'Failed to fetch'));
+    // auth-js gives a server error the same name as a dropped connection.
+    mocks.signInWithPasskey.mockResolvedValue(failure('AuthRetryableFetchError', 'HTTP 503', undefined, 503));
     expect(await signInWithPasskey({ autofill: true })).toEqual({ status: 'cancelled' });
     // Silent on the page, but a real fault: still reported.
+    expect(mocks.captureMessage).toHaveBeenCalledOnce();
+  });
+
+  it('does not report a dropped connection from the autofill prompt', async () => {
+    // The wording as it arrives: Sentry's SDK adds the host to the browser's message.
+    mocks.signInWithPasskey.mockResolvedValue(
+      failure('AuthRetryableFetchError', 'Failed to fetch (project.supabase.co)', undefined, 0),
+    );
+    expect(await signInWithPasskey({ autofill: true })).toEqual({ status: 'cancelled' });
+    expect(mocks.captureMessage).not.toHaveBeenCalled();
+  });
+
+  it('does report a dropped connection when someone pressed the button', async () => {
+    mocks.signInWithPasskey.mockResolvedValue(
+      failure('AuthRetryableFetchError', 'Failed to fetch (project.supabase.co)', undefined, 0),
+    );
+    expect((await signInWithPasskey()).status).toBe('failed');
     expect(mocks.captureMessage).toHaveBeenCalledOnce();
   });
 

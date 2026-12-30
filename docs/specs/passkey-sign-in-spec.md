@@ -47,8 +47,9 @@ the person picks a passkey or leaves. Three rules (`LoginPage.tsx`,
   starts a fresh prompt.
 - A failure *before* anyone picked a passkey (anything that isn't a
   `webauthn_*` verification code) is never shown on the page, since nobody
-  asked for anything. It still goes to Sentry, except `passkey_disabled`,
-  which the button reports when someone actually presses it.
+  asked for anything. It still goes to Sentry, except `passkey_disabled` and a
+  dropped connection (no answer from the server), which the button reports
+  when someone actually presses it.
 
 ## Limits
 
