@@ -713,6 +713,7 @@ function EditReleaseForm({
   const [note, setNote] = useState(release.note ?? '');
   const [artworkCredit, setArtworkCredit] = useState(release.artworkCredit ?? '');
   const [license, setLicense] = useState(release.license ?? '');
+  const licenseSummary = licenseInfo(license)?.summary;
   const [linkPlatform, setLinkPlatform] = useState<string>(PLATFORM_OPTIONS[0]?.id ?? '');
   const [linkUrl, setLinkUrl] = useState('');
   const [linkStatus, setLinkStatus] = useState<{ ok: boolean; message: string } | null>(null);
@@ -776,15 +777,14 @@ function EditReleaseForm({
           className="field"
         />
         <p id={`edit-credit-hint-${release.id}`} className="text-xs text-text-muted">
-          Who made the cover, written how they’d like it. Shown under the cover on its release page, and in your Promote posts
-          as <code>{'{credit}'}</code>.
+          Also appears in any Promote posts with the <code>{'{credit}'}</code> variable.
         </p>
         <label htmlFor={`edit-license-${release.id}`} className="block text-xs font-medium text-text-muted">License</label>
         <select
           id={`edit-license-${release.id}`}
           value={license}
           onChange={e => setLicense(e.target.value)}
-          aria-describedby={`edit-license-hint-${release.id}`}
+          aria-describedby={licenseSummary ? `edit-license-hint-${release.id}` : undefined}
           className="field"
         >
           <option value="">
@@ -794,9 +794,9 @@ function EditReleaseForm({
             <option key={code} value={code}>{licenseInfo(code)?.label}</option>
           ))}
         </select>
-        <p id={`edit-license-hint-${release.id}`} className="text-xs text-text-muted">
-          {licenseInfo(license)?.summary ?? 'What people may do with this release. Shown on its release page.'}
-        </p>
+        {licenseSummary && (
+          <p id={`edit-license-hint-${release.id}`} className="text-xs text-text-muted">{licenseSummary}</p>
+        )}
         <label htmlFor={`edit-note-${release.id}`} className="block text-xs font-medium text-text-muted">A line about it</label>
         <textarea
           id={`edit-note-${release.id}`}
