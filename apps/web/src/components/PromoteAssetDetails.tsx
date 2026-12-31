@@ -40,7 +40,7 @@ export function PromoteAssetDetails({ asset, saving, onSave, onClose }: {
             className="w-full px-2 py-1 text-sm bg-bg-primary border border-border rounded-lg"
           />
           <p id={`asset-credit-hint-${asset.id}`} className="text-xs text-text-muted">
-            Who made this image, written how they’d like it. It goes on posts that use it, as <code>{'{credit}'}</code>.
+            Appears in any posts that use this image with the <code>{'{credit}'}</code> variable.
           </p>
         </div>
         <div className="space-y-1 text-sm">

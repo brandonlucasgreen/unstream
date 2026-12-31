@@ -701,7 +701,7 @@ export function ArtistEditPage() {
               className="w-full px-3 py-2 rounded-lg bg-bg-secondary border border-border text-text-primary text-sm placeholder-text-muted focus:outline-none focus:border-accent-primary"
             />
             <p id="image-credit-hint" className="text-xs text-text-muted">
-              Who took this photo, written how they’d like it. Shown under it on your page, and in Promote posts that use it.
+              Also appears in any Promote posts that use this photo.
             </p>
           </div>
         </div>
