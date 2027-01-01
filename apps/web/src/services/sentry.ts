@@ -228,6 +228,14 @@ export function initSentry(): void {
       return breadcrumb
     },
 
+    // Keep the browser's own wording on a failed fetch. By default the SDK appends the host to
+    // the error itself ("Failed to fetch (unstream.stream)"), and since v11 it does so for
+    // relative addresses too, which is every call to our own /api. The code that tells a dropped
+    // connection from a real failure matches the browser's exact message: isDroppedRequestError
+    // above, and ArtistPage's load handler (UNSTREAM-WEB-33). Not 'report-only' either: that
+    // still puts the host on the event isDroppedRequestError reads.
+    enhanceFetchErrorMessages: false,
+
     // Filter out known non-critical errors
     beforeSend(event, hint) {
       // Don't send errors in development (let console handles it)

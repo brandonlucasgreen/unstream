@@ -74,9 +74,8 @@ function isUnsupported(error: PasskeyError): boolean {
 /**
  * Whether the request never got an answer: the person's connection dropped.
  * auth-js gives that status 0, and gives a server error (5xx) the same name
- * with its real status, so the status is what tells them apart. The message
- * can't: Sentry's SDK rewrites the browser's "Failed to fetch" to include the
- * host.
+ * with its real status, so the status is what tells them apart. The message is
+ * the browser's own wording, which differs by engine.
  */
 function isDroppedConnection(error: PasskeyError): boolean {
   return error.name === 'AuthRetryableFetchError' && error.status === 0;
