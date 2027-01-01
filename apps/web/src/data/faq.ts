@@ -106,6 +106,10 @@ We don't sell any of it, we don't run ads, and there are no third-party trackers
     content: `Yes! Unstream is available for [macOS](https://github.com/brandonlucasgreen/unstream/releases/latest), [Chrome](https://chromewebstore.google.com/detail/unstream-support-music-di/ghoiopeidkganjdebkgkehaofnmjofkf), [Firefox](https://addons.mozilla.org/en-US/firefox/addon/unstream/), and [the web](https://unstream.stream).`
   },
   {
+    title: "Can I use Unstream with Claude, ChatGPT or another AI assistant?",
+    content: `Yes. You can connect Unstream to an assistant and ask it where to support the artists you're listening to. It's free, and you don't need an account. [Here's how to set it up](/assistants).\n\nThis doesn't add AI to Unstream itself: the assistant asks, and Unstream answers with the same information the website shows.`
+  },
+  {
     title: "I'd like to request a feature or improvement. How can I do that?",
     content: `Feel free to [open an issue](https://github.com/brandonlucasgreen/unstream/issues) on GitHub to suggest something new or [email me](mailto:support@unstream.stream).`
   },

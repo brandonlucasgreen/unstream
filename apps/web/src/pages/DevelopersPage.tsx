@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { Header } from '../components/Header';
 import { Footer } from '../components/Footer';
 
@@ -229,6 +230,12 @@ Parameters:
             <a href="https://unstream.stream/docs/openapi.yaml">
               /docs/openapi.yaml
             </a>.
+          </p>
+
+          <h2>AI assistants</h2>
+          <p>
+            To use Unstream from Claude, ChatGPT or another MCP client, no API key is needed. See{' '}
+            <Link to="/assistants">how to connect an assistant</Link>.
           </p>
 
           <h2>Support</h2>

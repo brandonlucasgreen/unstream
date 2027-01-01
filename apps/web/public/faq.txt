@@ -83,6 +83,11 @@ Parts of Unstream were built and maintained with the help of AI coding tools lik
 ### Is there a Windows app / iOS app / Android app / Chrome extension / Firefox extension for Unstream?
 Yes! Unstream is available for [macOS](https://github.com/brandonlucasgreen/unstream/releases/latest), [Chrome](https://chromewebstore.google.com/detail/unstream-support-music-di/ghoiopeidkganjdebkgkehaofnmjofkf), [Firefox](https://addons.mozilla.org/en-US/firefox/addon/unstream/), and [the web](https://unstream.stream).
 
+### Can I use Unstream with Claude, ChatGPT or another AI assistant?
+Yes. You can connect Unstream to an assistant and ask it where to support the artists you’re listening to. It’s free, and you don’t need an account. [Here’s how to set it up](/assistants).
+
+This doesn’t add AI to Unstream itself: the assistant asks, and Unstream answers with the same information the website shows.
+
 ### I’d like to request a feature or improvement. How can I do that?
 Feel free to [open an issue](https://github.com/brandonlucasgreen/unstream/issues) on GitHub to suggest something new or [email me](mailto:support@unstream.stream).
 

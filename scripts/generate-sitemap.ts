@@ -181,6 +181,7 @@ async function main() {
     { url: '/for-artists', changefreq: 'monthly', priority: '0.8' },
     { url: '/artists', changefreq: 'weekly', priority: '0.7' },
     { url: '/faq', changefreq: 'monthly', priority: '0.6' },
+    { url: '/assistants', changefreq: 'monthly', priority: '0.6' },
     { url: '/press', changefreq: 'monthly', priority: '0.5' },
     { url: '/contact', changefreq: 'monthly', priority: '0.5' },
     { url: '/privacy-policy', changefreq: 'yearly', priority: '0.3' },
