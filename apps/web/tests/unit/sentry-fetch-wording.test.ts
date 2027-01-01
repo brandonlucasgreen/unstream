@@ -22,11 +22,35 @@ const failedFetch = (): Promise<Error> =>
     (error: Error) => error,
   );
 
-const sentToSentry = (error: Error) =>
-  Sentry.getClient()!.getOptions().beforeSend!(
-    { type: undefined, exception: { values: [{ value: error.message }] } },
+/**
+ * Whether the SDK would send this error, as `beforeSend` itself decides.
+ *
+ * The event is not hand-built: a one-off scope processor snapshots what a real
+ * `captureException` produces — the finished event, exactly what `beforeSend` will
+ * receive — and returns `null`, which drops the probe before any filtering or
+ * transport runs. A change to `beforeSend` that starts reading a field a minimal
+ * fixture happened to leave out now sees what the SDK actually builds, so it can't
+ * silently pass the checks below.
+ */
+const sentToSentry = async (error: Error) => {
+  let preparedEvent: Sentry.Event | undefined;
+  Sentry.withScope(scope => {
+    scope.addEventProcessor(event => {
+      preparedEvent = event;
+      return null;
+    });
+    Sentry.captureException(error);
+  });
+  // Processing resolves synchronously; the microtask keeps the snapshot honest if a
+  // processor under us ever goes async. The expect is also the guard against a probe
+  // that produced no event at all.
+  await Promise.resolve();
+  expect(preparedEvent?.exception?.values?.[0]?.value).toBe(error.message);
+  return Sentry.getClient()!.getOptions().beforeSend!(
+    preparedEvent as Sentry.ErrorEvent,
     { originalException: error },
   );
+};
 
 beforeAll(() => {
   // Before initSentry, so this is the function the SDK wraps and the one its own transport uses:
@@ -56,7 +80,7 @@ describe('a dropped connection, with the SDK running', () => {
     browserMessage = message;
     const error = await failedFetch();
     expect(error.message).toBe(message);
-    expect(sentToSentry(error)).toBeNull();
+    expect(await sentToSentry(error)).toBeNull();
   });
 
   it("would be reported under the SDK's default, which is what these cases guard against", async () => {
@@ -65,10 +89,10 @@ describe('a dropped connection, with the SDK running', () => {
     browserMessage = 'Failed to fetch';
     const error = await failedFetch();
     expect(error.message).toBe(`Failed to fetch (${window.location.host})`);
-    expect(sentToSentry(error)).not.toBeNull();
+    expect(await sentToSentry(error)).not.toBeNull();
   });
 
-  it('still reports an API response that came back with an error status', () => {
-    expect(sentToSentry(new Error('Failed to fetch (500)'))).not.toBeNull();
+  it('still reports an API response that came back with an error status', async () => {
+    expect(await sentToSentry(new Error('Failed to fetch (500)'))).not.toBeNull();
   });
 });
